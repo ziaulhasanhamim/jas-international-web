@@ -136,15 +136,15 @@
 
                 <TemplateColumn Title="Pricing" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Pricing" SortKey="Price" /></HeaderTemplate><ChildContent>
                     <div>
-                        <span class="font-bold text-xs sm:text-sm text-slate-900">
-                            Tk. @context.Price.ToString("N0")
+                        <span class="font-bold text-xs sm:text-sm text-slate-900 tabular-nums">
+                            ৳@context.Price.ToString("N0")
                         </span>
                         @if (context.CompareAtPrice.HasValue && context.CompareAtPrice.Value > context.Price)
                         {
                             <div class="flex items-center gap-1.5 mt-0.5">
-                                <span class="text-[11px] text-slate-400 line-through">Tk. @context.CompareAtPrice.Value.ToString("N0")</span>
+                                <span class="text-[11px] text-slate-400 line-through tabular-nums">৳@context.CompareAtPrice.Value.ToString("N0")</span>
                                 <span class="text-[10px] font-bold text-orange-600 bg-orange-50 px-1 rounded border border-orange-200">
-                                    SAVE ৳ @((context.CompareAtPrice.Value - context.Price).ToString("N0"))
+                                    SAVE ৳@((context.CompareAtPrice.Value - context.Price).ToString("N0"))
                                 </span>
                             </div>
                         }

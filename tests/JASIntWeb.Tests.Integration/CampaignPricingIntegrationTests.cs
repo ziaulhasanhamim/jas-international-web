@@ -269,7 +269,7 @@ public class CampaignPricingIntegrationTests : JasIntegrationTestBase
         // Verify /offers/{slug} route alias & /campaigns/{slug} render active campaign deals
         var offerHtml = await AnonymousClient.GetStringAsync($"/offers/{liveCampaign.Slug}");
         await offerHtml.Contains(liveCampaign.Name).Should().BeTrue();
-        await offerHtml.Contains("Tk. 1,111").Should().BeTrue();
+        await offerHtml.Contains("৳1,111").Should().BeTrue();
 
         // Verify upcoming campaign shows regular price + upcoming offer price preview on /offers/{futureCampaign.Slug}
         var futureDetailsCheck = await campaignSvc.GetCampaignBySlugAsync(futureCampaign.Slug);
@@ -281,7 +281,7 @@ public class CampaignPricingIntegrationTests : JasIntegrationTestBase
         await futureProdSummary.CampaignOffer.EffectivePrice.Should().BeEqualTo(750m);
 
         var upcomingHtml = await AnonymousClient.GetStringAsync($"/offers/{futureCampaign.Slug}");
-        await upcomingHtml.Contains("Tk. 1,500").Should().BeTrue();
-        await upcomingHtml.Contains("Tk. 750").Should().BeTrue();
+        await upcomingHtml.Contains("৳1,500").Should().BeTrue();
+        await upcomingHtml.Contains("৳750").Should().BeTrue();
     }
 }
