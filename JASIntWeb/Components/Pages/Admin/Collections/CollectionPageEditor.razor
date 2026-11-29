@@ -104,17 +104,19 @@ else
 
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 <AdminBannerDropZone Title="Desktop Hero Banner"
-                                     SizeHint="1920 × 600 px"
+                                     SizeHint="1920 × 600 px (16:5)"
                                      EmptyHint="No desktop banner uploaded"
-                                     HelpText="Shown on the collection landing page header (wide 3.2:1 banner)."
+                                     HelpText="Shown on the collection header card (16:5 widescreen, unified across Carousel & Offers)."
                                      UrlLabel="Direct Image URL / Path:"
+                                     AspectClass="aspect-[16/5]"
                                      @bind-Value="Input.BannerImageUrl" />
 
                 <AdminBannerDropZone Title="Mobile Hero Banner (Optional)"
-                                     SizeHint="1080 × 1080 px"
+                                     SizeHint="1200 × 675 px (16:9)"
                                      EmptyHint="Uses desktop banner on mobile"
-                                     HelpText="Square mobile hero shown below 640px screen width."
+                                     HelpText="Optional 16:9 mobile hero shown below 640px screen width."
                                      UrlLabel="Direct Mobile URL / Path:"
+                                     AspectClass="aspect-[16/9]"
                                      @bind-Value="Input.MobileBannerImageUrl" />
 
                 <AdminBannerDropZone Title="Social Sharing Image (og:image)"

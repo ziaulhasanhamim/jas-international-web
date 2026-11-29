@@ -11,12 +11,20 @@
 @if (loading)
 {
     <PageTitle>Loading Collection… · JAS International</PageTitle>
-    <div class="shop-container py-12 animate-pulse space-y-6">
-        <div class="h-44 bg-slate-200 rounded-3xl w-full"></div>
-        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 animate-pulse space-y-5">
+        <div class="h-3.5 w-40 bg-slate-200 rounded"></div>
+        <div class="rounded-3xl border border-slate-200/80 bg-white overflow-hidden">
+            <div class="aspect-[16/5] w-full bg-slate-200/80"></div>
+            <div class="p-6 space-y-2.5">
+                <div class="h-5 w-28 bg-slate-200 rounded-full"></div>
+                <div class="h-8 w-64 bg-slate-200 rounded"></div>
+            </div>
+        </div>
+        <div class="h-16 bg-slate-200/70 rounded-2xl w-full"></div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             @for (int i = 0; i < 8; i++)
             {
-                <div class="aspect-square bg-slate-200 rounded-2xl"></div>
+                <div class="aspect-[4/5] bg-slate-200/80 rounded-2xl"></div>
             }
         </div>
     </div>
@@ -25,12 +33,14 @@ else if (pageData is null)
 {
     <SeoHead Title="Collection Not Found | JAS International" Robots="noindex,nofollow" />
     <div class="max-w-3xl mx-auto px-4 py-20 text-center">
-        <span class="text-5xl block mb-4">🔍</span>
-        <h1 class="text-2xl font-bold text-slate-900">Collection Not Found</h1>
+        <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 border border-slate-200">
+            <Icon Name="search" Class="size-7" />
+        </div>
+        <h1 class="font-display text-2xl font-bold text-slate-900">Collection Not Found</h1>
         <p class="text-sm text-slate-500 mt-2">This collection page does not exist or is no longer published.</p>
         <div class="mt-6 flex justify-center gap-3">
-            <a href="/products" class="shop-button">Browse All Products</a>
-            <a href="/offers" class="shop-button-secondary">View Offers</a>
+            <a href="/products" class="btn-primary text-xs">Browse All Products</a>
+            <a href="/offers" class="btn-secondary text-xs">View Offers</a>
         </div>
     </div>
 }
@@ -40,6 +50,7 @@ else
     var seoTitle = string.IsNullOrWhiteSpace(pageData.MetaTitle) ? $"{pageData.Title} | JAS International" : pageData.MetaTitle;
     var seoDesc = string.IsNullOrWhiteSpace(pageData.MetaDescription) ? (pageData.Description ?? $"Shop curated products in {pageData.Title} at JAS International Bangladesh.") : pageData.MetaDescription;
     var ogImage = string.IsNullOrWhiteSpace(pageData.OgImageUrl) ? pageData.BannerImageUrl : pageData.OgImageUrl;
+    var hasBanner = !string.IsNullOrWhiteSpace(pageData.BannerImageUrl) || !string.IsNullOrWhiteSpace(pageData.MobileBannerImageUrl);
 
     var crumbs = new List<(string Name, string Url)>
     {
@@ -71,121 +82,231 @@ else
 
     <div data-meta-event="ViewCategory" data-content-category="@pageData.Title" hidden></div>
 
-    <main class="min-h-screen bg-slate-50/70 pb-16">
-        <!-- Hero Banner -->
-        <section class="@GetThemeHeroClasses(pageData.ThemeColor) relative overflow-hidden py-10 sm:py-14 text-white shadow-inner">
-            <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.08),transparent_60%)] pointer-events-none"></div>
+    <div class="min-h-screen bg-slate-50/70 pb-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-5">
+            <!-- Context Breadcrumb -->
+            <nav class="flex items-center gap-2 text-xs text-slate-500 font-medium" aria-label="Breadcrumb">
+                <a href="/" class="hover:text-blue-600 transition-colors duration-150">Home</a>
+                <span class="text-slate-300" aria-hidden="true">/</span>
+                <a href="/products" class="hover:text-blue-600 transition-colors duration-150">Collections</a>
+                <span class="text-slate-300" aria-hidden="true">/</span>
+                <span class="font-semibold text-slate-900 truncate">@pageData.Title</span>
+            </nav>
 
-            <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <nav class="flex items-center gap-2 text-xs text-white/70 mb-5 font-medium" aria-label="Breadcrumb">
-                    <a href="/" class="hover:text-white transition">Home</a>
-                    <span>/</span>
-                    <span class="text-white font-semibold truncate">@pageData.Title</span>
-                </nav>
-
-                @if (!string.IsNullOrWhiteSpace(pageData.BannerImageUrl) || !string.IsNullOrWhiteSpace(pageData.MobileBannerImageUrl))
+            <!-- Editorial Collection Header Showcase Card -->
+            <section class="relative overflow-hidden rounded-3xl border border-slate-200/80 @(hasBanner ? "bg-white" : "bg-gradient-to-b from-white via-white to-slate-50/70") shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+                @if (hasBanner)
                 {
                     var desktopColSrc = !string.IsNullOrWhiteSpace(pageData.BannerImageUrl)
                         ? pageData.BannerImageUrl
                         : pageData.MobileBannerImageUrl!;
-                    <div class="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-white/15 bg-black/20">
-                        <picture class="block w-full">
+                    var collectionBannerAspect = !string.IsNullOrWhiteSpace(pageData.MobileBannerImageUrl)
+                        ? "aspect-[16/9] sm:aspect-[16/5]"
+                        : "aspect-[16/5]";
+                    <div class="relative @collectionBannerAspect w-full overflow-hidden bg-slate-100 border-b border-slate-100">
+                        <picture class="block h-full w-full">
                             @if (!string.IsNullOrWhiteSpace(pageData.MobileBannerImageUrl))
                             {
                                 <source media="(max-width: 640px)" srcset="@pageData.MobileBannerImageUrl" />
                             }
-                            <img src="@desktopColSrc" alt="@pageData.Title" class="w-full h-auto block" />
+                            <img src="@desktopColSrc" alt="@pageData.Title" class="h-full w-full object-cover block outline-1 -outline-offset-1 outline-black/10" />
                         </picture>
                     </div>
                 }
+                else
+                {
+                    <div class="h-1.5 w-full @GetThemeAccentBarClasses(pageData.ThemeColor)"></div>
+                    <div class="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full blur-3xl opacity-40 @GetThemeGlowClasses(pageData.ThemeColor)"></div>
+                }
 
-                <div class="space-y-4 max-w-3xl">
-                    @if (!string.IsNullOrWhiteSpace(pageData.Eyebrow))
-                    {
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-white/15 backdrop-blur-xs text-white border border-white/20">
-                            @pageData.Eyebrow
-                        </span>
-                    }
+                <div class="relative p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+                    <div class="space-y-2.5 max-w-3xl">
+                        @if (!string.IsNullOrWhiteSpace(pageData.Eyebrow))
+                        {
+                            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider @GetThemeBadgeClasses(pageData.ThemeColor)">
+                                @pageData.Eyebrow
+                            </span>
+                        }
 
-                    <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight font-display text-white leading-tight">
-                        @pageData.Title
-                    </h1>
+                        <h1 class="font-display text-2xl sm:text-3xl lg:text-[2.15rem] font-bold tracking-tight text-slate-900 leading-[1.12]">
+                            @pageData.Title
+                        </h1>
 
-                    @if (!string.IsNullOrWhiteSpace(pageData.Description))
-                    {
-                        <div class="text-sm sm:text-base text-white/85 max-w-2xl leading-relaxed">
-                            @((MarkupString)ContentRenderer.Render(pageData.Description))
-                        </div>
-                    }
-
-                    <div class="pt-1 flex items-center gap-3">
-                        <span class="inline-flex items-center rounded-full bg-white/15 border border-white/20 px-3.5 py-1 text-xs font-bold text-white">
-                            @pageData.TotalCount Product@(pageData.TotalCount == 1 ? "" : "s")
-                        </span>
+                        @if (!string.IsNullOrWhiteSpace(pageData.Description))
+                        {
+                            <div class="catalog-content text-sm text-slate-600 max-w-2xl leading-relaxed">
+                                @((MarkupString)ContentRenderer.Render(pageData.Description))
+                            </div>
+                        }
                     </div>
-                </div>
-            </div>
-        </section>
 
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-6">
-            @if (pageData.ShowFilters)
-            {
-                <div class="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs">
-                    <form method="get" class="flex flex-wrap items-center gap-3">
-                        <div class="relative flex-1 min-w-[200px]">
-                            <input name="q" value="@Query" class="field pr-9" placeholder="Filter within @pageData.Title..." />
-                            <span class="absolute right-3 top-3 text-slate-400">
-                                <Icon Name="search" Class="size-4" />
+                    <!-- Summary Metrics Strip -->
+                    <div class="shrink-0 self-start md:self-auto inline-flex items-center divide-x divide-slate-200/80 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-4 py-3">
+                        <div class="pr-4">
+                            <span class="block text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums leading-none">@pageData.TotalCount</span>
+                            <span class="block text-[11px] font-semibold text-slate-500 mt-1">
+                                @(HasActiveFilters ? $"Matching Item{(pageData.TotalCount == 1 ? "" : "s")}" : $"Product{(pageData.TotalCount == 1 ? "" : "s")}")
                             </span>
                         </div>
-
                         @if (pageData.AvailableBrands.Count > 1)
                         {
-                            <select name="brand" class="field w-auto text-xs">
-                                <option value="">All Brands</option>
-                                @foreach (var b in pageData.AvailableBrands)
-                                {
-                                    <option value="@b.Slug" selected="@(string.Equals(BrandSlug, b.Slug, StringComparison.OrdinalIgnoreCase))">@b.Name</option>
-                                }
-                            </select>
+                            <div class="px-4">
+                                <span class="block text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums leading-none">@pageData.AvailableBrands.Count</span>
+                                <span class="block text-[11px] font-semibold text-slate-500 mt-1">Brands</span>
+                            </div>
                         }
+                        <div class="pl-4">
+                            <span class="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                                <Icon Name="check" Class="size-3.5 text-emerald-600" />
+                                Genuine
+                            </span>
+                            <span class="block text-[11px] font-medium text-slate-500 mt-1">Official Warranty</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
-                        <div class="flex items-center gap-2">
-                            <input name="min-price" type="number" min="0" placeholder="Min ৳" value="@MinPrice" class="field w-24 text-xs" />
-                            <span class="text-slate-400">-</span>
-                            <input name="max-price" type="number" min="0" placeholder="Max ৳" value="@MaxPrice" class="field w-24 text-xs" />
+            @if (pageData.ShowFilters)
+            {
+                var hasMultiBrands = pageData.AvailableBrands.Count > 1;
+                <!-- Filter & Sort Workbench (Enhanced GET Navigation) -->
+                <section class="rounded-2xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-xs space-y-3" aria-label="Filter and sort products">
+                    <form method="get" action="@canonicalPath" data-enhance data-submit-indication="true" class="flex flex-col lg:flex-row lg:items-center gap-2.5">
+                        <div class="relative flex-1 min-w-0">
+                            <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                                <Icon Name="search" Class="size-4" />
+                            </span>
+                            <input
+                                name="q"
+                                type="search"
+                                value="@Query"
+                                aria-label="Filter within @pageData.Title"
+                                placeholder="Search within @pageData.Title..."
+                                class="w-full h-10 rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-[border-color,background-color,box-shadow] duration-150 focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15"
+                            />
                         </div>
 
-                        <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 px-2 cursor-pointer">
-                            <input type="checkbox" name="in-stock" value="true" checked="@InStockOnly" class="size-4 rounded text-blue-600" />
-                            <span>In stock only</span>
-                        </label>
+                        <div class="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2">
+                            @if (hasMultiBrands)
+                            {
+                                <select name="brand" data-auto-submit aria-label="Filter by brand" class="w-full sm:w-auto h-10 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-semibold text-slate-700 outline-none transition-[border-color,background-color,box-shadow] duration-150 hover:bg-white focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 cursor-pointer">
+                                    <option value="">All Brands</option>
+                                    @foreach (var b in pageData.AvailableBrands)
+                                    {
+                                        <option value="@b.Slug" selected="@(string.Equals(BrandSlug, b.Slug, StringComparison.OrdinalIgnoreCase))">@b.Name</option>
+                                    }
+                                </select>
+                            }
 
-                        <select name="sort" class="field w-auto text-xs">
-                            <option value="collection" selected="@(string.IsNullOrWhiteSpace(Sort) || Sort == "collection")">Sort: Featured Order</option>
-                            <option value="price-low" selected="@(Sort == "price-low")">Price: Low to High</option>
-                            <option value="price-high" selected="@(Sort == "price-high")">Price: High to Low</option>
-                            <option value="newest" selected="@(Sort == "newest")">Newest Arrivals</option>
-                            <option value="name" selected="@(Sort == "name")">Name A–Z</option>
-                        </select>
+                            <div class="col-span-2 sm:col-span-1 flex items-center h-10 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 gap-1.5 focus-within:border-blue-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-blue-500/15 transition-[border-color,background-color,box-shadow] duration-150">
+                                <span class="text-[11px] font-bold text-slate-400 select-none shrink-0">৳</span>
+                                <input name="min-price" type="number" min="0" placeholder="Min" aria-label="Minimum price" value="@MinPrice" class="flex-1 min-w-0 sm:w-16 bg-transparent text-xs font-medium text-slate-900 placeholder-slate-400 outline-none tabular-nums" />
+                                <span class="text-slate-300 select-none shrink-0">–</span>
+                                <input name="max-price" type="number" min="0" placeholder="Max" aria-label="Maximum price" value="@MaxPrice" class="flex-1 min-w-0 sm:w-16 bg-transparent text-xs font-medium text-slate-900 placeholder-slate-400 outline-none tabular-nums" />
+                            </div>
 
-                        <button type="submit" class="btn-primary !px-4 !py-2.5 text-xs">Apply</button>
+                            <label class="inline-flex items-center justify-center sm:justify-start gap-2 h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-700 hover:bg-slate-100/80 has-[:checked]:border-blue-300 has-[:checked]:bg-blue-50 has-[:checked]:text-blue-700 transition-colors duration-150 cursor-pointer select-none whitespace-nowrap">
+                                <input type="checkbox" name="in-stock" value="true" checked="@InStockOnly" data-auto-submit class="size-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                                <span>In stock</span>
+                            </label>
 
-                        @if (HasActiveFilters)
-                        {
-                            <a href="@canonicalPath" class="btn-secondary !px-3 !py-2.5 text-xs">Reset</a>
-                        }
+                            <select name="sort" data-auto-submit aria-label="Sort products" class="@(hasMultiBrands ? "col-span-2 sm:col-span-1" : "col-span-1") w-full sm:w-auto h-10 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-semibold text-slate-700 outline-none transition-[border-color,background-color,box-shadow] duration-150 hover:bg-white focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-500/15 cursor-pointer">
+                                <option value="collection" selected="@(string.IsNullOrWhiteSpace(Sort) || Sort == "collection")">Sort: Featured Order</option>
+                                <option value="price-low" selected="@(Sort == "price-low")">Price: Low to High</option>
+                                <option value="price-high" selected="@(Sort == "price-high")">Price: High to Low</option>
+                                <option value="newest" selected="@(Sort == "newest")">Newest Arrivals</option>
+                                <option value="name" selected="@(Sort == "name")">Name A–Z</option>
+                            </select>
+
+                            <button type="submit" data-pending-text="Filtering…" class="@(HasActiveFilters ? "col-span-1" : "col-span-2 sm:col-span-1") btn-primary h-10 rounded-xl !px-4 !py-0 text-xs font-bold gap-1.5 shadow-2xs enabled:active:scale-[0.96] transition-[transform,background-color] duration-150 ease-out cursor-pointer whitespace-nowrap justify-center">
+                                <span class="form-submit-spinner !m-0 !size-3.5" hidden></span>
+                                <span>Apply</span>
+                            </button>
+
+                            @if (HasActiveFilters)
+                            {
+                                <a href="@canonicalPath" class="btn-secondary h-10 rounded-xl !px-3.5 !py-0 text-xs font-semibold whitespace-nowrap justify-center">
+                                    Reset
+                                </a>
+                            }
+                        </div>
                     </form>
+
+                    @if (hasMultiBrands)
+                    {
+                        <div class="flex items-center gap-1.5 pt-2.5 border-t border-slate-100 overflow-x-auto scrollbar-none">
+                            <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Brands:</span>
+                            <a href="@BuildFilterUrl(brand: "")"
+                               class="px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 @(string.IsNullOrWhiteSpace(BrandSlug) ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200")">
+                                All Brands
+                            </a>
+                            @foreach (var b in pageData.AvailableBrands)
+                            {
+                                var isBrandActive = string.Equals(BrandSlug, b.Slug, StringComparison.OrdinalIgnoreCase);
+                                <a href="@BuildFilterUrl(brand: b.Slug)"
+                                   class="px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 @(isBrandActive ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200")">
+                                    @b.Name
+                                </a>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (HasActiveFilters)
+            {
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500">Active filters:</span>
+                    @if (!string.IsNullOrWhiteSpace(Query))
+                    {
+                        <a href="@BuildFilterUrl(query: "")" class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 transition-colors duration-150">
+                            <span>Search: <strong>“@Query”</strong></span>
+                            <span class="font-bold" aria-hidden="true">✕</span>
+                        </a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(BrandSlug))
+                    {
+                        <a href="@BuildFilterUrl(brand: "")" class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 transition-colors duration-150">
+                            <span>Brand: <strong>@ActiveBrandName</strong></span>
+                            <span class="font-bold" aria-hidden="true">✕</span>
+                        </a>
+                    }
+                    @if (MinPrice.HasValue || MaxPrice.HasValue)
+                    {
+                        <a href="@BuildFilterUrl(clearPrice: true)" class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 transition-colors duration-150">
+                            <span>Price: <strong class="tabular-nums">৳@(MinPrice?.ToString("N0") ?? "0") – ৳@(MaxPrice?.ToString("N0") ?? "Any")</strong></span>
+                            <span class="font-bold" aria-hidden="true">✕</span>
+                        </a>
+                    }
+                    @if (InStockOnly)
+                    {
+                        <a href="@BuildFilterUrl(inStock: false)" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors duration-150">
+                            <span><strong>In stock only</strong></span>
+                            <span class="font-bold" aria-hidden="true">✕</span>
+                        </a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Sort) && Sort != "collection")
+                    {
+                        <a href="@BuildFilterUrl(sort: "")" class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 transition-colors duration-150">
+                            <span>Sort: <strong>@GetSortLabel(Sort)</strong></span>
+                            <span class="font-bold" aria-hidden="true">✕</span>
+                        </a>
+                    }
+                    <a href="@canonicalPath" class="text-xs font-semibold text-slate-500 hover:text-blue-600 underline ml-1 py-1 transition-colors duration-150">
+                        Clear all
+                    </a>
                 </div>
             }
 
             @if (pageData.Products.Count == 0)
             {
                 <div class="rounded-3xl border border-slate-200/90 bg-white p-12 text-center shadow-xs">
-                    <Icon Name="box" Class="size-12 text-slate-300 mx-auto mb-3" />
+                    <div class="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                        <Icon Name="box" Class="size-6" />
+                    </div>
                     <h2 class="font-bold text-slate-900 text-lg mb-1">No Matching Products</h2>
                     <p class="text-xs text-slate-500 max-w-sm mx-auto mb-5">
-                        @(HasActiveFilters ? "Try clearing or relaxing your filter criteria." : "Products in this collection are currently being updated.")
+                        @(HasActiveFilters ? "Try clearing or adjusting your active filter criteria." : "Products in this collection are currently being updated.")
                     </p>
                     @if (HasActiveFilters)
                     {
@@ -199,31 +320,45 @@ else
             }
             else
             {
-                <ProductGrid Products="pageData.Products" />
+                var firstItem = ((Page - 1) * PageSize) + 1;
+                var lastItem = firstItem + pageData.Products.Count - 1;
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
+                    <p class="font-medium tabular-nums">
+                        Showing <span class="font-semibold text-slate-900">@firstItem–@lastItem</span> of <span class="font-semibold text-slate-900">@pageData.TotalCount</span> @(pageData.TotalCount == 1 ? "product" : "products")
+                    </p>
+                    <span class="font-medium text-slate-500">
+                        Sorted by <span class="font-semibold text-slate-700">@GetSortLabel(Sort)</span>
+                    </span>
+                </div>
+
+                <ProductGrid Products="pageData.Products"
+                             FormScope="@($"collection-{pageData.Id}")"
+                             GridClass="grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4" />
             }
 
             @if (pageData.TotalCount > PageSize)
             {
-                <div class="mt-8 flex items-center justify-between border-t border-slate-200 pt-6">
+                var totalPages = Math.Max(1, (int)Math.Ceiling(pageData.TotalCount / (double)PageSize));
+                <nav class="mt-4 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-2xs" aria-label="Pagination">
                     <div>
                         @if (Page > 1)
                         {
-                            <a href="@Nav.GetUriWithQueryParameter("page", Page - 1)" class="btn-secondary text-xs">← Previous Page</a>
+                            <a href="@Nav.GetUriWithQueryParameter("page", Page - 1)" class="btn-secondary !py-2 !px-3.5 text-xs">← Previous</a>
                         }
                     </div>
-                    <span class="text-xs font-semibold text-slate-500">
-                        Page @Page of @Math.Max(1, (int)Math.Ceiling(pageData.TotalCount / (double)PageSize))
+                    <span class="text-xs font-semibold text-slate-600 tabular-nums">
+                        Page @Page of @totalPages
                     </span>
                     <div>
                         @if (Page * PageSize < pageData.TotalCount)
                         {
-                            <a href="@Nav.GetUriWithQueryParameter("page", Page + 1)" class="btn-secondary text-xs">Next Page →</a>
+                            <a href="@Nav.GetUriWithQueryParameter("page", Page + 1)" class="btn-secondary !py-2 !px-3.5 text-xs">Next →</a>
                         }
                     </div>
-                </div>
+                </nav>
             }
         </div>
-    </main>
+    </div>
 }
 
 @code {
@@ -249,6 +384,11 @@ else
         InStockOnly ||
         (!string.IsNullOrWhiteSpace(Sort) && Sort != "collection");
 
+    private string ActiveBrandName =>
+        pageData?.AvailableBrands.FirstOrDefault(b => string.Equals(b.Slug, BrandSlug, StringComparison.OrdinalIgnoreCase))?.Name
+        ?? BrandSlug
+        ?? "";
+
     protected override async Task OnParametersSetAsync()
     {
         loading = true;
@@ -269,13 +409,68 @@ else
         }
     }
 
-    private static string GetThemeHeroClasses(string? theme) => theme?.ToLowerInvariant() switch
+    private string BuildFilterUrl(
+        string? query = null,
+        string? brand = null,
+        bool clearPrice = false,
+        bool? inStock = null,
+        string? sort = null)
     {
-        "crimson" or "red" => "bg-gradient-to-br from-rose-950 via-red-950 to-slate-950",
-        "emerald" or "green" => "bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950",
-        "amber" or "orange" => "bg-gradient-to-br from-amber-950 via-orange-950 to-slate-950",
-        "navy" => "bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900",
-        "indigo" => "bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950",
-        _ => "bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950"
+        var basePath = $"/collections/{pageData?.Slug ?? Slug}";
+        var qVal = query ?? Query;
+        var bVal = brand ?? BrandSlug;
+        var minVal = clearPrice ? null : MinPrice;
+        var maxVal = clearPrice ? null : MaxPrice;
+        var stockVal = inStock ?? InStockOnly;
+        var sortVal = sort ?? Sort;
+
+        var qs = new Dictionary<string, string?>();
+        if (!string.IsNullOrWhiteSpace(qVal)) qs["q"] = qVal.Trim();
+        if (!string.IsNullOrWhiteSpace(bVal)) qs["brand"] = bVal.Trim();
+        if (minVal.HasValue) qs["min-price"] = minVal.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (maxVal.HasValue) qs["max-price"] = maxVal.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (stockVal) qs["in-stock"] = "true";
+        if (!string.IsNullOrWhiteSpace(sortVal) && sortVal != "collection") qs["sort"] = sortVal;
+
+        return qs.Count == 0 ? basePath : QueryHelpers.AddQueryString(basePath, qs);
+    }
+
+    private static string GetSortLabel(string? sort) => sort switch
+    {
+        "price-low" => "Price: Low to High",
+        "price-high" => "Price: High to Low",
+        "newest" => "Newest Arrivals",
+        "name" => "Name A–Z",
+        _ => "Featured Order"
+    };
+
+    private static string GetThemeBadgeClasses(string? theme) => theme?.ToLowerInvariant() switch
+    {
+        "crimson" or "red" => "bg-rose-50 text-rose-700 ring-1 ring-rose-600/15",
+        "emerald" or "green" => "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15",
+        "amber" or "orange" => "bg-amber-50 text-amber-800 ring-1 ring-amber-600/15",
+        "navy" => "bg-blue-50 text-blue-700 ring-1 ring-blue-600/15",
+        "indigo" => "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600/15",
+        _ => "bg-slate-100 text-slate-700 ring-1 ring-slate-300/60"
+    };
+
+    private static string GetThemeAccentBarClasses(string? theme) => theme?.ToLowerInvariant() switch
+    {
+        "crimson" or "red" => "bg-gradient-to-r from-rose-500 via-red-500 to-rose-400",
+        "emerald" or "green" => "bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-400",
+        "amber" or "orange" => "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-400",
+        "navy" => "bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500",
+        "indigo" => "bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500",
+        _ => "bg-gradient-to-r from-slate-800 via-blue-600 to-indigo-600"
+    };
+
+    private static string GetThemeGlowClasses(string? theme) => theme?.ToLowerInvariant() switch
+    {
+        "crimson" or "red" => "bg-rose-200",
+        "emerald" or "green" => "bg-emerald-200",
+        "amber" or "orange" => "bg-amber-200",
+        "navy" => "bg-blue-200",
+        "indigo" => "bg-indigo-200",
+        _ => "bg-slate-200"
     };
 }

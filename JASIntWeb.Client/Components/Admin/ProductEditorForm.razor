@@ -97,7 +97,7 @@
 }
 else
 {
-    <form data-admin-draft="product" @onsubmit="Save" @onsubmit:preventDefault novalidate class="space-y-6">
+    <form data-admin-draft="product" data-admin-dirty="@(state.Dirty ? "true" : "false")" @onsubmit="Save" @onsubmit:preventDefault novalidate class="space-y-6">
         <fieldset disabled="@(Disabled || uncertain || stockVariant is not null)">
 
             <!-- Industry Standard Sticky Command Header (Amazon/Shopify Style) -->

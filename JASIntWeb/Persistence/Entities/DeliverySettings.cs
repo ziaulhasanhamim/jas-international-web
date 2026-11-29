@@ -8,6 +8,7 @@ public class DeliverySettings : Entity
     public decimal OutsideFee { get; set; } = 150m;
     public decimal? FreeDeliveryThreshold { get; set; }
     public bool RequireAdvanceForCOD { get; set; } = true;
+    public bool RequireTransactionId { get; set; } = true;
     public decimal AdvanceAmount { get; set; } = 150m;
     public string BkashNumber { get; set; } = "01711465078";
     public string NagadNumber { get; set; } = "01711465078";

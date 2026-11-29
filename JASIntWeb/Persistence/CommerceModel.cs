@@ -63,6 +63,7 @@ internal static class CommerceModel
         b.Entity<Product>().HasIndex(x => new { x.IsDeleted, x.BrandId, x.CreatedAt });
         b.Entity<Coupon>().HasIndex(x => x.Code).IsUnique();
         b.Entity<Coupon>().HasIndex(x => new { x.IsActive, x.ExpiryDate });
+        b.Entity<Coupon>().Property(x => x.CustomerNote).HasMaxLength(500);
         b.Entity<Coupon>().Property(x => x.IncludedCategoryIds).HasDefaultValueSql("'{}'");
         b.Entity<Coupon>().Property(x => x.ExcludedCategoryIds).HasDefaultValueSql("'{}'");
         b.Entity<Coupon>().Property(x => x.IncludedBrandIds).HasDefaultValueSql("'{}'");

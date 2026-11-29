@@ -420,6 +420,7 @@ public static class JsonTestDataSeeder
                 OutsideFee = 150m,
                 FreeDeliveryThreshold = 5000m,
                 RequireAdvanceForCOD = true,
+                RequireTransactionId = true,
                 AdvanceAmount = 150m,
                 BkashNumber = "01711465078",
                 NagadNumber = "01711465078",

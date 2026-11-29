@@ -94,17 +94,19 @@ else
 
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 <AdminBannerDropZone Title="Desktop Hero Banner"
-                                     SizeHint="1920 × 600 px"
+                                     SizeHint="1920 × 600 px (16:5)"
                                      EmptyHint="No desktop banner set"
-                                     HelpText="Shown on the storefront campaign page header (wide 3.2:1 banner)."
+                                     HelpText="Shown on the storefront offer/campaign banner (16:5 widescreen, unified across Carousel & Collections)."
                                      UrlLabel="Direct Image URL / Path:"
+                                     AspectClass="aspect-[16/5]"
                                      @bind-Value="Input.BannerImageUrl" />
 
                 <AdminBannerDropZone Title="Mobile Hero Banner (Optional)"
-                                     SizeHint="1080 × 1080 px"
+                                     SizeHint="1200 × 675 px (16:9)"
                                      EmptyHint="Uses desktop banner if empty"
-                                     HelpText="Square mobile hero shown below 640px screen width."
+                                     HelpText="Optional 16:9 mobile hero shown below 640px screen width."
                                      UrlLabel="Direct Mobile URL / Path:"
+                                     AspectClass="aspect-[16/9]"
                                      @bind-Value="Input.MobileBannerImageUrl" />
 
                 <AdminBannerDropZone Title="Social Sharing Image (og:image)"
@@ -574,12 +576,12 @@ else
     private int searchTotalCount;
     private string productSearchQuery = "";
 
-    public sealed record CouponItem(int Id, string Code, string? Description, CouponDiscountType DiscountType, decimal DiscountValue)
+    public sealed record CouponItem(int Id, string Code, string? Description, CouponDiscountType DiscountType, decimal DiscountValue, bool IncludesFreeDelivery)
     {
         public string Summary => DiscountType switch
         {
-            CouponDiscountType.Percentage => $"{DiscountValue:0.##}% Off",
-            CouponDiscountType.FixedAmount => $"৳{DiscountValue:N0} Off",
+            CouponDiscountType.Percentage => IncludesFreeDelivery ? $"{DiscountValue:0.##}% Off + Free Delivery" : $"{DiscountValue:0.##}% Off",
+            CouponDiscountType.FixedAmount => IncludesFreeDelivery ? $"৳{DiscountValue:N0} Off + Free Delivery" : $"৳{DiscountValue:N0} Off",
             CouponDiscountType.FreeDelivery => "Free Delivery",
             _ => Description ?? ""
         };
@@ -691,7 +693,7 @@ else
         activeCoupons = await Db.Coupons.AsNoTracking()
             .Where(c => c.IsActive)
             .OrderBy(c => c.Code)
-            .Select(c => new CouponItem(c.Id, c.Code, c.Description, c.DiscountType, c.DiscountValue))
+            .Select(c => new CouponItem(c.Id, c.Code, c.Description, c.DiscountType, c.DiscountValue, c.IncludesFreeDelivery))
             .ToListAsync();
 
         availableCollections = await Db.Collections.AsNoTracking()

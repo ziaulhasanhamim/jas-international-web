@@ -58,8 +58,20 @@
                 <PropertyColumn Property="@(c => c.Id)" Title="#ID" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center" />
 
                 <TemplateColumn Title="Coupon Code" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Coupon Code" SortKey="Code" /></HeaderTemplate><ChildContent>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <strong class="font-mono text-sm text-blue-600 font-bold">@context.Code</strong>
+                        @if (context.PaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
+                        {
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                                💳 Full Online Only
+                            </span>
+                        }
+                        else if (context.PaymentRestriction == CouponPaymentRestriction.CodOnly)
+                        {
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                💵 COD Only
+                            </span>
+                        }
                         @if (context.Collection != null)
                         {
                             <a href="/admin/collections/@context.Collection.Id/edit" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100">
@@ -77,21 +89,33 @@
                     {
                         <span class="text-xs text-slate-400 block mt-0.5">@context.Description</span>
                     }
+                    @if (!string.IsNullOrEmpty(context.CustomerNote))
+                    {
+                        <span class="text-[11px] text-emerald-700 block mt-0.5">Note: @context.CustomerNote</span>
+                    }
                 </ChildContent></TemplateColumn>
 
                 <TemplateColumn Title="Discount" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Discount" SortKey="DiscountValue" /></HeaderTemplate><ChildContent>
-                    @switch (context.DiscountType)
-                    {
-                        case CouponDiscountType.Percentage:
-                            <span class="font-semibold text-slate-800">@context.DiscountValue.ToString("N0")% Off</span>
-                            break;
-                        case CouponDiscountType.FixedAmount:
-                            <span class="font-semibold text-slate-800">৳@context.DiscountValue.ToString("N0") Flat Off</span>
-                            break;
-                        case CouponDiscountType.FreeDelivery:
-                            <span class="text-emerald-600 font-semibold">Free Delivery</span>
-                            break;
-                    }
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        @switch (context.DiscountType)
+                        {
+                            case CouponDiscountType.Percentage:
+                                <span class="font-semibold text-slate-800">@context.DiscountValue.ToString("0.##")% Off</span>
+                                break;
+                            case CouponDiscountType.FixedAmount:
+                                <span class="font-semibold text-slate-800">৳@context.DiscountValue.ToString("N0") Flat Off</span>
+                                break;
+                            case CouponDiscountType.FreeDelivery:
+                                <span class="text-emerald-600 font-semibold">Free Delivery</span>
+                                break;
+                        }
+                        @if (context.IncludesFreeDelivery && context.DiscountType != CouponDiscountType.FreeDelivery)
+                        {
+                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                + Free Delivery
+                            </span>
+                        }
+                    </div>
                 </ChildContent></TemplateColumn>
 
                 <TemplateColumn Title="Min. Spend" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Min. Spend" SortKey="MinOrderAmount" /></HeaderTemplate><ChildContent>

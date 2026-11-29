@@ -296,32 +296,66 @@
                             </span>
                             <div>
                                 <h2 class="font-bold text-slate-900 text-lg">Choose Payment Option</h2>
-                                <span class="text-xs text-slate-500">Advance delivery fee or 100% full prepayment</span>
+                                <span class="text-xs text-slate-500">@(deliverySettings.RequireAdvanceForCOD ? "Advance delivery fee or 100% full prepayment" : "Full cash on delivery or 100% full prepayment")</span>
                             </div>
                         </div>
 
                         <div class="space-y-3">
-                            <!-- Option A: Advance Delivery Fee -->
-                            <label class="block cursor-pointer">
-                                <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "border-blue-600 bg-blue-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
-                                    <div class="flex items-center justify-between">
-                                        <div class="flex items-center gap-3">
-                                            <input
-                                                type="radio"
-                                                name="checkoutPaymentMode"
-                                                checked="@(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee)"
-                                                @onchange="() => SetPaymentMode(PaymentModeOption.AdvanceDeliveryFee)"
-                                                class="size-4 text-blue-600"
-                                            />
-                                            <div>
-                                                <strong class="text-sm font-bold text-slate-900 block">Pay Advance Delivery Fee (৳@deliverySettings.AdvanceAmount.ToString("N0"))</strong>
-                                                <span class="text-xs text-slate-500">Remaining product price (৳@Math.Max(0, total - deliverySettings.AdvanceAmount).ToString("N0")) will be paid on delivery to courier.</span>
+                            @if (deliverySettings.RequireAdvanceForCOD)
+                            {
+                                <!-- Option A: Advance Delivery Fee -->
+                                <label class="block cursor-pointer">
+                                    <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "border-blue-600 bg-blue-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center gap-3">
+                                                <input
+                                                    type="radio"
+                                                    name="checkoutPaymentMode"
+                                                    checked="@(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee)"
+                                                    @onchange="() => SetPaymentMode(PaymentModeOption.AdvanceDeliveryFee)"
+                                                    class="size-4 text-blue-600"
+                                                />
+                                                <div>
+                                                    <strong class="text-sm font-bold text-slate-900 block">Pay Advance Delivery Fee (৳@deliverySettings.AdvanceAmount.ToString("N0"))</strong>
+                                                    <span class="text-xs text-slate-500">Remaining product price (৳@Math.Max(0, total - deliverySettings.AdvanceAmount).ToString("N0")) will be paid on delivery to courier.</span>
+                                                    @if (!string.IsNullOrEmpty(appliedCouponCode) && appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
+                                                    {
+                                                        <span class="block text-[11px] font-semibold text-amber-700 mt-1">Note: Coupon @appliedCouponCode requires Full Online Payment and will be removed if switched.</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                            <span class="font-extrabold text-blue-600 text-sm">৳@deliverySettings.AdvanceAmount.ToString("N0")</span>
+                                        </div>
+                                    </div>
+                                </label>
+                            }
+                            else
+                            {
+                                <!-- Option A: Full Cash on Delivery -->
+                                <label class="block cursor-pointer">
+                                    <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.CashOnDelivery ? "border-slate-800 bg-slate-50" : "border-slate-200 hover:border-slate-300 bg-white")">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center gap-3">
+                                                <input
+                                                    type="radio"
+                                                    name="checkoutPaymentMode"
+                                                    checked="@(selectedPaymentMode == PaymentModeOption.CashOnDelivery)"
+                                                    @onchange="() => SetPaymentMode(PaymentModeOption.CashOnDelivery)"
+                                                    class="size-4 text-slate-800"
+                                                />
+                                                <div>
+                                                    <strong class="text-sm font-bold text-slate-900 block">Full Cash on Delivery (COD)</strong>
+                                                    <span class="text-xs text-slate-500">Pay entire ৳@total.ToString("N0") when courier delivers to your address.</span>
+                                                    @if (!string.IsNullOrEmpty(appliedCouponCode) && appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
+                                                    {
+                                                        <span class="block text-[11px] font-semibold text-amber-700 mt-1">Note: Coupon @appliedCouponCode requires Full Online Payment and will be removed if switched.</span>
+                                                    }
+                                                </div>
                                             </div>
                                         </div>
-                                        <span class="font-extrabold text-blue-600 text-sm">৳@deliverySettings.AdvanceAmount.ToString("N0")</span>
                                     </div>
-                                </div>
-                            </label>
+                                </label>
+                            }
 
                             <!-- Option B: Pay Full Amount via bKash -->
                             <label class="block cursor-pointer">
@@ -338,34 +372,16 @@
                                             <div>
                                                 <strong class="text-sm font-bold text-slate-900 block">Pay Full Amount (৳@total.ToString("N0"))</strong>
                                                 <span class="text-xs text-slate-500">100% prepaid order. Zero cash collection hassle when parcel arrives at your door.</span>
+                                                @if (!string.IsNullOrEmpty(appliedCouponCode) && appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
+                                                {
+                                                    <span class="block text-[11px] font-semibold text-amber-700 mt-1">Note: Coupon @appliedCouponCode is valid for COD orders only and will be removed if switched.</span>
+                                                }
                                             </div>
                                         </div>
                                         <span class="font-extrabold text-emerald-600 text-sm">৳@total.ToString("N0")</span>
                                     </div>
                                 </div>
                             </label>
-
-                            @if (!deliverySettings.RequireAdvanceForCOD)
-                            {
-                                <!-- Option C: 100% Cash on Delivery -->
-                                <label class="block cursor-pointer">
-                                    <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.CashOnDelivery ? "border-slate-800 bg-slate-50" : "border-slate-200 hover:border-slate-300 bg-white")">
-                                        <div class="flex items-center gap-3">
-                                            <input
-                                                type="radio"
-                                                name="checkoutPaymentMode"
-                                                checked="@(selectedPaymentMode == PaymentModeOption.CashOnDelivery)"
-                                                @onchange="() => SetPaymentMode(PaymentModeOption.CashOnDelivery)"
-                                                class="size-4 text-slate-800"
-                                            />
-                                            <div>
-                                                <strong class="text-sm font-bold text-slate-900 block">Full Cash on Delivery (COD)</strong>
-                                                <span class="text-xs text-slate-500">Pay entire ৳@total.ToString("N0") when courier delivers to your address.</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </label>
-                            }
                         </div>
 
                         @if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
@@ -427,12 +443,15 @@
                                         <li>Enter amount: <strong class="font-bold text-[#E2136E]">৳@PayableAmount.ToString("N0")</strong>.</li>
                                         <li>In the <strong>Reference</strong> field, enter: <strong class="font-mono text-blue-700">@paymentReferenceCode</strong>.</li>
                                         <li>Enter your bKash PIN to complete the transaction.</li>
-                                        <li>Copy the <strong>Transaction ID (TrxID)</strong> and paste it below.</li>
+                                        @if (deliverySettings.RequireTransactionId)
+                                        {
+                                            <li>Copy the <strong>Transaction ID (TrxID)</strong> and paste it below.</li>
+                                        }
                                     </ol>
                                 </div>
 
                                 <!-- Customer Input Fields -->
-                                <div class="grid gap-3 sm:grid-cols-2 pt-2 border-t border-pink-100">
+                                <div class="grid gap-3 @(deliverySettings.RequireTransactionId ? "sm:grid-cols-2" : "") pt-2 border-t border-pink-100">
                                     <div>
                                         <label class="field-label text-xs font-semibold">Sender bKash Mobile Number *</label>
                                         <input
@@ -447,20 +466,23 @@
                                             <span class="text-rose-600 text-[11px] font-semibold mt-1 block">Valid 11-digit sender bKash number is required.</span>
                                         }
                                     </div>
-                                    <div>
-                                        <label class="field-label text-xs font-semibold">bKash Transaction ID (TrxID) *</label>
-                                        <input
-                                            type="text"
-                                            class="field text-xs font-mono uppercase @(hasPaymentValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
-                                            @bind="transactionId"
-                                            @bind:event="oninput"
-                                            placeholder="e.g. 9K48X7Q2"
-                                        />
-                                        @if (hasPaymentValidated && !IsTrxIdValid)
-                                        {
-                                            <span class="text-rose-600 text-[11px] font-semibold mt-1 block">Valid bKash TrxID required (at least 6 characters).</span>
-                                        }
-                                    </div>
+                                    @if (deliverySettings.RequireTransactionId)
+                                    {
+                                        <div>
+                                            <label class="field-label text-xs font-semibold">bKash Transaction ID (TrxID) *</label>
+                                            <input
+                                                type="text"
+                                                class="field text-xs font-mono uppercase @(hasPaymentValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                                @bind="transactionId"
+                                                @bind:event="oninput"
+                                                placeholder="e.g. 9K48X7Q2"
+                                            />
+                                            @if (hasPaymentValidated && !IsTrxIdValid)
+                                            {
+                                                <span class="text-rose-600 text-[11px] font-semibold mt-1 block">Valid bKash TrxID required (at least 6 characters).</span>
+                                            }
+                                        </div>
+                                    }
                                 </div>
                             </div>
                         }
@@ -555,7 +577,10 @@
                             <span>Promo / Discount Coupon</span>
                             @if (!string.IsNullOrEmpty(appliedCouponCode))
                             {
-                                <span class="text-emerald-600 font-bold text-[11px]">Applied: @appliedCouponCode</span>
+                                <span class="inline-flex items-center gap-2">
+                                    <span class="text-emerald-600 font-bold text-[11px]">Applied: @appliedCouponCode</span>
+                                    <button type="button" @onclick="RemoveCoupon" class="text-[11px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer" aria-label="Remove coupon">Remove</button>
+                                </span>
                             }
                         </label>
                         <div class="flex items-center gap-2 mt-1">
@@ -579,9 +604,42 @@
                         </div>
                         @if (!string.IsNullOrEmpty(couponMessage))
                         {
-                            <p class="text-[11px] font-semibold @(couponDiscount > 0 ? "text-emerald-600" : "text-rose-600") mt-1.5 flex items-center gap-1">
+                            <p class="text-[11px] font-semibold @(couponMessageIsSuccess ? "text-emerald-600" : "text-rose-600") mt-1.5 flex items-center gap-1">
                                 <span>@couponMessage</span>
                             </p>
+                        }
+                        @if (!string.IsNullOrEmpty(appliedCouponCode))
+                        {
+                            @if ((appliedCouponIncludesFreeDelivery && appliedCouponType != CouponDiscountType.FreeDelivery) || appliedCouponPaymentRestriction != CouponPaymentRestriction.Any)
+                            {
+                                <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                                    @if (appliedCouponIncludesFreeDelivery && appliedCouponType != CouponDiscountType.FreeDelivery)
+                                    {
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                                            🚚 + Free Delivery included
+                                        </span>
+                                    }
+                                    @if (appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
+                                    {
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200/80">
+                                            💳 Full Online Payment only
+                                        </span>
+                                    }
+                                    else if (appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
+                                    {
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80">
+                                            💵 Cash on Delivery (COD) only
+                                        </span>
+                                    }
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(appliedCouponCustomerNote))
+                            {
+                                <div class="mt-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900 flex items-start gap-2">
+                                    <Icon Name="sparkles" Class="size-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                                    <p class="leading-relaxed font-medium">@appliedCouponCustomerNote</p>
+                                </div>
+                            }
                         }
                     </div>
 
@@ -607,7 +665,7 @@
                         @if (couponDiscount > 0)
                         {
                             <div class="flex items-center justify-between text-emerald-600 font-semibold">
-                                <span>Coupon Discount (@appliedCouponCode)</span>
+                                <span>Coupon Discount (@appliedCouponCode@(appliedCouponIncludesFreeDelivery && appliedCouponType != CouponDiscountType.FreeDelivery ? " + Free Delivery" : ""))</span>
                                 <span class="tabular-nums">-৳@couponDiscount.ToString("N0")</span>
                             </div>
                         }
@@ -715,8 +773,13 @@
     private string couponInput = "";
     private string? appliedCouponCode;
     private CouponDiscountType? appliedCouponType;
+    private bool appliedCouponIncludesFreeDelivery;
+    private decimal appliedCouponItemDiscount;
+    private CouponPaymentRestriction appliedCouponPaymentRestriction = CouponPaymentRestriction.Any;
+    private string? appliedCouponCustomerNote;
     private decimal couponDiscount;
     private string? couponMessage;
+    private bool couponMessageIsSuccess;
 
     // Persisted State across Prerendering and Interactive
     public sealed class CheckoutPersistedState
@@ -732,8 +795,13 @@
         public string SelectedThana { get; set; } = "Dhanmondi";
         public string? AppliedCouponCode { get; set; }
         public CouponDiscountType? AppliedCouponType { get; set; }
+        public bool AppliedCouponIncludesFreeDelivery { get; set; }
+        public decimal AppliedCouponItemDiscount { get; set; }
+        public CouponPaymentRestriction AppliedCouponPaymentRestriction { get; set; }
+        public string? AppliedCouponCustomerNote { get; set; }
         public decimal CouponDiscount { get; set; }
         public string? CouponMessage { get; set; }
+        public bool CouponMessageIsSuccess { get; set; }
         public decimal DeliveryFee { get; set; }
         public decimal Total { get; set; }
         public bool IsHubDistrict { get; set; }
@@ -784,6 +852,7 @@
         if (PersistedState is not null && PersistedState.DeliverySettings is not null)
         {
             deliverySettings = PersistedState.DeliverySettings;
+            selectedPaymentMode = deliverySettings.RequireAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
             if (PersistedState.CartState != null && Cart.State == null)
             {
                 Cart.State = PersistedState.CartState;
@@ -799,8 +868,13 @@
             availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
             appliedCouponCode = PersistedState.AppliedCouponCode;
             appliedCouponType = PersistedState.AppliedCouponType;
+            appliedCouponIncludesFreeDelivery = PersistedState.AppliedCouponIncludesFreeDelivery;
+            appliedCouponItemDiscount = PersistedState.AppliedCouponItemDiscount;
+            appliedCouponPaymentRestriction = PersistedState.AppliedCouponPaymentRestriction;
+            appliedCouponCustomerNote = PersistedState.AppliedCouponCustomerNote;
             couponDiscount = PersistedState.CouponDiscount;
             couponMessage = PersistedState.CouponMessage;
+            couponMessageIsSuccess = PersistedState.CouponMessageIsSuccess;
             deliveryFee = PersistedState.DeliveryFee;
             total = PersistedState.Total;
             isHubDistrict = PersistedState.IsHubDistrict;
@@ -826,6 +900,7 @@
         else
         {
             deliverySettings = await DeliverySettingsSvc.GetSettingsAsync();
+            selectedPaymentMode = deliverySettings.RequireAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
 
             try
             {
@@ -861,6 +936,8 @@
                     }
                 }
 
+                UpdateDeliveryAndTotal();
+
                 // Auto-apply deep-linked coupon from URL
                 var uri = Nav.ToAbsoluteUri(Nav.Uri);
                 if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("coupon", out var couponParam) && !string.IsNullOrWhiteSpace(couponParam))
@@ -890,8 +967,13 @@
                     SelectedThana = selectedThana,
                     AppliedCouponCode = appliedCouponCode,
                     AppliedCouponType = appliedCouponType,
+                    AppliedCouponIncludesFreeDelivery = appliedCouponIncludesFreeDelivery,
+                    AppliedCouponItemDiscount = appliedCouponItemDiscount,
+                    AppliedCouponPaymentRestriction = appliedCouponPaymentRestriction,
+                    AppliedCouponCustomerNote = appliedCouponCustomerNote,
                     CouponDiscount = couponDiscount,
                     CouponMessage = couponMessage,
+                    CouponMessageIsSuccess = couponMessageIsSuccess,
                     DeliveryFee = deliveryFee,
                     Total = total,
                     IsHubDistrict = isHubDistrict
@@ -968,9 +1050,50 @@
         // Thana updated
     }
 
+    private static string GetPaymentMethodCode(PaymentModeOption mode) => mode switch
+    {
+        PaymentModeOption.FullPayment => "FullPayment",
+        PaymentModeOption.AdvanceDeliveryFee => "BkashAdvance",
+        _ => "COD"
+    };
+
+    private static bool IsPaymentModeCompatibleWithCoupon(PaymentModeOption mode, CouponPaymentRestriction restriction) => restriction switch
+    {
+        CouponPaymentRestriction.FullOnlineOnly => mode == PaymentModeOption.FullPayment,
+        CouponPaymentRestriction.CodOnly => mode is PaymentModeOption.CashOnDelivery or PaymentModeOption.AdvanceDeliveryFee,
+        _ => true
+    };
+
+    private void ClearAppliedCouponState(string? message = null, bool clearInput = false)
+    {
+        var hadCode = appliedCouponCode;
+        appliedCouponCode = null;
+        appliedCouponType = null;
+        appliedCouponIncludesFreeDelivery = false;
+        appliedCouponItemDiscount = 0m;
+        appliedCouponPaymentRestriction = CouponPaymentRestriction.Any;
+        appliedCouponCustomerNote = null;
+        couponDiscount = 0m;
+        couponMessage = message;
+        couponMessageIsSuccess = false;
+        if (clearInput || (!string.IsNullOrEmpty(hadCode) && string.Equals(couponInput.Trim(), hadCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            couponInput = "";
+        }
+        UpdateDeliveryAndTotal();
+    }
+
     private void SetPaymentMode(PaymentModeOption mode)
     {
         selectedPaymentMode = mode;
+        if (!string.IsNullOrEmpty(appliedCouponCode) && !IsPaymentModeCompatibleWithCoupon(mode, appliedCouponPaymentRestriction))
+        {
+            var removedCode = appliedCouponCode;
+            var restrictionText = appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly
+                ? "Full Online Payment orders"
+                : "Cash on Delivery (COD) orders";
+            ClearAppliedCouponState($"Coupon '{removedCode}' was removed because it is only valid for {restrictionText}.");
+        }
         StateHasChanged();
     }
 
@@ -993,10 +1116,11 @@
             deliveryFee = deliverySettings.OutsideFee;
         }
 
-        if (appliedCouponType == CouponDiscountType.FreeDelivery)
-        {
-            couponDiscount = deliveryFee;
-        }
+        var deliveryDiscount = !string.IsNullOrWhiteSpace(appliedCouponCode)
+            && (appliedCouponType == CouponDiscountType.FreeDelivery || appliedCouponIncludesFreeDelivery)
+            ? deliveryFee
+            : 0m;
+        couponDiscount = appliedCouponItemDiscount + deliveryDiscount;
 
         total = Math.Max(0, Cart.Total + deliveryFee - couponDiscount);
         EnsureInitiateCheckoutTracked();
@@ -1016,26 +1140,33 @@
         }
     }
 
+    private void RemoveCoupon()
+    {
+        ClearAppliedCouponState(message: null, clearInput: true);
+    }
+
     private async Task ApplyCoupon()
     {
         if (string.IsNullOrWhiteSpace(couponInput)) return;
         var cartLines = Cart.Items.Select(i => new CartLineRequest(i.VariantId, i.Quantity)).ToList();
-        var res = await CouponSvc.ValidateCouponAsync(couponInput, Cart.Total, deliveryFee, cartLines);
+        var activePaymentMethod = currentStep == 2 ? GetPaymentMethodCode(selectedPaymentMode) : null;
+        var res = await CouponSvc.ValidateCouponAsync(couponInput, Cart.Total, deliveryFee, cartLines, activePaymentMethod);
         if (res.IsValid)
         {
             appliedCouponCode = res.Code;
             appliedCouponType = res.DiscountType;
+            appliedCouponIncludesFreeDelivery = res.IncludesFreeDelivery;
+            appliedCouponItemDiscount = res.ItemDiscountAmount;
+            appliedCouponPaymentRestriction = res.PaymentRestriction;
+            appliedCouponCustomerNote = res.CustomerNote;
             couponDiscount = res.DiscountAmount;
             couponMessage = $"✓ {res.Message}";
+            couponMessageIsSuccess = true;
             UpdateDeliveryAndTotal();
         }
         else
         {
-            couponMessage = res.Message;
-            couponDiscount = 0;
-            appliedCouponCode = null;
-            appliedCouponType = null;
-            UpdateDeliveryAndTotal();
+            ClearAppliedCouponState(res.Message);
         }
     }
 
@@ -1073,6 +1204,20 @@
         if (string.IsNullOrWhiteSpace(paymentReferenceCode))
         {
             paymentReferenceCode = $"JAS{Random.Shared.Next(1000, 9999)}";
+        }
+
+        if (!string.IsNullOrEmpty(appliedCouponCode))
+        {
+            if (appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
+            {
+                selectedPaymentMode = PaymentModeOption.FullPayment;
+            }
+            else if (appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
+            {
+                selectedPaymentMode = deliverySettings?.RequireAdvanceForCOD == true
+                    ? PaymentModeOption.AdvanceDeliveryFee
+                    : PaymentModeOption.CashOnDelivery;
+            }
         }
 
         // Advance to Step 2 WITHOUT touching database, reserving stock, or recording guest order
@@ -1137,7 +1282,7 @@
                 error = "Please enter a valid 11-digit sender bKash number (01xxxxxxxxx).";
                 return;
             }
-            if (!IsTrxIdValid)
+            if (deliverySettings?.RequireTransactionId != false && !IsTrxIdValid)
             {
                 error = "Please enter a valid bKash Transaction ID (TrxID, at least 6 alphanumeric characters).";
                 return;
@@ -1166,8 +1311,14 @@
                 }
             }
 
-            var pMethod = selectedPaymentMode == PaymentModeOption.FullPayment ? "FullPayment"
-                        : (selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "BkashAdvance" : "COD");
+            var pMethod = GetPaymentMethodCode(selectedPaymentMode);
+            if (!string.IsNullOrEmpty(appliedCouponCode) && !IsPaymentModeCompatibleWithCoupon(selectedPaymentMode, appliedCouponPaymentRestriction))
+            {
+                error = appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly
+                    ? $"Coupon '{appliedCouponCode}' is only valid for Full Online Payment orders."
+                    : $"Coupon '{appliedCouponCode}' is only valid for Cash on Delivery (COD) orders.";
+                return;
+            }
 
             var checkoutToken = await Cart.CheckoutTokenAsync();
             var checkoutRequest = new CheckoutRequest
@@ -1186,7 +1337,7 @@
                 PaymentMethod = pMethod,
                 ReferenceCode = paymentReferenceCode,
                 SenderPhoneNumber = selectedPaymentMode != PaymentModeOption.CashOnDelivery ? senderPhoneNumber.Trim() : null,
-                TransactionId = selectedPaymentMode != PaymentModeOption.CashOnDelivery ? transactionId.Trim().ToUpperInvariant() : null,
+                TransactionId = selectedPaymentMode != PaymentModeOption.CashOnDelivery && deliverySettings?.RequireTransactionId != false ? transactionId.Trim().ToUpperInvariant() : null,
                 Items = Cart.Items.Select(i => new CartLineRequest(i.VariantId, i.Quantity)).ToList(),
                 ExpectedTotal = total
             };

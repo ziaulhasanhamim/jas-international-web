@@ -47,15 +47,18 @@ else
                     var desktopSrc = !string.IsNullOrWhiteSpace(campaign.BannerImageUrl)
                         ? campaign.BannerImageUrl
                         : campaign.MobileBannerImageUrl!;
-                    <div class="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-white/15 bg-black/20">
-                        <picture class="block w-full">
+                    var landingAspect = !string.IsNullOrWhiteSpace(campaign.MobileBannerImageUrl)
+                        ? "aspect-[16/9] sm:aspect-[16/5]"
+                        : "aspect-[16/5]";
+                    <div class="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl outline-1 -outline-offset-1 outline-white/15 bg-black/20 @landingAspect w-full">
+                        <picture class="block h-full w-full">
                             @if (!string.IsNullOrWhiteSpace(campaign.MobileBannerImageUrl))
                             {
                                 <source media="(max-width: 640px)" srcset="@campaign.MobileBannerImageUrl" />
                             }
                             <img src="@desktopSrc"
                                  alt="@campaign.Name"
-                                 class="w-full h-auto block" />
+                                 class="h-full w-full object-cover block" />
                         </picture>
                     </div>
                 }

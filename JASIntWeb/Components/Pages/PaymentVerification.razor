@@ -78,12 +78,15 @@
                         <span class="font-mono font-bold text-blue-600 text-sm">#@order.Id</span>
                     </div>
 
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Claimed bKash TrxID:</span>
-                        <strong class="font-mono text-slate-900 text-xs bg-white px-2 py-0.5 rounded border border-slate-200">
-                            @(string.IsNullOrEmpty(order.TransactionId) ? "Pending Submission" : order.TransactionId)
-                        </strong>
-                    </div>
+                    @if (!string.IsNullOrEmpty(order.TransactionId))
+                    {
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-500">Claimed bKash TrxID:</span>
+                            <strong class="font-mono text-slate-900 text-xs bg-white px-2 py-0.5 rounded border border-slate-200">
+                                @order.TransactionId
+                            </strong>
+                        </div>
+                    }
 
                     @if (!string.IsNullOrEmpty(order.SenderPhoneNumber))
                     {

@@ -159,11 +159,18 @@
                     else
                     {
                         <div class="space-y-1.5">
-                            @if (!string.IsNullOrEmpty(context.TransactionId))
+                            @if (!string.IsNullOrEmpty(context.TransactionId) || !string.IsNullOrEmpty(context.SenderPhoneNumber))
                             {
                                 <span class="badge badge-amber font-bold animate-pulse">
                                     Needs Confirmation
-                                    <span class="block font-mono text-[10px] font-normal">@context.TransactionId</span>
+                                    @if (!string.IsNullOrEmpty(context.TransactionId))
+                                    {
+                                        <span class="block font-mono text-[10px] font-normal">@context.TransactionId</span>
+                                    }
+                                    else if (!string.IsNullOrEmpty(context.PaymentReferenceCode))
+                                    {
+                                        <span class="block font-mono text-[10px] font-normal">Ref: @context.PaymentReferenceCode</span>
+                                    }
                                 </span>
                             }
                             else
@@ -265,13 +272,13 @@
 
     private async Task LoadOrdersAsync()
     {
-        unconfirmedPaymentCount = await Db.Orders.CountAsync(o => o.Status != OrderStatus.Cancelled && o.PaidAmount == 0 && !string.IsNullOrEmpty(o.TransactionId));
+        unconfirmedPaymentCount = await Db.Orders.CountAsync(o => o.Status != OrderStatus.Cancelled && o.PaidAmount == 0 && (!string.IsNullOrEmpty(o.TransactionId) || !string.IsNullOrEmpty(o.SenderPhoneNumber)));
 
         var q = Db.Orders.AsNoTracking().Include(o => o.DeliveryAddress).AsQueryable();
 
         if (PaymentFilter == "unconfirmed" || Status == "unconfirmed_payment")
         {
-            q = q.Where(o => o.Status != OrderStatus.Cancelled && o.PaidAmount == 0 && !string.IsNullOrEmpty(o.TransactionId));
+            q = q.Where(o => o.Status != OrderStatus.Cancelled && o.PaidAmount == 0 && (!string.IsNullOrEmpty(o.TransactionId) || !string.IsNullOrEmpty(o.SenderPhoneNumber)));
         }
         else if (Enum.TryParse<OrderStatus>(Status, out var status))
         {

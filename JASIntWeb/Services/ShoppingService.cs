@@ -496,20 +496,16 @@ public sealed class ShoppingService(
         }
 
         // Strict payment validation
+        var dSettings = await deliverySettings.GetSettingsAsync();
         if (request.PaymentMethod is "BkashAdvance" or "FullPayment")
         {
-            if (string.IsNullOrWhiteSpace(request.SenderPhoneNumber) || !System.Text.RegularExpressions.Regex.IsMatch(request.SenderPhoneNumber.Trim(), @"^(?:\+?88)?01[3-9]\d{8}$"))
+            if (ValidateBkashSubmission(request.SenderPhoneNumber, request.TransactionId, dSettings.RequireTransactionId) is { } validationError)
             {
-                return new ValidationError("A valid 11-digit bKash sender phone number is required to confirm payment.");
-            }
-            if (string.IsNullOrWhiteSpace(request.TransactionId) || request.TransactionId.Trim().Length < 6)
-            {
-                return new ValidationError("A valid bKash Transaction ID (TrxID) is required to place your order.");
+                return validationError;
             }
         }
         else if (request.PaymentMethod == "COD")
         {
-            var dSettings = await deliverySettings.GetSettingsAsync();
             if (dSettings.RequireAdvanceForCOD)
             {
                 return new ShopError("Advance delivery fee is required for cash on delivery orders.");
@@ -593,7 +589,7 @@ public sealed class ShoppingService(
         {
             var couponCode = request.CouponCode.Trim().ToUpperInvariant();
             await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Coupons\" WHERE \"Code\" = {couponCode} FOR UPDATE");
-            var couponVal = await couponService.ValidateCouponAsync(request.CouponCode, summary.Subtotal, delivery, request.Items);
+            var couponVal = await couponService.ValidateCouponAsync(request.CouponCode, summary.Subtotal, delivery, request.Items, request.PaymentMethod);
             if (!couponVal.IsValid) return new ShopError(couponVal.Message ?? "Coupon is no longer available.");
             if (couponVal.IsValid && !string.IsNullOrEmpty(couponVal.Code))
             {
@@ -674,7 +670,7 @@ public sealed class ShoppingService(
             Total = calculatedTotal,
             PaymentReferenceCode = refCode,
             SenderPhoneNumber = request.SenderPhoneNumber?.Trim(),
-            TransactionId = request.TransactionId?.Trim().ToUpperInvariant(),
+            TransactionId = NormalizeTrxId(request.TransactionId),
             PaidAmount = 0m,
             Fbclid = fbclid,
             Fbp = fbp,
@@ -712,7 +708,7 @@ public sealed class ShoppingService(
             Method = request.PaymentMethod == "BkashAdvance" || request.PaymentMethod == "FullPayment" ? PaymentMethod.Bkash : PaymentMethod.CashOnDelivery,
             Status = PaymentStatus.Pending,
             Amount = 0m,
-            ExternalReference = request.TransactionId?.Trim().ToUpperInvariant()
+            ExternalReference = NormalizeTrxId(request.TransactionId)
         });
         db.Orders.Add(order);
         db.OrderTimelineEvents.Add(new OrderTimelineEvent
@@ -785,13 +781,9 @@ public sealed class ShoppingService(
 
         if (request.PaymentMethod is "BkashAdvance" or "FullPayment")
         {
-            if (string.IsNullOrWhiteSpace(request.SenderPhoneNumber) || !System.Text.RegularExpressions.Regex.IsMatch(request.SenderPhoneNumber.Trim(), @"^(?:\+?88)?01[3-9]\d{8}$"))
+            if (ValidateBkashSubmission(request.SenderPhoneNumber, request.TransactionId, dSettings.RequireTransactionId) is { } validationError)
             {
-                return new ValidationError("A valid 11-digit bKash sender phone number is required (01xxxxxxxxx).");
-            }
-            if (string.IsNullOrWhiteSpace(request.TransactionId) || request.TransactionId.Trim().Length < 6)
-            {
-                return new ValidationError("A valid bKash Transaction ID (TrxID) is required.");
+                return validationError;
             }
 
             var isFull = request.PaymentMethod == "FullPayment";
@@ -801,8 +793,8 @@ public sealed class ShoppingService(
             {
                 order.PaymentReferenceCode = request.ReferenceCode.Trim();
             }
-            order.SenderPhoneNumber = request.SenderPhoneNumber.Trim();
-            order.TransactionId = request.TransactionId.Trim().ToUpperInvariant();
+            order.SenderPhoneNumber = request.SenderPhoneNumber!.Trim();
+            order.TransactionId = NormalizeTrxId(request.TransactionId);
             order.PaidAmount = 0m; // Verification pending!
             // Fulfillment is independent of payment submission.
 
@@ -844,7 +836,7 @@ public sealed class ShoppingService(
     public async Task<Result<Order>> TryVerifyPaymentAsync(int orderId, decimal? verifiedAmount = null, string? verifiedTrxId = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
-        var transactionId = verifiedTrxId?.Trim().ToUpperInvariant();
+        var transactionId = NormalizeTrxId(verifiedTrxId);
         // Serialize all verifications. This also protects legacy rows without a transaction ID.
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({739172004L})");
         await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {orderId} FOR UPDATE");
@@ -865,21 +857,22 @@ public sealed class ShoppingService(
         var dSettings = await deliverySettings.GetSettingsAsync();
         var amount = verifiedAmount ?? order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash)?.Amount ?? dSettings.AdvanceAmount;
         if (amount <= 0) amount = verifiedAmount ?? dSettings.AdvanceAmount;
-        transactionId ??= order.TransactionId?.Trim().ToUpperInvariant();
+        transactionId ??= NormalizeTrxId(order.TransactionId);
         if (amount <= 0 || amount > order.Total) return Error.Validation("Payment amount must be positive and cannot exceed the order total.");
-        if (string.IsNullOrWhiteSpace(transactionId) || transactionId.Length < 6)
+        if ((dSettings.RequireTransactionId && string.IsNullOrWhiteSpace(transactionId))
+            || (!string.IsNullOrWhiteSpace(transactionId) && transactionId.Length < 6))
             return Error.Validation("A valid transaction ID is required for verification.");
         var completed = order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed);
         if (completed != null)
         {
-            if (completed.ExternalReference == transactionId && completed.Amount == amount)
+            if (string.Equals(completed.ExternalReference, transactionId, StringComparison.Ordinal) && completed.Amount == amount)
             {
                 await tx.CommitAsync();
                 return order;
             }
             return Error.Conflict("This order already has a verified payment. Review it manually.");
         }
-        if (await db.Payments.AnyAsync(p => p.OrderId != orderId && p.Method == PaymentMethod.Bkash
+        if (!string.IsNullOrWhiteSpace(transactionId) && await db.Payments.AnyAsync(p => p.OrderId != orderId && p.Method == PaymentMethod.Bkash
             && p.Status == PaymentStatus.Completed && p.ExternalReference == transactionId))
             return Error.Conflict("This transaction has already been verified against another order.");
         order.TransactionId = transactionId;
@@ -933,6 +926,30 @@ public sealed class ShoppingService(
 
     public Task<Result<Order>> VerifyPaymentAsync(int orderId, decimal? verifiedAmount = null, string? verifiedTrxId = null)
         => TryVerifyPaymentAsync(orderId, verifiedAmount, verifiedTrxId);
+
+    private static string? NormalizeTrxId(string? trxId) =>
+        string.IsNullOrWhiteSpace(trxId) ? null : trxId.Trim().ToUpperInvariant();
+
+    private static ValidationError? ValidateBkashSubmission(string? senderPhoneNumber, string? transactionId, bool requireTransactionId)
+    {
+        if (string.IsNullOrWhiteSpace(senderPhoneNumber) || !System.Text.RegularExpressions.Regex.IsMatch(senderPhoneNumber.Trim(), @"^(?:\+?88)?01[3-9]\d{8}$"))
+        {
+            return new ValidationError("A valid 11-digit bKash sender phone number is required to confirm payment.");
+        }
+
+        var trimmedTrxId = transactionId?.Trim();
+        if (requireTransactionId && (string.IsNullOrWhiteSpace(trimmedTrxId) || trimmedTrxId.Length < 6))
+        {
+            return new ValidationError("A valid bKash Transaction ID (TrxID) is required.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(trimmedTrxId) && trimmedTrxId.Length < 6)
+        {
+            return new ValidationError("A valid bKash Transaction ID (TrxID) must be at least 6 characters.");
+        }
+
+        return null;
+    }
 
     public async Task<Result<Order>> UnverifyPaymentAsync(int orderId)
     {

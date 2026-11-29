@@ -261,6 +261,19 @@ public class CollectionsIntegrationTests : JasIntegrationTestBase
         await html.Should().Contain("Best Headphones Curated");
         await html.Should().Contain("Top curated wireless headphones");
         await html.Should().Contain("Showcase Wireless Headphones");
+        await html.Should().Contain("aspect-[16/5]");
+        await html.Should().Contain("Showing");
+        await html.Should().Contain($"action=\"/collections/{page.Slug}\"");
+        await html.Should().Contain("data-enhance");
+        await html.Should().Contain("data-auto-submit");
+
+        // Filtered collection request renders active filter pills cleanly
+        var filteredResp = await AnonymousClient.GetAsync($"/collections/{page.Slug}?q=Wireless&in-stock=true&sort=price-low");
+        await ((int)filteredResp.StatusCode).Should().BeEqualTo(200);
+        var filteredHtml = await filteredResp.Content.ReadAsStringAsync();
+        await filteredHtml.Should().Contain("Active filters:");
+        await filteredHtml.Should().Contain("In stock only");
+        await filteredHtml.Should().Contain("Price: Low to High");
 
         // Published collection page appears in sitemap-collections.xml (unlike internal collections)
         var sitemapResp = await AnonymousClient.GetAsync("/sitemap-collections.xml");

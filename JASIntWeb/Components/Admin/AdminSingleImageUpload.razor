@@ -15,7 +15,7 @@
     <div class="border-2 border-dashed border-slate-300 rounded-2xl p-4 sm:p-5 text-center hover:border-blue-500 hover:bg-blue-50/20 transition-all bg-slate-50/60 image-uploader-dropzone">
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <!-- Preview Box -->
-            <div class="relative @(Aspect == "banner" ? "w-40 h-20 sm:w-52 sm:h-24" : "size-20") rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs flex items-center justify-center overflow-hidden shrink-0 group">
+            <div class="relative @(Aspect == "banner" ? "w-48 aspect-[16/5] sm:w-64" : "size-20 p-2") rounded-2xl border border-slate-200 bg-white shadow-2xs flex items-center justify-center overflow-hidden shrink-0 group">
                 <img src="@(string.IsNullOrWhiteSpace(Value) ? (Placeholder ?? "/jas-logo.png") : Value)"
                      alt="Preview"
                      class="size-full @(Aspect == "banner" ? "object-cover" : "object-contain") @(string.IsNullOrWhiteSpace(Value) ? "opacity-25 grayscale" : "") image-uploader-preview"

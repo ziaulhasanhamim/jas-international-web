@@ -263,7 +263,7 @@
         sales = await Metrics.GetSummaryAsync();
         productCount = await Db.Products.CountAsync(p => !p.IsDeleted);
         pending = await Db.Orders.CountAsync(o => o.Status == OrderStatus.Pending);
-        unconfirmedPayments = await Db.Orders.CountAsync(o => o.Status != OrderStatus.Cancelled && o.PaidAmount == 0 && !string.IsNullOrEmpty(o.TransactionId));
+        unconfirmedPayments = await Db.Orders.CountAsync(o => o.Status != OrderStatus.Cancelled && o.PaidAmount == 0 && (!string.IsNullOrEmpty(o.TransactionId) || !string.IsNullOrEmpty(o.SenderPhoneNumber)));
         var low = Db.InventoryItems.AsNoTracking()
             .Where(i => i.QuantityOnHand - i.QuantityReserved <= 5
             && i.ProductVariant!.IsActive

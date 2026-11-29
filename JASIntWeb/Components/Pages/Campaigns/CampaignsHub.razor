@@ -79,15 +79,18 @@
             <div data-campaign-card data-search-index="@primarySearchIndex" class="rounded-3xl border border-indigo-100 bg-white shadow-lg hover:shadow-xl transition-shadow duration-300 mb-8 overflow-hidden relative">
                 @if (!string.IsNullOrWhiteSpace(primaryBanner))
                 {
-                    <a href="/campaigns/@primary.Slug" class="block w-full overflow-hidden bg-slate-100 group">
-                        <picture class="block w-full">
+                    var primaryAspect = !string.IsNullOrWhiteSpace(primary.MobileBannerImageUrl)
+                        ? "aspect-[16/9] sm:aspect-[16/5]"
+                        : "aspect-[16/5]";
+                    <a href="/campaigns/@primary.Slug" class="block w-full @primaryAspect overflow-hidden bg-slate-100 outline-1 -outline-offset-1 outline-black/10 group">
+                        <picture class="block h-full w-full">
                             @if (!string.IsNullOrWhiteSpace(primary.MobileBannerImageUrl))
                             {
                                 <source media="(max-width: 640px)" srcset="@primary.MobileBannerImageUrl" />
                             }
                             <img src="@primaryBanner"
                                  alt="@primary.Name"
-                                 class="w-full h-auto block transition-transform duration-500 group-hover:scale-[1.01]" />
+                                 class="h-full w-full object-cover block transition-transform duration-500 motion-reduce:transition-none group-hover:scale-[1.01]" />
                         </picture>
                     </a>
                 }
@@ -160,13 +163,16 @@
                             <article data-campaign-card data-search-index="@cardSearchIndex" class="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow overflow-hidden flex flex-col justify-between">
                                 @if (!string.IsNullOrWhiteSpace(cardBanner))
                                 {
-                                    <a href="/campaigns/@c.Slug" class="block w-full bg-slate-100 overflow-hidden">
-                                        <picture class="block w-full">
+                                    var cardAspect = !string.IsNullOrWhiteSpace(c.MobileBannerImageUrl)
+                                        ? "aspect-[16/9] sm:aspect-[16/5]"
+                                        : "aspect-[16/5]";
+                                    <a href="/campaigns/@c.Slug" class="block w-full @cardAspect bg-slate-100 outline-1 -outline-offset-1 outline-black/10 overflow-hidden">
+                                        <picture class="block h-full w-full">
                                             @if (!string.IsNullOrWhiteSpace(c.MobileBannerImageUrl))
                                             {
                                                 <source media="(max-width: 640px)" srcset="@c.MobileBannerImageUrl" />
                                             }
-                                            <img src="@cardBanner" alt="@c.Name" class="w-full h-auto block hover:scale-[1.02] transition-transform duration-300" />
+                                            <img src="@cardBanner" alt="@c.Name" class="h-full w-full object-cover block hover:scale-[1.02] transition-transform duration-300 motion-reduce:transition-none" />
                                         </picture>
                                     </a>
                                 }

@@ -32,7 +32,7 @@
         </div>
         <span class="text-xs font-bold uppercase tracking-widest text-blue-600 block mb-1">STEP 2 OF 2 · PAYMENT VERIFICATION</span>
         <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Complete Your Payment</h1>
-        <p class="text-xs sm:text-sm text-slate-500 mt-1">Select your preferred bKash payment option to confirm Order #@order?.Id.</p>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">Select your preferred payment option to confirm Order #@order?.Id.</p>
     </div>
 
     @if (isLoading)
@@ -67,32 +67,56 @@
                         </span>
                         <div>
                             <h2 class="font-bold text-slate-900 text-lg">Choose Payment Option</h2>
-                            <span class="text-xs text-slate-500">Advance delivery fee or 100% full prepayment</span>
+                            <span class="text-xs text-slate-500">@(deliverySettings?.RequireAdvanceForCOD == true ? "Advance delivery fee or 100% full prepayment" : "Full cash on delivery or 100% full prepayment")</span>
                         </div>
                     </div>
 
                     <div class="space-y-3">
-                        <!-- Option A: Advance Delivery Fee (৳150) -->
-                        <label class="block cursor-pointer">
-                            <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "border-blue-600 bg-blue-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
-                                <div class="flex items-center justify-between">
+                        @if (deliverySettings?.RequireAdvanceForCOD == true)
+                        {
+                            <!-- Option A: Advance Delivery Fee (৳150) -->
+                            <label class="block cursor-pointer">
+                                <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "border-blue-600 bg-blue-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="paymentMode"
+                                                checked="@(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee)"
+                                                @onchange="() => SetPaymentMode(PaymentModeOption.AdvanceDeliveryFee)"
+                                                class="size-4 text-blue-600"
+                                            />
+                                            <div>
+                                                <strong class="text-sm font-bold text-slate-900 block">Pay Advance Delivery Fee (৳@deliverySettings?.AdvanceAmount.ToString("N0"))</strong>
+                                                <span class="text-xs text-slate-500">Remaining product price (৳@Math.Max(0, order.Total - (deliverySettings?.AdvanceAmount ?? 150m)).ToString("N0")) will be paid on delivery to courier.</span>
+                                            </div>
+                                        </div>
+                                        <span class="font-extrabold text-blue-600 text-sm">৳@deliverySettings?.AdvanceAmount.ToString("N0")</span>
+                                    </div>
+                                </div>
+                            </label>
+                        }
+                        else
+                        {
+                            <!-- Option A: Full Cash on Delivery -->
+                            <label class="block cursor-pointer">
+                                <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.CashOnDelivery ? "border-slate-800 bg-slate-50" : "border-slate-200 hover:border-slate-300 bg-white")">
                                     <div class="flex items-center gap-3">
                                         <input
                                             type="radio"
                                             name="paymentMode"
-                                            checked="@(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee)"
-                                            @onchange="() => SetPaymentMode(PaymentModeOption.AdvanceDeliveryFee)"
-                                            class="size-4 text-blue-600"
+                                            checked="@(selectedPaymentMode == PaymentModeOption.CashOnDelivery)"
+                                            @onchange="() => SetPaymentMode(PaymentModeOption.CashOnDelivery)"
+                                            class="size-4 text-slate-800"
                                         />
                                         <div>
-                                            <strong class="text-sm font-bold text-slate-900 block">Pay Advance Delivery Fee (৳@deliverySettings?.AdvanceAmount.ToString("N0"))</strong>
-                                            <span class="text-xs text-slate-500">Remaining product price (৳@Math.Max(0, order.Total - (deliverySettings?.AdvanceAmount ?? 150m)).ToString("N0")) will be paid on delivery to courier.</span>
+                                            <strong class="text-sm font-bold text-slate-900 block">Full Cash on Delivery (COD)</strong>
+                                            <span class="text-xs text-slate-500">Pay entire ৳@order.Total.ToString("N0") when courier delivers to your address.</span>
                                         </div>
                                     </div>
-                                    <span class="font-extrabold text-blue-600 text-sm">৳@deliverySettings?.AdvanceAmount.ToString("N0")</span>
                                 </div>
-                            </div>
-                        </label>
+                            </label>
+                        }
 
                         <!-- Option B: Pay Full Amount via bKash -->
                         <label class="block cursor-pointer">
@@ -115,28 +139,6 @@
                                 </div>
                             </div>
                         </label>
-
-                        @if (deliverySettings?.RequireAdvanceForCOD == false)
-                        {
-                            <!-- Option C: 100% Cash on Delivery -->
-                            <label class="block cursor-pointer">
-                                <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.CashOnDelivery ? "border-slate-800 bg-slate-50" : "border-slate-200 hover:border-slate-300 bg-white")">
-                                    <div class="flex items-center gap-3">
-                                        <input
-                                            type="radio"
-                                            name="paymentMode"
-                                            checked="@(selectedPaymentMode == PaymentModeOption.CashOnDelivery)"
-                                            @onchange="() => SetPaymentMode(PaymentModeOption.CashOnDelivery)"
-                                            class="size-4 text-slate-800"
-                                        />
-                                        <div>
-                                            <strong class="text-sm font-bold text-slate-900 block">Full Cash on Delivery (COD)</strong>
-                                            <span class="text-xs text-slate-500">Pay entire ৳@order.Total.ToString("N0") when courier delivers to your address.</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </label>
-                        }
                     </div>
 
                     @if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
@@ -198,12 +200,15 @@
                                     <li>Enter amount: <strong class="font-bold text-[#E2136E]">৳@PayableAmount.ToString("N0")</strong>.</li>
                                     <li>In the <strong>Reference</strong> field, enter: <strong class="font-mono text-blue-700">@order.PaymentReferenceCode</strong>.</li>
                                     <li>Enter your bKash PIN to complete the transaction.</li>
-                                    <li>Copy the <strong>Transaction ID (TrxID)</strong> and paste it below.</li>
+                                    @if (deliverySettings?.RequireTransactionId != false)
+                                    {
+                                        <li>Copy the <strong>Transaction ID (TrxID)</strong> and paste it below.</li>
+                                    }
                                 </ol>
                             </div>
 
                             <!-- Customer Input Fields -->
-                            <div class="grid gap-3 sm:grid-cols-2 pt-2 border-t border-pink-100">
+                            <div class="grid gap-3 @(deliverySettings?.RequireTransactionId != false ? "sm:grid-cols-2" : "") pt-2 border-t border-pink-100">
                                 <div>
                                     <label class="field-label text-xs font-semibold">Sender bKash Mobile Number *</label>
                                     <input
@@ -218,20 +223,23 @@
                                         <span class="text-rose-600 text-[11px] font-semibold mt-1 block">Valid 11-digit sender bKash number is required.</span>
                                     }
                                 </div>
-                                <div>
-                                    <label class="field-label text-xs font-semibold">bKash Transaction ID (TrxID) *</label>
-                                    <input
-                                        type="text"
-                                        class="field text-xs font-mono uppercase @(hasValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
-                                        @bind="transactionId"
-                                        @bind:event="oninput"
-                                        placeholder="e.g. 9K48X7Q2"
-                                    />
-                                    @if (hasValidated && !IsTrxIdValid)
-                                    {
-                                        <span class="text-rose-600 text-[11px] font-semibold mt-1 block">Valid bKash TrxID required (at least 6 characters).</span>
-                                    }
-                                </div>
+                                @if (deliverySettings?.RequireTransactionId != false)
+                                {
+                                    <div>
+                                        <label class="field-label text-xs font-semibold">bKash Transaction ID (TrxID) *</label>
+                                        <input
+                                            type="text"
+                                            class="field text-xs font-mono uppercase @(hasValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                            @bind="transactionId"
+                                            @bind:event="oninput"
+                                            placeholder="e.g. 9K48X7Q2"
+                                        />
+                                        @if (hasValidated && !IsTrxIdValid)
+                                        {
+                                            <span class="text-rose-600 text-[11px] font-semibold mt-1 block">Valid bKash TrxID required (at least 6 characters).</span>
+                                        }
+                                    </div>
+                                }
                             </div>
                         </div>
                     }
@@ -261,9 +269,13 @@
                                 <span class="inline-block size-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                                 <span>Verifying Payment &amp; Confirming Order...</span>
                             }
-                            else
+                            else if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
                             {
                                 <span>Confirm Payment · ৳@PayableAmount.ToString("N0")</span>
+                            }
+                            else
+                            {
+                                <span>Confirm Cash on Delivery · ৳@order.Total.ToString("N0")</span>
                             }
                         </button>
                     </div>
@@ -434,6 +446,7 @@
         try
         {
             deliverySettings = await DeliverySettingsSvc.GetSettingsAsync();
+            selectedPaymentMode = deliverySettings.RequireAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
 
             await using var scope = ScopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -522,7 +535,7 @@
                 error = "Please enter a valid 11-digit sender bKash number (01xxxxxxxxx).";
                 return;
             }
-            if (!IsTrxIdValid)
+            if (deliverySettings?.RequireTransactionId != false && !IsTrxIdValid)
             {
                 error = "Please enter the valid bKash Transaction ID (TrxID, at least 6 alphanumeric characters).";
                 return;
@@ -544,7 +557,11 @@
             var pMode = selectedPaymentMode == PaymentModeOption.FullPayment ? "FullPayment"
                       : selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "BkashAdvance" : "COD";
 
-            var req = new ConfirmPaymentRequest(pMode, senderPhoneNumber?.Trim(), transactionId?.Trim().ToUpperInvariant(), order.PaymentReferenceCode);
+            var req = new ConfirmPaymentRequest(
+                pMode,
+                selectedPaymentMode != PaymentModeOption.CashOnDelivery ? senderPhoneNumber?.Trim() : null,
+                selectedPaymentMode != PaymentModeOption.CashOnDelivery && deliverySettings?.RequireTransactionId != false ? transactionId?.Trim().ToUpperInvariant() : null,
+                order.PaymentReferenceCode);
             var confirmRes = await Shop.ConfirmPaymentAsync(order.PublicToken, req);
             switch (confirmRes)
             {

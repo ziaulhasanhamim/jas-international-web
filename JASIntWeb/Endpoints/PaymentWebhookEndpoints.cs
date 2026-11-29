@@ -40,17 +40,25 @@ public static class PaymentWebhookEndpoints
             return TypedResults.Json(new EndpointError("Payment webhook is disabled."), statusCode: StatusCodes.Status503ServiceUnavailable);
 
         if (!HasValidSecret(settings.SmsWebhookSecret, notification.Secret)) return TypedResults.Unauthorized();
-        if (notification.Amount is <= 0 or > 10_000_000 || notification.TransactionId.Length < 6)
+        if (notification.Amount is <= 0 or > 10_000_000)
+            return TypedResults.BadRequest(new EndpointError("A positive amount is required."));
+
+        var hasTrxId = !string.IsNullOrWhiteSpace(notification.TransactionId);
+        if (hasTrxId && notification.TransactionId.Length < 6)
+            return TypedResults.BadRequest(new EndpointError("A valid transaction ID is required."));
+        if (settings.RequireTransactionId && !hasTrxId)
             return TypedResults.BadRequest(new EndpointError("A positive amount and valid transaction ID are required."));
+        if (!hasTrxId && string.IsNullOrWhiteSpace(notification.Reference))
+            return TypedResults.BadRequest(new EndpointError("An order reference is required when transaction ID is omitted."));
 
         var matches = await db.Orders.AsNoTracking()
             .Where(order => (notification.Reference != "" && order.PaymentReferenceCode == notification.Reference)
-                || order.TransactionId == notification.TransactionId)
+                || (hasTrxId && order.TransactionId == notification.TransactionId))
             .Select(order => order.Id).Take(2).ToListAsync(ct);
         if (matches is not [var orderId])
             return TypedResults.Conflict(new EndpointError("No unambiguous order match. Review this payment manually."));
 
-        var verifyResult = await shop.TryVerifyPaymentAsync(orderId, notification.Amount, notification.TransactionId);
+        var verifyResult = await shop.TryVerifyPaymentAsync(orderId, notification.Amount, hasTrxId ? notification.TransactionId : null);
         return verifyResult switch
         {
             Order order => OnPaymentVerified(order, logs),

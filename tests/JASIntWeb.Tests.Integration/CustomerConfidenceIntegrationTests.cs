@@ -285,6 +285,91 @@ public class CustomerConfidenceIntegrationTests : JasIntegrationTestBase
     }
 
     [Test]
+    public async Task Webhook_WhenTransactionIdNotRequired_VerifiesWithoutTransactionIdAndIsReplaySafe()
+    {
+        var order1 = await CreateOrderAsync();
+        var order2 = await CreateOrderAsync();
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.DeliverySettings.ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.SmsWebhookSecret, "no-trx-webhook-secret")
+                .SetProperty(x => x.RequireTransactionId, false));
+            await DeliverySettingsService.InvalidateCacheAsync(scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>());
+        }
+
+        using var client = AnonymousClient;
+        var missingRefAndTrx = await client.PostAsJsonAsync("/api/webhooks/mfs-sms", new { secret = "no-trx-webhook-secret", amount = 150 });
+        await ((int)missingRefAndTrx.StatusCode).Should().BeEqualTo(400);
+
+        var payload1 = new { secret = "no-trx-webhook-secret", reference = order1.PaymentReferenceCode, amount = 150 };
+        await ((int)(await client.PostAsJsonAsync("/api/webhooks/mfs-sms", payload1)).StatusCode).Should().BeEqualTo(200);
+        await ((int)(await client.PostAsJsonAsync("/api/webhooks/mfs-sms", payload1)).StatusCode).Should().BeEqualTo(200);
+
+        var smsWithoutTrx = await client.PostAsync("/api/webhooks/mfs-sms", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["secret"] = "no-trx-webhook-secret",
+            ["sms"] = $"Received Tk 150 Reference: {order2.PaymentReferenceCode}"
+        }));
+        await ((int)smsWithoutTrx.StatusCode).Should().BeEqualTo(200);
+
+        await using var verify = CreateScope();
+        var database = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var persisted1 = await database.Orders.AsNoTracking().SingleAsync(o => o.Id == order1.Id);
+        var persisted2 = await database.Orders.AsNoTracking().SingleAsync(o => o.Id == order2.Id);
+        await persisted1.PaidAmount.Should().BeEqualTo(150m);
+        await persisted1.TransactionId.Should().BeNull();
+        await (await database.OrderTimelineEvents.CountAsync(x => x.OrderId == order1.Id && x.Title == "Payment Verified")).Should().BeEqualTo(1);
+        await persisted2.PaidAmount.Should().BeEqualTo(150m);
+        await persisted2.TransactionId.Should().BeNull();
+
+        await database.DeliverySettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.RequireTransactionId, true));
+        await DeliverySettingsService.InvalidateCacheAsync(verify.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>());
+        var order3 = await CreateOrderAsync();
+        var rejectedWhenRequired = await client.PostAsJsonAsync("/api/webhooks/mfs-sms", new { secret = "no-trx-webhook-secret", reference = order3.PaymentReferenceCode, amount = 150 });
+        await ((int)rejectedWhenRequired.StatusCode).Should().BeEqualTo(400);
+    }
+
+    [Test]
+    public async Task PaymentPage_RendersTwoOptionsBasedOnAdvanceSettingAndHidesTrxIdWhenNotRequired()
+    {
+        var order = await CreateOrderAsync();
+        using var client = AnonymousClient;
+
+        var codHtml = await client.GetStringAsync($"/payment/{order.PublicToken}");
+        await codHtml.Contains("Full Cash on Delivery (COD)").Should().BeTrue();
+        await codHtml.Contains("Pay Full Amount").Should().BeTrue();
+        await codHtml.Contains("Pay Advance Delivery Fee").Should().BeFalse();
+
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.DeliverySettings.ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.RequireAdvanceForCOD, true)
+                .SetProperty(x => x.RequireTransactionId, true));
+            await DeliverySettingsService.InvalidateCacheAsync(scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>());
+        }
+
+        var advWithTrxHtml = await client.GetStringAsync($"/payment/{order.PublicToken}");
+        await advWithTrxHtml.Contains("Pay Advance Delivery Fee").Should().BeTrue();
+        await advWithTrxHtml.Contains("Pay Full Amount").Should().BeTrue();
+        await advWithTrxHtml.Contains("Full Cash on Delivery (COD)").Should().BeFalse();
+        await advWithTrxHtml.Contains("bKash Transaction ID (TrxID)").Should().BeTrue();
+
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.DeliverySettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.RequireTransactionId, false));
+            await DeliverySettingsService.InvalidateCacheAsync(scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>());
+        }
+
+        var advWithoutTrxHtml = await client.GetStringAsync($"/payment/{order.PublicToken}");
+        await advWithoutTrxHtml.Contains("Pay Advance Delivery Fee").Should().BeTrue();
+        await advWithoutTrxHtml.Contains("Pay Full Amount").Should().BeTrue();
+        await advWithoutTrxHtml.Contains("bKash Transaction ID (TrxID)").Should().BeFalse();
+    }
+
+    [Test]
     public async Task ExternalLogin_RejectsUnconfiguredProviderAndSanitizesProviderErrors()
     {
         using var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

@@ -1,4 +1,4 @@
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+<div class="@GridClass">
     @foreach (var product in Products)
     {
         <ProductCard Product="product" FormScope="@FormScope" />
@@ -12,4 +12,7 @@
 
     [Parameter]
     public string FormScope { get; set; } = "grid";
+
+    [Parameter]
+    public string GridClass { get; set; } = "grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3";
 }

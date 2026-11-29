@@ -354,7 +354,7 @@ else
                                     <span>Verified (৳@order.PaidAmount.ToString("N0"))</span>
                                 </span>
                             }
-                            else if (!string.IsNullOrEmpty(order.TransactionId))
+                            else if (!string.IsNullOrEmpty(order.TransactionId) || !string.IsNullOrEmpty(order.SenderPhoneNumber))
                             {
                                 <span class="badge badge-amber font-bold animate-pulse">
                                     Needs Confirmation

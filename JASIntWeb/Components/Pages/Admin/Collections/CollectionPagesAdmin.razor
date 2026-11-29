@@ -68,11 +68,11 @@
                 <div class="flex items-center gap-3">
                     @if (!string.IsNullOrWhiteSpace(context.BannerImageUrl))
                     {
-                        <img src="@context.BannerImageUrl" alt="@context.Title" class="size-12 rounded-lg object-cover border border-slate-200 shrink-0" />
+                        <img src="@context.BannerImageUrl" alt="@context.Title" class="w-24 aspect-[16/5] rounded-lg object-cover border border-slate-200 shrink-0" />
                     }
                     else
                     {
-                        <div class="size-12 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 text-lg shrink-0">📄</div>
+                        <div class="w-24 aspect-[16/5] rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 text-base shrink-0">📄</div>
                     }
                     <div>
                         <a href="/admin/collection-pages/@context.Id/edit" class="font-bold text-slate-900 hover:text-blue-600 text-sm transition block">

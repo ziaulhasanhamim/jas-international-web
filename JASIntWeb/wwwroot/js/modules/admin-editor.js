@@ -351,7 +351,11 @@ function setupDraftBridge() {
         try { localStorage.removeItem(key); } catch {}
     };
 
-    window.jasAdminDrafts = { clear, save, get, remove };
+    const markLeaving = () => {
+        leaving = true;
+    };
+
+    window.jasAdminDrafts = { clear, save, get, remove, markLeaving };
 }
 
 function bindAdminDelegation() {
@@ -528,6 +532,7 @@ function bindAdminDelegation() {
 }
 
 export function initAdminEditor() {
+    leaving = false;
     setupDraftBridge();
     bindAdminDelegation();
     purgeStaleDrafts();

@@ -175,6 +175,7 @@ public static class PostgreSqlTestDatabase
             NagadNumber = "01711465078",
             BanglaQrImageUrl = "/images/bangla-qr.png",
             RequireAdvanceForCOD = false,
+            RequireTransactionId = true,
             AdvanceAmount = 150m
         };
         db.DeliverySettings.Add(delivery);

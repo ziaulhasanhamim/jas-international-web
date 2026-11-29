@@ -94,7 +94,36 @@ else
                         </label>
                     }
                 </div>
+
+                <label class="flex items-start gap-3 p-3.5 bg-white border border-slate-200 rounded-xl cursor-pointer select-none hover:border-emerald-300 has-[:checked]:border-emerald-400 has-[:checked]:bg-emerald-50/50 transition-colors">
+                    <InputCheckbox @bind-Value="Input.IncludesFreeDelivery" class="size-4 mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0" />
+                    <div>
+                        <span class="font-bold text-slate-800 text-sm block">🚚 Also Include Free Delivery (Combine Benefits)</span>
+                        <span class="text-xs text-slate-500 block mt-0.5">Stack 100% free nationwide delivery on top of this percentage or flat discount (e.g. 11% Off + Free Delivery).</span>
+                    </div>
+                </label>
             }
+        </div>
+
+        <!-- Section 2B: Payment Method Restriction & Customer Note -->
+        <div class="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Eligible Payment Method
+                    <InputSelect @bind-Value="Input.PaymentRestriction" class="shop-input font-medium cursor-pointer">
+                        <option value="@CouponPaymentRestriction.Any">🌐 Any Payment Method (COD &amp; Full Online Pay)</option>
+                        <option value="@CouponPaymentRestriction.FullOnlineOnly">💳 Full Online Payment Only</option>
+                        <option value="@CouponPaymentRestriction.CodOnly">💵 Cash on Delivery (COD) Only</option>
+                    </InputSelect>
+                    <small>Optionally restrict this coupon so it only applies to Full Online Payment or Cash on Delivery orders.</small>
+                </label>
+
+                <label class="shop-label">
+                    Customer Note (Displayed When Applied)
+                    <InputTextArea @bind-Value="Input.CustomerNote" rows="2" class="shop-input" placeholder="e.g. Enjoy 11% off + free delivery when paying in full online!" />
+                    <small>Shown to shoppers in the checkout summary as soon as they apply this code.</small>
+                </label>
+            </div>
         </div>
 
         <!-- Section 3: Usage Constraints & Expiration -->
@@ -209,11 +238,18 @@ else
         [StringLength(200, ErrorMessage = "Coupon Name / Description cannot exceed 200 characters.")]
         public string? Description { get; set; }
 
+        [StringLength(500, ErrorMessage = "Customer Note cannot exceed 500 characters.")]
+        public string? CustomerNote { get; set; }
+
         public CouponDiscountType DiscountType { get; set; } = CouponDiscountType.Percentage;
 
         public decimal DiscountValue { get; set; } = 10;
 
         public decimal? MaxDiscountAmount { get; set; }
+
+        public bool IncludesFreeDelivery { get; set; }
+
+        public CouponPaymentRestriction PaymentRestriction { get; set; } = CouponPaymentRestriction.Any;
 
         public decimal? MinOrderAmount { get; set; }
 
@@ -250,9 +286,12 @@ else
                     Id = existing.Id,
                     Code = existing.Code,
                     Description = existing.Description,
+                    CustomerNote = existing.CustomerNote,
                     DiscountType = existing.DiscountType,
                     DiscountValue = existing.DiscountValue,
                     MaxDiscountAmount = existing.MaxDiscountAmount,
+                    IncludesFreeDelivery = existing.IncludesFreeDelivery,
+                    PaymentRestriction = existing.PaymentRestriction,
                     MinOrderAmount = existing.MinOrderAmount,
                     ExpiryDate = existing.ExpiryDate?.LocalDateTime,
                     UsageLimit = existing.UsageLimit,
@@ -309,6 +348,7 @@ else
         {
             Input.DiscountValue = 0;
             Input.MaxDiscountAmount = null;
+            Input.IncludesFreeDelivery = false;
         }
 
         DateTimeOffset? expiryOffset = Input.ExpiryDate.HasValue
@@ -316,6 +356,7 @@ else
             : null;
 
         var cleanDesc = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
+        var cleanCustomerNote = string.IsNullOrWhiteSpace(Input.CustomerNote) ? null : Input.CustomerNote.Trim();
 
         saving = true;
         try
@@ -326,9 +367,12 @@ else
                 {
                     Code = cleanCode,
                     Description = cleanDesc,
+                    CustomerNote = cleanCustomerNote,
                     DiscountType = Input.DiscountType,
                     DiscountValue = Input.DiscountValue,
                     MaxDiscountAmount = Input.MaxDiscountAmount,
+                    IncludesFreeDelivery = Input.IncludesFreeDelivery,
+                    PaymentRestriction = Input.PaymentRestriction,
                     MinOrderAmount = Input.MinOrderAmount,
                     ExpiryDate = expiryOffset,
                     UsageLimit = Input.UsageLimit,
@@ -344,9 +388,12 @@ else
                 {
                     existing.Code = cleanCode;
                     existing.Description = cleanDesc;
+                    existing.CustomerNote = cleanCustomerNote;
                     existing.DiscountType = Input.DiscountType;
                     existing.DiscountValue = Input.DiscountValue;
                     existing.MaxDiscountAmount = Input.MaxDiscountAmount;
+                    existing.IncludesFreeDelivery = Input.IncludesFreeDelivery;
+                    existing.PaymentRestriction = Input.PaymentRestriction;
                     existing.MinOrderAmount = Input.MinOrderAmount;
                     existing.ExpiryDate = expiryOffset;
                     existing.UsageLimit = Input.UsageLimit;

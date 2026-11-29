@@ -67,4 +67,26 @@ public class ProductEditorTests
         state.Stage([new(key, choices, "Black", "Missing", [])]); await state.Draft.Variants.Count.Should().BeEqualTo(1);
         await state.Draft.Variants[0].OpeningStock.Should().BeEqualTo(0);
     }
+
+    [Test]
+    public async Task SessionMarksDirtyOnChangeAndRestoreWithoutMutatingBaselineData()
+    {
+        var state = new ProductEditorSession();
+        var original = new ProductEditorDraft { Id = 7, Information = new() { Name = "Original Watch" } };
+        state.Load(new(original, [], [], [], ""));
+
+        await state.Dirty.Should().BeFalse();
+
+        state.Change(d => d.Information.Name = "Edited Watch");
+        await state.Dirty.Should().BeTrue();
+        await state.Data!.Draft.Information.Name.Should().BeEqualTo("Original Watch");
+
+        state.Load(state.Data);
+        await state.Dirty.Should().BeFalse();
+        await state.Draft.Information.Name.Should().BeEqualTo("Original Watch");
+
+        state.Restore(new ProductEditorDraft { Id = 7, Information = new() { Name = "Restored Watch" } });
+        await state.Dirty.Should().BeTrue();
+        await state.Draft.Information.Name.Should().BeEqualTo("Restored Watch");
+    }
 }

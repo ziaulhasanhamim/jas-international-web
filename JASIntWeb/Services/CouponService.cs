@@ -10,7 +10,12 @@ public sealed record AppliedCoupon(
     string Code,
     decimal DiscountAmount,
     CouponDiscountType DiscountType,
-    string Message
+    string Message,
+    bool IncludesFreeDelivery = false,
+    decimal ItemDiscountAmount = 0m,
+    decimal DeliveryDiscountAmount = 0m,
+    CouponPaymentRestriction PaymentRestriction = CouponPaymentRestriction.Any,
+    string? CustomerNote = null
 );
 
 public record CouponValidationResult(
@@ -18,7 +23,12 @@ public record CouponValidationResult(
     string? Code,
     decimal DiscountAmount,
     string? Message,
-    CouponDiscountType? DiscountType = null
+    CouponDiscountType? DiscountType = null,
+    bool IncludesFreeDelivery = false,
+    decimal ItemDiscountAmount = 0m,
+    decimal DeliveryDiscountAmount = 0m,
+    CouponPaymentRestriction PaymentRestriction = CouponPaymentRestriction.Any,
+    string? CustomerNote = null
 );
 
 public sealed class CouponService(
@@ -30,7 +40,8 @@ public sealed class CouponService(
         string code,
         decimal subtotal,
         decimal deliveryCharge = 0,
-        IReadOnlyList<CartLineRequest>? items = null)
+        IReadOnlyList<CartLineRequest>? items = null,
+        string? paymentMethod = null)
     {
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -54,6 +65,22 @@ public sealed class CouponService(
         if (coupon.UsageLimit.HasValue && coupon.TimesUsed >= coupon.UsageLimit.Value)
         {
             return Error.Validation("This coupon's usage limit has been reached.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(paymentMethod))
+        {
+            var isFullOnline = string.Equals(paymentMethod, "FullPayment", StringComparison.OrdinalIgnoreCase);
+            var isCod = string.Equals(paymentMethod, "COD", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(paymentMethod, "BkashAdvance", StringComparison.OrdinalIgnoreCase);
+
+            if (coupon.PaymentRestriction == CouponPaymentRestriction.FullOnlineOnly && !isFullOnline)
+            {
+                return Error.Validation($"Coupon '{coupon.Code}' is only valid for Full Online Payment orders.");
+            }
+            if (coupon.PaymentRestriction == CouponPaymentRestriction.CodOnly && !isCod)
+            {
+                return Error.Validation($"Coupon '{coupon.Code}' is only valid for Cash on Delivery (COD) orders.");
+            }
         }
 
         decimal eligibleSubtotal = subtotal;
@@ -165,15 +192,19 @@ public sealed class CouponService(
                 : $"Order subtotal must be at least ৳{coupon.MinOrderAmount.Value:N0} to use this coupon.");
         }
 
-        decimal discount = coupon.DiscountType switch
+        decimal itemDiscount = coupon.DiscountType switch
         {
             CouponDiscountType.Percentage => coupon.MaxDiscountAmount.HasValue
                 ? Math.Min(Math.Round(eligibleSubtotal * (coupon.DiscountValue / 100m), 2), coupon.MaxDiscountAmount.Value)
                 : Math.Round(eligibleSubtotal * (coupon.DiscountValue / 100m), 2),
             CouponDiscountType.FixedAmount => Math.Min(coupon.DiscountValue, eligibleSubtotal),
-            CouponDiscountType.FreeDelivery => deliveryCharge,
+            CouponDiscountType.FreeDelivery => 0m,
             _ => 0m
         };
+
+        bool freeDeliveryApplied = coupon.DiscountType == CouponDiscountType.FreeDelivery || coupon.IncludesFreeDelivery;
+        decimal deliveryDiscount = freeDeliveryApplied ? Math.Max(0m, deliveryCharge) : 0m;
+        decimal discount = itemDiscount + deliveryDiscount;
 
         string successMessage = !string.IsNullOrWhiteSpace(collectionLabel)
             ? $"Coupon '{coupon.Code}' applied to '{collectionLabel}' items!"
@@ -181,19 +212,39 @@ public sealed class CouponService(
                 ? $"Coupon '{coupon.Code}' applied to eligible products!"
                 : $"Coupon '{coupon.Code}' applied successfully!");
 
-        return new AppliedCoupon(coupon.Code, discount, coupon.DiscountType, successMessage);
+        return new AppliedCoupon(
+            coupon.Code,
+            discount,
+            coupon.DiscountType,
+            successMessage,
+            freeDeliveryApplied,
+            itemDiscount,
+            deliveryDiscount,
+            coupon.PaymentRestriction,
+            coupon.CustomerNote);
     }
 
     public async Task<CouponValidationResult> ValidateCouponAsync(
         string code,
         decimal subtotal,
         decimal deliveryCharge = 0,
-        IReadOnlyList<CartLineRequest>? items = null)
+        IReadOnlyList<CartLineRequest>? items = null,
+        string? paymentMethod = null)
     {
-        var result = await ApplyCouponAsync(code, subtotal, deliveryCharge, items);
+        var result = await ApplyCouponAsync(code, subtotal, deliveryCharge, items, paymentMethod);
         return result switch
         {
-            AppliedCoupon c => new CouponValidationResult(true, c.Code, c.DiscountAmount, c.Message, c.DiscountType),
+            AppliedCoupon c => new CouponValidationResult(
+                true,
+                c.Code,
+                c.DiscountAmount,
+                c.Message,
+                c.DiscountType,
+                c.IncludesFreeDelivery,
+                c.ItemDiscountAmount,
+                c.DeliveryDiscountAmount,
+                c.PaymentRestriction,
+                c.CustomerNote),
             Error err => new CouponValidationResult(false, code.Trim().ToUpperInvariant(), 0, err.Message)
         };
     }

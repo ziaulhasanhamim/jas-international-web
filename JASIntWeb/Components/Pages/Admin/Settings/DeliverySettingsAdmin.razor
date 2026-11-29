@@ -74,6 +74,14 @@ else
                 Prevents fraudulent orders and courier return loss by requiring customers to pay the delivery fee (e.g. ৳150) in advance via bKash/Nagad/Bangla QR. The gadget price remains Cash on Delivery upon parcel arrival.
             </p>
 
+            <label class="check-label flex items-center gap-2 mb-4">
+                <InputCheckbox @bind-Value="settings.RequireTransactionId" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                <span class="font-bold text-slate-800">Require bKash Transaction ID (TrxID)</span>
+            </label>
+            <p class="text-xs text-slate-500 mb-4 -mt-2">
+                When enabled, customers must enter a TrxID at checkout and MFS webhook requests must include a transaction ID. Disable to hide the TrxID field and verify MFS payments by order reference and amount.
+            </p>
+
             <div class="admin-form-grid">
                 <label class="shop-label">
                     Required Advance Amount (৳)
@@ -115,7 +123,7 @@ else
             </label>
             <p class="admin-help">Use a unique secret of at least 16 characters. Leave blank to disable automatic verification.</p>
             <div class="confidence-notice">
-                Send HTTPS POST requests to <code>/api/webhooks/mfs-sms</code> with the exact <code>secret</code>, positive <code>amount</code>, <code>trxId</code>, and exact order <code>reference</code>. SMS text is also supported, but must include an amount and transaction ID. Ambiguous matches require manual review. Payment verification does not confirm fulfillment.
+                Send HTTPS POST requests to <code>/api/webhooks/mfs-sms</code> with the exact <code>secret</code>, positive <code>amount</code>, exact order <code>reference</code>, and <code>trxId</code> (optional when Transaction ID requirement is disabled). SMS text is also supported. Ambiguous matches require manual review. Payment verification does not confirm fulfillment.
             </div>
         </div>
 
@@ -161,6 +169,7 @@ else
                 OutsideFee = 150m,
                 FreeDeliveryThreshold = 5000m,
                 RequireAdvanceForCOD = true,
+                RequireTransactionId = true,
                 AdvanceAmount = 150m,
                 BkashNumber = "01711465078",
                 NagadNumber = "01711465078",
@@ -189,6 +198,7 @@ else
             existing.OutsideFee = settings.OutsideFee;
             existing.FreeDeliveryThreshold = settings.FreeDeliveryThreshold;
             existing.RequireAdvanceForCOD = settings.RequireAdvanceForCOD;
+            existing.RequireTransactionId = settings.RequireTransactionId;
             existing.AdvanceAmount = settings.AdvanceAmount;
             existing.BkashNumber = settings.BkashNumber;
             existing.NagadNumber = settings.NagadNumber;

@@ -19,10 +19,11 @@
     [Parameter, EditorRequired] public Order Order { get; set; } = null!;
     private bool Verified => Order.Payments.Any(p => p.Status == PaymentStatus.Completed && p.Method == PaymentMethod.Bkash) && Order.PaidAmount > 0;
     private bool Rejected => Order.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Failed);
-    private string State => Verified ? "Verified" : Rejected ? "Rejected" : string.IsNullOrEmpty(Order.TransactionId) ? "Awaiting payment" : "Awaiting verification";
-    private string StatusLabel => Verified ? "Payment received" : Rejected ? "Payment needs attention" : string.IsNullOrEmpty(Order.TransactionId) ? "Choose how to pay" : "Payment details submitted";
+    private bool Submitted => !string.IsNullOrEmpty(Order.TransactionId) || !string.IsNullOrEmpty(Order.SenderPhoneNumber);
+    private string State => Verified ? "Verified" : Rejected ? "Rejected" : !Submitted ? "Awaiting payment" : "Awaiting verification";
+    private string StatusLabel => Verified ? "Payment received" : Rejected ? "Payment needs attention" : !Submitted ? "Choose how to pay" : "Payment details submitted";
     private string Description => Verified ? "Your verified amount is recorded below. Fulfillment progress is shown separately."
         : Rejected ? "Contact support with your payment receipt. Do not send another payment until the store has reviewed it."
-        : string.IsNullOrEmpty(Order.TransactionId) ? "For cash on delivery, the remaining balance is collected on delivery. Check your instructions for any required advance."
-        : "The store is checking your transaction. Submitting details does not verify a payment. You can safely return to this page later.";
+        : !Submitted ? "For cash on delivery, the remaining balance is collected on delivery. Check your instructions for any required advance."
+        : "The store is checking your payment. Submitting details does not verify a payment. You can safely return to this page later.";
 }

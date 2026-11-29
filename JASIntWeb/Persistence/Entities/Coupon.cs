@@ -7,18 +7,28 @@ public enum CouponDiscountType
     FreeDelivery
 }
 
+public enum CouponPaymentRestriction
+{
+    Any = 0,
+    FullOnlineOnly = 1,
+    CodOnly = 2
+}
+
 public class Coupon : AuditableEntity
 {
     public required string Code { get; set; }
     public CouponDiscountType DiscountType { get; set; }
     public decimal DiscountValue { get; set; }
     public decimal? MaxDiscountAmount { get; set; }
+    public bool IncludesFreeDelivery { get; set; }
+    public CouponPaymentRestriction PaymentRestriction { get; set; } = CouponPaymentRestriction.Any;
     public decimal? MinOrderAmount { get; set; }
     public DateTimeOffset? ExpiryDate { get; set; }
     public int? UsageLimit { get; set; }
     public int TimesUsed { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Description { get; set; }
+    public string? CustomerNote { get; set; }
 
     public int? CollectionId { get; set; }
     public Collection? Collection { get; set; }

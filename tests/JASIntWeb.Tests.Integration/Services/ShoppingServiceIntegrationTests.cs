@@ -336,4 +336,42 @@ public class ShoppingServiceIntegrationTests : JasIntegrationTestBase
         await order.Payments.First().Method.Should().BeEqualTo(PaymentMethod.Bkash);
         await order.Payments.First().ExternalReference.Should().BeEqualTo("9K88ABCXYZ");
     }
+
+    [Test]
+    public async Task CheckoutAsync_WithBkash_WhenTransactionIdNotRequired_SucceedsWithoutTransactionId()
+    {
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        await db.DeliverySettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.RequireTransactionId, false));
+        await DeliverySettingsService.InvalidateCacheAsync(scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>());
+
+        var token = Guid.CreateVersion7();
+        await shop.ChangeAsync(token, null, new CartLineRequest(1, 1), add: true);
+
+        var checkoutRequest = new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(),
+            CartToken = token,
+            CustomerName = "No Trx Customer",
+            PhoneNumber = "01712345678",
+            District = "Dhaka",
+            Thana = "Dhanmondi",
+            City = "Dhanmondi",
+            Address = "Test Road 11",
+            PaymentMethod = "BkashAdvance",
+            ReferenceCode = "JAS7788",
+            SenderPhoneNumber = "01812345678",
+            TransactionId = null,
+            Items = [new CartLineRequest(1, 1)]
+        };
+
+        var result = (await shop.CheckoutAsync(null, checkoutRequest)).Unwrap();
+        var order = await db.Orders.AsNoTracking().Include(o => o.Payments).SingleAsync(o => o.Id == result.OrderId);
+        await order.TransactionId.Should().BeNull();
+        await order.SenderPhoneNumber.Should().BeEqualTo("01812345678");
+        await order.Payments.Single().Method.Should().BeEqualTo(PaymentMethod.Bkash);
+        await order.Payments.Single().ExternalReference.Should().BeNull();
+    }
 }

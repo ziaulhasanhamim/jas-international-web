@@ -83,4 +83,87 @@ public class CampaignIntegrationTests : JasIntegrationTestBase
         await pageHtml.Contains("Winter Mega Sale 2026").Should().BeTrue();
         await pageHtml.Contains("Winter Special Camera").Should().BeTrue();
     }
+
+    [Test]
+    public async Task CampaignsAdmin_ToggleAndDeleteActionsWorkViaEnhancedSsrForm()
+    {
+        int campaignId;
+        int secondCampaignId;
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var campaign = new Campaign
+            {
+                Name = "Admin Action Campaign",
+                Slug = "admin-action-campaign",
+                ThemeColor = "indigo",
+                SortOrder = 20,
+                IsActive = true
+            };
+            var secondCampaign = new Campaign
+            {
+                Name = "Second Action Campaign",
+                Slug = "second-action-campaign",
+                ThemeColor = "emerald",
+                SortOrder = 1,
+                IsActive = true
+            };
+            db.Campaigns.AddRange(campaign, secondCampaign);
+            await db.SaveChangesAsync();
+            campaignId = campaign.Id;
+            secondCampaignId = secondCampaign.Id;
+        }
+
+        using var client = AdminClient;
+        var html = await client.GetStringAsync("/admin/campaigns");
+        await html.Contains("Admin Action Campaign").Should().BeTrue();
+        await html.Contains("Second Action Campaign").Should().BeTrue();
+        await (campaignId < secondCampaignId).Should().BeTrue();
+        await (html.IndexOf("Admin Action Campaign", StringComparison.Ordinal) < html.IndexOf("Second Action Campaign", StringComparison.Ordinal)).Should().BeTrue();
+        await html.Contains($"value=\"toggle:{campaignId}\"").Should().BeTrue();
+        await html.Contains($"value=\"delete:{campaignId}\"").Should().BeTrue();
+        await html.Contains("M18 13v6a2 2 0 0 1-2 2H5").Should().BeTrue();
+
+        static Dictionary<string, string> ExtractCampaignFormFields(string pageHtml)
+        {
+            var formMatch = System.Text.RegularExpressions.Regex.Matches(pageHtml, "<form\\b[\\s\\S]*?</form>")
+                .FirstOrDefault(m => m.Value.Contains("value=\"campaigns-table-action\""));
+            var fields = new Dictionary<string, string>();
+            if (formMatch is null) return fields;
+            foreach (System.Text.RegularExpressions.Match input in System.Text.RegularExpressions.Regex.Matches(formMatch.Value, "<input[^>]*>"))
+            {
+                var fieldName = System.Text.RegularExpressions.Regex.Match(input.Value, "name=\"([^\"]+)\"").Groups[1].Value;
+                var value = System.Text.RegularExpressions.Regex.Match(input.Value, "value=\"([^\"]*)\"").Groups[1].Value;
+                if (fieldName.Length > 0) fields[fieldName] = System.Net.WebUtility.HtmlDecode(value);
+            }
+            return fields;
+        }
+
+        var fields = ExtractCampaignFormFields(html);
+        await fields.ContainsKey("X-CSRF-TOKEN").Should().BeTrue();
+        await fields["_handler"].Should().BeEqualTo("campaigns-table-action");
+        fields["Action"] = $"toggle:{campaignId}";
+
+        var toggleRes = await client.PostAsync("/admin/campaigns", new FormUrlEncodedContent(fields));
+        await toggleRes.IsSuccessStatusCode.Should().BeTrue();
+
+        await using (var verifyToggle = CreateScope())
+        {
+            var toggled = await verifyToggle.ServiceProvider.GetRequiredService<AppDbContext>().Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId);
+            await toggled.IsActive.Should().BeFalse();
+        }
+
+        var refreshedHtml = await client.GetStringAsync("/admin/campaigns");
+        var deleteFields = ExtractCampaignFormFields(refreshedHtml);
+        deleteFields["Action"] = $"delete:{campaignId}";
+
+        var deleteRes = await client.PostAsync("/admin/campaigns", new FormUrlEncodedContent(deleteFields));
+        await deleteRes.IsSuccessStatusCode.Should().BeTrue();
+
+        await using (var verifyDelete = CreateScope())
+        {
+            var exists = await verifyDelete.ServiceProvider.GetRequiredService<AppDbContext>().Campaigns.AsNoTracking().AnyAsync(c => c.Id == campaignId);
+            await exists.Should().BeFalse();
+        }
+    }
 }

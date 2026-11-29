@@ -84,6 +84,14 @@ function bindStorefrontDelegation() {
             target.value = source.value;
         }
     }, true);
+
+    // Auto-submit enhanced storefront filter controls marked with data-auto-submit
+    document.addEventListener('change', event => {
+        if (!(event.target instanceof HTMLElement)) return;
+        const control = event.target.closest('[data-auto-submit]');
+        if (!control || !(control instanceof HTMLSelectElement || control instanceof HTMLInputElement)) return;
+        control.form?.requestSubmit();
+    });
 }
 
 async function initRouteModules() {

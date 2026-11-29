@@ -18,7 +18,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261127125426_AddCampaignPricingAndCampaignProducts";
+    public override string LastMigrationId => "20261129165808_AddCouponCombosPaymentRestrictionAndNote";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -806,6 +806,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("CreatedByUserId")
                     .HasColumnType("integer");
 
+                b.Property<string>("CustomerNote")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
                 b.Property<string>("Description")
                     .HasColumnType("text");
 
@@ -854,6 +858,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer[]")
                     .HasDefaultValueSql("'{}'");
 
+                b.Property<bool>("IncludesFreeDelivery")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");
 
@@ -862,6 +869,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<decimal?>("MinOrderAmount")
                     .HasColumnType("numeric");
+
+                b.Property<int>("PaymentRestriction")
+                    .HasColumnType("integer");
 
                 b.Property<int>("TimesUsed")
                     .HasColumnType("integer");
@@ -1047,6 +1057,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text");
 
                 b.Property<bool>("RequireAdvanceForCOD")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("RequireTransactionId")
                     .HasColumnType("boolean");
 
                 b.Property<string>("SmsWebhookSecret")

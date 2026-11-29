@@ -79,10 +79,11 @@ public partial class ProductEditorForm
         restored = true;
         try
         {
-            browser ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/product-editor.js");
+            var module = await EnsureBrowserAsync();
+            if (module is null) return;
             var user = (await (Authentication ?? Task.FromResult(new AuthenticationState(new())))).User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "admin";
             storageKey = $"jas-product-pending:{user}:{Id}";
-            var json = await browser.InvokeAsync<string?>("read", storageKey);
+            var json = await module.InvokeAsync<string?>("read", storageKey);
             if (json is not null && JsonSerializer.Deserialize<Pending>(json) is { } pending)
             {
                 submitted = pending.Product; submittedStock = pending.Stock; uncertain = true; retryAllowed = false;
@@ -93,7 +94,7 @@ public partial class ProductEditorForm
             }
 
             // Check for unsaved local storage draft
-            var draftJson = await JS.InvokeAsync<string?>("jasAdminDrafts.get", DraftStorageKey);
+            var draftJson = await module.InvokeAsync<string?>("getLocalDraft", DraftStorageKey);
             if (!string.IsNullOrWhiteSpace(draftJson))
             {
                 var draft = JsonSerializer.Deserialize<ProductEditorDraft>(draftJson);
@@ -107,19 +108,48 @@ public partial class ProductEditorForm
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException or JsonException) { /* Core editing remains available without optional session storage. */ }
     }
+    private async Task<IJSObjectReference?> EnsureBrowserAsync()
+    {
+        if (browser is not null) return browser;
+        try
+        {
+            browser = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/product-editor.js");
+            return browser;
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+            return null;
+        }
+    }
     private void Change(Action<ProductEditorDraft> update, bool invalidate = false)
     {
         state.Change(update);
         if (invalidate) preview = null;
-        PersistDraft();
+        _ = PersistDraftAsync();
     }
-    private void PersistDraft()
+    private async Task PersistDraftAsync()
     {
         if (!state.Dirty || !RendererInfo.IsInteractive || disposed) return;
         try
         {
+            var module = await EnsureBrowserAsync();
+            if (module is null) return;
             var json = JsonSerializer.Serialize(state.Draft);
-            _ = JS.InvokeVoidAsync("jasAdminDrafts.save", DraftStorageKey, json);
+            await module.InvokeVoidAsync("saveLocalDraft", DraftStorageKey, json);
+        }
+        catch (Exception) { /* Non-blocking */ }
+    }
+    private async Task RemoveDraftAsync(bool includeNewKey = false)
+    {
+        try
+        {
+            var module = await EnsureBrowserAsync();
+            if (module is null) return;
+            await module.InvokeVoidAsync("removeLocalDraft", DraftStorageKey);
+            if (includeNewKey)
+            {
+                await module.InvokeVoidAsync("removeLocalDraft", "jas-admin-draft:product:0");
+            }
         }
         catch (Exception) { /* Non-blocking */ }
     }
@@ -133,7 +163,7 @@ public partial class ProductEditorForm
     private void ArchiveVariant(Guid key) { Change(d => { var v = d.Variants.Single(v => v.ClientId == key); if (v.Id == 0) d.Variants.Remove(v); else { v.Archived = !v.Archived; v.Default = false; v.Active = false; } }); RefreshPreview(); }
     private void RestoreVariant(int id) { var v = state.Draft.Variants.SingleOrDefault(v => v.Id == id); if (v is not null) ArchiveVariant(v.ClientId); }
     private void MapVariant(CombinationMapping mapping) { Change(d => d.Variants.Single(v => v.ClientId == mapping.VariantId).Choices = new(mapping.Combination.Choices)); RefreshPreview(); }
-    private void Stage(List<EditorCombination> rows) { try { state.Stage(rows); RefreshPreview(); } catch (ArgumentException e) { state.Message = e.Message; state.Phase = EditorPhase.Validation; } }
+    private void Stage(List<EditorCombination> rows) { try { state.Stage(rows); RefreshPreview(); _ = PersistDraftAsync(); } catch (ArgumentException e) { state.Message = e.Message; state.Phase = EditorPhase.Validation; } }
     private void RefreshPreview() { if (preview is not null) preview = preview with { Rows = preview.Rows.Select(r => r with { Status = state.Draft.Variants.Any(v => !v.Archived && ProductEditorRules.ChoiceKey(v.Choices) == r.Key) ? "Existing" : r.Status == "Existing" ? "Missing" : r.Status }).ToList() }; }
     private async Task Preview(PreviewRequest request)
     {
@@ -194,8 +224,7 @@ public partial class ProductEditorForm
         var isNew = Id == 0;
         state.Accepted(result); reloadRequired = result.Editor is null; uncertain = false; stockVariant = null; stockMessage = null; preview = null; restoredFromDraft = false;
         await Forget();
-        try { await JS.InvokeVoidAsync("jasAdminDrafts.remove", DraftStorageKey); } catch (Exception) { }
-        if (isNew) { try { await JS.InvokeVoidAsync("jasAdminDrafts.remove", "jas-admin-draft:product:0"); } catch (Exception) { } }
+        await RemoveDraftAsync(includeNewKey: isNew);
         submitted = null; submittedStock = null;
         if (isNew) Nav.NavigateTo($"/admin/products/{result.Receipt.ProductId}/edit", replace: true);
     }
@@ -312,8 +341,7 @@ public partial class ProductEditorForm
     }
     private async Task DiscardDraft()
     {
-        try { await JS.InvokeVoidAsync("jasAdminDrafts.remove", DraftStorageKey); } catch (Exception) { }
-        if (Id == 0) { try { await JS.InvokeVoidAsync("jasAdminDrafts.remove", "jas-admin-draft:product:0"); } catch (Exception) { } }
+        await RemoveDraftAsync(includeNewKey: Id == 0);
         if (state.Data is not null)
         {
             state.Load(state.Data);
@@ -330,13 +358,32 @@ public partial class ProductEditorForm
     private async Task Forget() { try { if (browser is not null) await browser.InvokeVoidAsync("forget", storageKey); } catch (JSException) { } }
     private async Task Export() { try { browser ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/product-editor.js"); await browser.InvokeVoidAsync("exportDraft", JsonSerializer.Serialize(new { state.Draft, Pending = new Pending(submitted, submittedStock) })); } catch (JSException) { state.Message = "Draft download is unavailable. Keep this tab open and retry."; } }
     private async Task<bool> Confirm(string message) { try { return await JS.InvokeAsync<bool>("confirm", message); } catch (JSException) { return false; } }
-    private Task BeforeNavigation(LocationChangingContext context)
+    private async Task BeforeNavigation(LocationChangingContext context)
     {
-        if (state.Dirty)
+        if (!state.Dirty || disposed) return;
+
+        await PersistDraftAsync();
+
+        try
         {
-            PersistDraft();
+            var leave = await JS.InvokeAsync<bool>(
+                "confirm",
+                "You have unsaved product changes (saved as an unsaved local draft). Leave this page anyway?");
+            if (!leave)
+            {
+                context.PreventNavigation();
+                return;
+            }
+            try { await JS.InvokeVoidAsync("jasAdminDrafts.markLeaving"); } catch (Exception) { }
         }
-        return Task.CompletedTask;
+        catch (JSException)
+        {
+            // Keep draft saved; do not block navigation if JS prompt is unavailable.
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit already disconnected; allow navigation.
+        }
     }
     public async ValueTask DisposeAsync()
     { disposed = true; lifetime.Cancel(); lifetime.Dispose(); subscription.Dispose(); if (browser is not null) try { await browser.DisposeAsync(); } catch (JSDisconnectedException) { } }
