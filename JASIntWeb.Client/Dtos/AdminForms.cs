@@ -272,7 +272,7 @@ public sealed class VariantGenerationOption
     public bool Selected { get; set; }
 }
 
-public sealed record OrderableItemDto(int Id, string Label);
+public sealed record OrderableItemDto(int Id, string Label, string? ThumbnailUrl = null, string? Subtitle = null);
 
 public enum OrderableKind
 {

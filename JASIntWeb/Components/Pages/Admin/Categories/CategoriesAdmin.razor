@@ -229,7 +229,7 @@
 @if (featured.Count > 0)
 {
     <div class="mt-8 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs">
-        <OrderEditor Kind="OrderableKind.FeaturedCategories" Items="featured" Title="Homepage Featured Category Order" />
+        <OrderEditor Kind="OrderableKind.FeaturedCategories" Items="featured" Title="Homepage Featured Category Order" OnReordered="LoadDataAsync" />
     </div>
 }
 

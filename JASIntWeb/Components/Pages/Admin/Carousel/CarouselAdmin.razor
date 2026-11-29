@@ -30,8 +30,8 @@
             </TemplateColumn>
 
             <TemplateColumn Title="Banner Title &amp; Target" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Banner Title &amp; Target" SortKey="Title" /></HeaderTemplate><ChildContent>
-                <strong class="text-slate-900 block font-semibold text-xs sm:text-sm">@(context.Title ?? context.ImageAlt)</strong>
-                <span class="text-xs text-blue-600 hover:underline font-mono">@context.LinkUrl</span>
+                <strong class="text-slate-900 block font-semibold text-xs sm:text-sm">@FormatSlideLabel(context)</strong>
+                <span class="text-xs text-blue-600 hover:underline font-mono">@(string.IsNullOrWhiteSpace(context.LinkUrl) ? "/products" : context.LinkUrl)</span>
             </ChildContent></TemplateColumn>
 
             <TemplateColumn Title="Publish Status" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Publish Status" SortKey="IsActive" /></HeaderTemplate><ChildContent>
@@ -53,13 +53,14 @@
     </div>
 </div>
 
-@if (slidesList.Count > 1)
+@if (orderedItems.Count > 1)
 {
     <div class="mt-8 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs">
         <OrderEditor
             Kind="OrderableKind.Carousel"
-            Items="@slidesList.Select(s => new OrderableItemDto(s.Id, s.Title ?? s.ImageAlt)).ToList()"
+            Items="@orderedItems"
             Title="Carousel Slide Display Order"
+            OnReordered="LoadSlidesAsync"
         />
     </div>
 }
@@ -67,14 +68,34 @@
 @code
 {
     private IQueryable<CarouselSlide>? slidesQuery;
-    private List<CarouselSlide> slidesList = [];
+    private List<OrderableItemDto> orderedItems = [];
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadSlidesAsync();
+
+    private async Task LoadSlidesAsync()
     {
-        slidesList = await AdminSorting.Apply(Db.CarouselSlides.AsNoTracking()
+        var ordered = await Db.CarouselSlides.AsNoTracking()
+            .OrderBy(s => s.SortOrder)
+            .ThenBy(s => s.Id)
+            .ToListAsync();
+
+        orderedItems = ordered
+            .Select(s => new OrderableItemDto(
+                s.Id,
+                FormatSlideLabel(s),
+                s.ImageUrl,
+                string.IsNullOrWhiteSpace(s.LinkUrl) ? "/products" : s.LinkUrl))
+            .ToList();
+
+        var tableList = await AdminSorting.Apply(Db.CarouselSlides.AsNoTracking()
             .OrderBy(s => s.SortOrder)
             .ThenBy(s => s.Id), Nav, ("Title", s => s.Title ?? s.ImageAlt), ("IsActive", s => s.IsActive), ("SortOrder", s => s.SortOrder))
             .ToListAsync();
-        slidesQuery = slidesList.AsQueryable();
+        slidesQuery = tableList.AsQueryable();
     }
+
+    private static string FormatSlideLabel(CarouselSlide s) =>
+        !string.IsNullOrWhiteSpace(s.Title) ? s.Title.Trim()
+        : !string.IsNullOrWhiteSpace(s.ImageAlt) ? s.ImageAlt.Trim()
+        : $"Slide #{s.Id}";
 }
