@@ -67,24 +67,23 @@ button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
 @media(max-width:1000px){.sales-records{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.sales-records{grid-template-columns:1fr}.sales-periods a{flex-grow:1;text-align:center}.sales-section .admin-section-heading{align-items:flex-start;flex-direction:column}.sales-filter-label,.sales-section .admin-toolbar .shop-input{width:100%}.sales-section .admin-toolbar{align-items:stretch}.sales-chart-dates span:nth-child(2){display:none}}
 .sales-chart-plot{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:stretch}.sales-chart-plot .sales-chart-scale{flex-direction:column;justify-content:space-between;padding:1rem .5rem 1rem 0;text-align:right;margin:0}.sales-chart-dates{margin-left:80px}@media(max-width:640px){.sales-chart-plot{grid-template-columns:65px minmax(0,1fr)}.sales-chart-dates{margin-left:65px}.sales-chart-scale{font-size:.6rem}}
 
-/* High-Visibility Navigation Progress Bar (YouTube/Twitter style with neon glow) */
+/* Navigation Progress Bar & Below-Header Loading Capsule */
 .navigation-progress {
     pointer-events: none;
     position: fixed;
     inset-inline: 0;
     top: 0;
     z-index: 99999;
-    height: 4px;
+    height: 3px;
     background: transparent;
     transition: opacity 180ms ease;
 }
 
 .navigation-progress-bar {
     height: 100%;
-    background: linear-gradient(90deg, #2563eb, #38bdf8, #818cf8, #2563eb);
+    background: linear-gradient(90deg, #2563eb, #60a5fa, #2563eb);
     background-size: 200% 100%;
-    animation: navShimmer 1.5s infinite linear;
-    box-shadow: 0 0 14px rgba(37, 99, 235, 0.95), 0 0 6px rgba(56, 189, 248, 0.9);
+    animation: navShimmer 1.4s infinite linear;
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 180ms ease-out;
@@ -95,30 +94,36 @@ button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
     100% { background-position: -100% 0; }
 }
 
-/* Floating Capsule Indicator (Native iOS/Android App & Modern PWA Standard) */
+/* Floating Capsule Indicator positioned cleanly below the two-tier header */
 .navigation-capsule {
     pointer-events: none;
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 3.8rem);
+    top: calc(env(safe-area-inset-top, 0px) + 9.15rem);
     left: 50%;
-    transform: translateX(-50%) translateY(-10px);
+    transform: translateX(-50%) translateY(-8px);
     z-index: 99999;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.45rem 1rem;
+    padding: 0.45rem 0.95rem;
     border-radius: 9999px;
-    background: rgba(15, 23, 42, 0.92);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(22, 24, 29, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #ffffff;
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.01em;
-    box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.45), 0 4px 10px -2px rgba(15, 23, 42, 0.3);
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.38);
     opacity: 0;
-    transition: opacity 200ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 768px) {
+    .navigation-capsule {
+        top: calc(env(safe-area-inset-top, 0px) + 6.35rem);
+    }
 }
 
 .navigation-capsule.is-visible {
@@ -131,7 +136,7 @@ button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
     width: 0.85rem;
     height: 0.85rem;
     border: 2px solid rgba(255, 255, 255, 0.25);
-    border-top-color: #38bdf8;
+    border-top-color: #60a5fa;
     border-radius: 50%;
     animation: capsuleSpin 0.65s infinite linear;
 }
