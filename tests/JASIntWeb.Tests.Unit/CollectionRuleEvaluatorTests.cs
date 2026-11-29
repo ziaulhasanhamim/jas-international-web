@@ -164,4 +164,60 @@ public class CollectionRuleEvaluatorTests
         await restored.Groups[0].Rules.Count.Should().BeEqualTo(2);
         await restored.Rules.Count.Should().BeEqualTo(2);
     }
+
+    [Test]
+    public async Task EvaluateAndSort_ExcludedProductIdsOnly_IncludesAllOtherProducts()
+    {
+        var ctx = BuildContext();
+        var now = DateTimeOffset.UtcNow;
+        var candidates = new List<CollectionProductCandidate>
+        {
+            new(1, "Product 1", "p1", 1, 100, "boya", [], 1000m, null, 5, false, false, 5m, now),
+            new(2, "Product 2", "p2", 2, 100, "boya", [], 1500m, null, 5, false, false, 5m, now),
+            new(3, "Product 3", "p3", 3, 200, "ulanzi", [], 2000m, null, 5, false, false, 5m, now),
+            new(4, "Product 4", "p4", 1, 200, "ulanzi", [], 2500m, null, 5, false, false, 5m, now),
+            new(5, "Product 5", "p5", 2, 100, "boya", [], 3000m, null, 5, false, false, 5m, now)
+        };
+
+        // Exclude 3 specific products (1, 3, 5) with no other conditions -> matches 2 and 4
+        var rules = new CollectionRuleGroup
+        {
+            ExcludedProductIds = [1, 3, 5]
+        };
+
+        await CollectionRuleEvaluator.HasAnyRules(rules).Should().BeTrue();
+        var matched = CollectionRuleEvaluator.EvaluateAndSort(candidates, rules, CollectionSortOrder.NameAsc, ctx);
+        await matched.Select(m => m.Id).ToList().Should().BeEquivalentTo([2, 4]);
+    }
+
+    [Test]
+    public async Task EvaluateAndSort_ProductRuleFieldAndExcludedIds_FiltersAndRoundTrips()
+    {
+        var ctx = BuildContext();
+        var now = DateTimeOffset.UtcNow;
+        var candidates = new List<CollectionProductCandidate>
+        {
+            new(10, "Mic A", "mic-a", 1, 100, "boya", [], 1000m, null, 5, false, false, 5m, now),
+            new(11, "Mic B", "mic-b", 1, 100, "boya", [], 1500m, null, 5, false, false, 5m, now),
+            new(12, "Mic C", "mic-c", 1, 100, "boya", [], 2000m, null, 5, false, false, 5m, now)
+        };
+
+        var rules = new CollectionRuleGroup
+        {
+            MatchOperator = CollectionRuleLogicalOp.And,
+            Rules =
+            [
+                new CollectionRuleCondition { Field = CollectionRuleField.Category, Operator = CollectionRuleOperator.Equals, Value = "1" },
+                new CollectionRuleCondition { Field = CollectionRuleField.Product, Operator = CollectionRuleOperator.NotEquals, Value = "11" }
+            ],
+            ExcludedProductIds = [12]
+        };
+
+        var json = CollectionRuleEvaluator.SerializeRules(rules);
+        var restored = CollectionRuleEvaluator.DeserializeRules(json);
+        await restored.ExcludedProductIds.Should().BeEquivalentTo([12]);
+
+        var matched = CollectionRuleEvaluator.EvaluateAndSort(candidates, restored, CollectionSortOrder.NameAsc, ctx);
+        await matched.Select(m => m.Id).ToList().Should().BeEquivalentTo([10]);
+    }
 }

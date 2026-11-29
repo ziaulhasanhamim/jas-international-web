@@ -46,7 +46,9 @@
     @if (Group.Rules.Count == 0 && Group.Groups.Count == 0)
     {
         <p class="text-xs text-slate-400 italic py-2 text-center">
-            No conditions yet. Click "+ Add Rule" or "+ Add OR/AND Group" above.
+            @(Depth == 0 && Group.ExcludedProductIds.Count > 0
+                ? "No extra conditions set — automatically matching ALL active products except those in your Excluded Products list below."
+                : "No conditions yet. Click \"+ Add Rule\", \"+ Add OR/AND Group\", or exclude specific products below.")
         </p>
     }
     else
@@ -73,6 +75,7 @@
                             <option value="@CollectionRuleField.Tag">Product Tag</option>
                             <option value="@CollectionRuleField.Category">Category</option>
                             <option value="@CollectionRuleField.Brand">Brand</option>
+                            <option value="@CollectionRuleField.Product">Specific Product</option>
                             <option value="@CollectionRuleField.Price">Selling Price (৳)</option>
                             <option value="@CollectionRuleField.Stock">Available Stock</option>
                             <option value="@CollectionRuleField.HasDiscount">On Sale / Discounted</option>
@@ -123,6 +126,16 @@
                                 @foreach (var b in Brands)
                                 {
                                     <option value="@b.Id">@b.Name</option>
+                                }
+                            </select>
+                        }
+                        else if (rule.Field == CollectionRuleField.Product)
+                        {
+                            <select @bind="rule.Value" @bind:after="NotifyChangedAsync" class="shop-input !py-1.5 text-xs cursor-pointer">
+                                <option value="">-- Pick Product --</option>
+                                @foreach (var p in Products)
+                                {
+                                    <option value="@p.Id">@p.Name</option>
                                 }
                             </select>
                         }
@@ -194,6 +207,7 @@
                     Tags="Tags"
                     Categories="Categories"
                     Brands="Brands"
+                    Products="Products"
                     OnChanged="NotifyChangedAsync"
                     OnRemoveGroup="_ => RemoveSubGroupAsync(gIdx)" />
             }
@@ -207,6 +221,7 @@
     [Parameter, EditorRequired] public List<RuleLookupItem> Tags { get; set; } = [];
     [Parameter, EditorRequired] public List<RuleLookupItem> Categories { get; set; } = [];
     [Parameter, EditorRequired] public List<RuleLookupItem> Brands { get; set; } = [];
+    [Parameter] public List<RuleLookupItem> Products { get; set; } = [];
     [Parameter] public EventCallback OnChanged { get; set; }
     [Parameter] public EventCallback<CollectionRuleGroup> OnRemoveGroup { get; set; }
 
@@ -283,6 +298,7 @@
                 CollectionRuleField.Tag => Tags.FirstOrDefault()?.Id.ToString() ?? "",
                 CollectionRuleField.Category => Categories.FirstOrDefault()?.Id.ToString() ?? "",
                 CollectionRuleField.Brand => Brands.FirstOrDefault()?.Id.ToString() ?? "",
+                CollectionRuleField.Product => Products.FirstOrDefault()?.Id.ToString() ?? "",
                 CollectionRuleField.Stock => "0",
                 CollectionRuleField.Price => "3000",
                 CollectionRuleField.DiscountPercent => "10",
@@ -301,7 +317,7 @@
 
     private static List<OperatorChoice> GetOperatorsForField(CollectionRuleField field) => field switch
     {
-        CollectionRuleField.Tag or CollectionRuleField.Category or CollectionRuleField.Brand =>
+        CollectionRuleField.Tag or CollectionRuleField.Category or CollectionRuleField.Brand or CollectionRuleField.Product =>
         [
             new(CollectionRuleOperator.Equals, "is"),
             new(CollectionRuleOperator.NotEquals, "is not")

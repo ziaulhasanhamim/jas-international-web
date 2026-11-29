@@ -59,7 +59,7 @@ public static class CollectionRuleEvaluator
     public static bool HasAnyRules(CollectionRuleGroup? group)
     {
         if (group is null) return false;
-        if (group.Rules.Count > 0) return true;
+        if (group.Rules.Count > 0 || group.ExcludedProductIds.Count > 0) return true;
         return group.Groups.Any(HasAnyRules);
     }
 
@@ -96,6 +96,11 @@ public static class CollectionRuleEvaluator
         CollectionRuleGroup group,
         CollectionRuleContext ctx)
     {
+        if (group.ExcludedProductIds.Contains(product.Id))
+        {
+            return false;
+        }
+
         var nonEmptySubgroups = group.Groups.Where(HasAnyRules).ToList();
         if (group.Rules.Count == 0 && nonEmptySubgroups.Count == 0)
         {
@@ -150,8 +155,20 @@ public static class CollectionRuleEvaluator
             CollectionRuleField.IsFeatured => EvaluateBool(product.IsFeatured, rule.Operator, rule.Value),
             CollectionRuleField.IsNewArrival => EvaluateBool(product.IsNewArrival, rule.Operator, rule.Value),
             CollectionRuleField.Title => EvaluateText(product.Name, rule.Operator, rule.Value),
+            CollectionRuleField.Product => EvaluateProduct(product, rule),
             _ => false
         };
+    }
+
+    private static bool EvaluateProduct(CollectionProductCandidate product, CollectionRuleCondition rule)
+    {
+        if (!int.TryParse(rule.Value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetId))
+        {
+            return rule.Operator == CollectionRuleOperator.NotEquals;
+        }
+
+        bool matches = product.Id == targetId;
+        return rule.Operator == CollectionRuleOperator.NotEquals ? !matches : matches;
     }
 
     private static decimal GetDiscountPercent(CollectionProductCandidate product)

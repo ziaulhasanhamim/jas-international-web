@@ -331,7 +331,89 @@ else
                         Tags="tagLookups"
                         Categories="categoryLookups"
                         Brands="brandLookups"
+                        Products="productLookups"
                         OnChanged="RefreshRulePreviewAsync" />
+
+                    <!-- Exclude Specific Products Panel -->
+                    <div class="rounded-xl border border-rose-200/80 bg-rose-50/30 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-rose-900 flex items-center gap-1.5">
+                                    <span>🚫 Exclude Specific Products (@excludedItems.Count)</span>
+                                </h4>
+                                <p class="text-[11px] text-slate-600 mt-0.5">
+                                    Exclude individual products from this collection. Leave rules above empty to include <strong>all active products except these</strong>.
+                                </p>
+                            </div>
+                            @if (excludedItems.Count > 0)
+                            {
+                                <button type="button" @onclick="ClearExcludedProductsAsync" class="btn-secondary !px-2.5 !py-1 text-[11px] text-rose-700 hover:bg-rose-100 cursor-pointer">
+                                    Clear Excluded
+                                </button>
+                            }
+                        </div>
+
+                        @if (excludedItems.Count > 0)
+                        {
+                            <div class="flex flex-wrap gap-2">
+                                @foreach (var ex in excludedItems)
+                                {
+                                    <div class="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white pl-2 pr-2.5 py-1.5 text-xs shadow-2xs">
+                                        <img src="@(string.IsNullOrWhiteSpace(ex.ImageUrl) ? "/jas-logo.png" : ex.ImageUrl)" alt="@ex.Name" class="size-6 rounded object-contain border border-slate-100 shrink-0" />
+                                        <span class="font-semibold text-slate-800 max-w-[200px] truncate">@ex.Name</span>
+                                        <button type="button" @onclick="() => RemoveExcludedProductAsync(ex.Id)"
+                                                class="text-rose-600 hover:text-rose-900 font-bold cursor-pointer ml-0.5"
+                                                title="Stop excluding @ex.Name">
+                                            ✕
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="relative">
+                            <input @bind="excludedSearch" @bind:event="oninput" @bind:after="OnExcludedSearchInput"
+                                   placeholder="Search any product by name or SKU to exclude..."
+                                   class="shop-input !mt-0 text-xs pl-9 pr-9 bg-white" />
+                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                                <Icon Name="search" Class="size-3.5" />
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(excludedSearch))
+                            {
+                                <button type="button" @onclick="ClearExcludedSearchAsync" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-bold text-xs cursor-pointer">✕</button>
+                            }
+                        </div>
+
+                        @if (excludedCandidates.Count > 0)
+                        {
+                            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
+                                @foreach (var cand in excludedCandidates)
+                                {
+                                    var isExcl = excludedProductIds.Contains(cand.Id);
+                                    <div class="flex items-center justify-between gap-2.5 px-3 py-2 hover:bg-slate-50">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <img src="@(string.IsNullOrWhiteSpace(cand.ImageUrl) ? "/jas-logo.png" : cand.ImageUrl)" alt="@cand.Name" class="size-8 rounded object-contain border border-slate-100 shrink-0" />
+                                            <div class="min-w-0">
+                                                <strong class="block text-xs font-semibold text-slate-900 truncate">@cand.Name</strong>
+                                                <span class="text-[10px] text-slate-500 font-mono">৳@cand.Price.ToString("N0")@(string.IsNullOrWhiteSpace(cand.Sku) ? "" : $" · {cand.Sku}")</span>
+                                            </div>
+                                        </div>
+                                        @if (isExcl)
+                                        {
+                                            <span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold shrink-0">Excluded</span>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" @onclick="() => AddExcludedProductAsync(cand)"
+                                                    class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition shrink-0 cursor-pointer">
+                                                − Exclude
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
                 </div>
 
                 <!-- Live Matching Preview Panel -->
@@ -474,7 +556,13 @@ else
     private List<CollectionRuleGroupEditor.RuleLookupItem> tagLookups = [];
     private List<CollectionRuleGroupEditor.RuleLookupItem> categoryLookups = [];
     private List<CollectionRuleGroupEditor.RuleLookupItem> brandLookups = [];
+    private List<CollectionRuleGroupEditor.RuleLookupItem> productLookups = [];
     private List<PickerProduct> pickerResults = [];
+    private List<PickerProduct> excludedItems = [];
+    private HashSet<int> excludedProductIds = [];
+    private List<PickerProduct> excludedCandidates = [];
+    private string excludedSearch = "";
+    private System.Threading.Timer? _excludedDebounce;
     private List<ExistingPageLink> existingPages = [];
 
     private const int PickerBatchSize = 15;
@@ -513,6 +601,12 @@ else
             .Select(b => new CollectionRuleGroupEditor.RuleLookupItem(b.Id, b.Name, b.Slug, false))
             .ToListAsync();
 
+        productLookups = await Db.Products.AsNoTracking()
+            .Where(p => !p.IsDeleted)
+            .OrderBy(p => p.Name)
+            .Select(p => new CollectionRuleGroupEditor.RuleLookupItem(p.Id, p.Name, p.Slug, false))
+            .ToListAsync();
+
         if (Id != 0)
         {
             var existing = await Db.Collections
@@ -537,6 +631,22 @@ else
             };
 
             rootRules = CollectionRuleEvaluator.DeserializeRules(existing.RulesJson);
+            excludedProductIds = rootRules.ExcludedProductIds.ToHashSet();
+            if (excludedProductIds.Count > 0)
+            {
+                excludedItems = await Db.Products.AsNoTracking()
+                    .Where(p => excludedProductIds.Contains(p.Id))
+                    .Select(p => new PickerProduct(
+                        p.Id,
+                        p.Name,
+                        p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).Select(v => v.SellingPrice).FirstOrDefault(),
+                        0,
+                        p.MainImageUrl,
+                        p.Category != null ? p.Category.Name : "",
+                        p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).Select(v => v.SKU).FirstOrDefault()
+                    ))
+                    .ToListAsync();
+            }
             existingPages = existing.Pages.Select(p => new ExistingPageLink(p.Id, p.Title, p.Slug)).ToList();
 
             var orderedProducts = await Db.CollectionProducts.AsNoTracking()
@@ -568,6 +678,7 @@ else
         }
 
         await SearchPickerProductsAsync();
+        await SearchExcludedCandidatesAsync();
 
         if (Input.Type == CollectionType.RuleBased)
         {
@@ -725,6 +836,81 @@ else
         await RefreshRulePreviewAsync();
     }
 
+    private void OnExcludedSearchInput()
+    {
+        _excludedDebounce?.Dispose();
+        _excludedDebounce = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(async () =>
+            {
+                await SearchExcludedCandidatesAsync();
+                StateHasChanged();
+            });
+        }, null, 250, Timeout.Infinite);
+    }
+
+    private async Task ClearExcludedSearchAsync()
+    {
+        excludedSearch = "";
+        await SearchExcludedCandidatesAsync();
+    }
+
+    private async Task SearchExcludedCandidatesAsync()
+    {
+        var q = Db.Products.AsNoTracking()
+            .Where(p => !p.IsDeleted && p.ProductVariants.Any(v => v.IsActive && !v.IsDeleted));
+
+        if (!string.IsNullOrWhiteSpace(excludedSearch))
+        {
+            var term = excludedSearch.Trim().ToLower();
+            q = q.Where(p => p.Name.ToLower().Contains(term)
+                || p.Slug.ToLower().Contains(term)
+                || (p.Brand != null && p.Brand.Name.ToLower().Contains(term))
+                || p.ProductVariants.Any(v => !v.IsDeleted && v.SKU.ToLower().Contains(term)));
+        }
+
+        excludedCandidates = await q.OrderBy(p => p.Id)
+            .Take(10)
+            .Select(p => new PickerProduct(
+                p.Id,
+                p.Name,
+                p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).Select(v => v.SellingPrice).FirstOrDefault(),
+                0,
+                p.MainImageUrl,
+                p.Category != null ? p.Category.Name : "",
+                p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).Select(v => v.SKU).FirstOrDefault()
+            ))
+            .ToListAsync();
+    }
+
+    private async Task AddExcludedProductAsync(PickerProduct prod)
+    {
+        if (excludedProductIds.Add(prod.Id))
+        {
+            excludedItems.Add(prod);
+            rootRules.ExcludedProductIds = [.. excludedProductIds];
+            await RefreshRulePreviewAsync();
+        }
+    }
+
+    private async Task RemoveExcludedProductAsync(int productId)
+    {
+        if (excludedProductIds.Remove(productId))
+        {
+            excludedItems.RemoveAll(x => x.Id == productId);
+            rootRules.ExcludedProductIds = [.. excludedProductIds];
+            await RefreshRulePreviewAsync();
+        }
+    }
+
+    private async Task ClearExcludedProductsAsync()
+    {
+        excludedProductIds.Clear();
+        excludedItems.Clear();
+        rootRules.ExcludedProductIds = [];
+        await RefreshRulePreviewAsync();
+    }
+
     private async Task RefreshRulePreviewAsync()
     {
         if (Input is null) return;
@@ -835,5 +1021,9 @@ else
         }
     }
 
-    public void Dispose() => _pickerDebounce?.Dispose();
+    public void Dispose()
+    {
+        _pickerDebounce?.Dispose();
+        _excludedDebounce?.Dispose();
+    }
 }

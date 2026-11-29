@@ -21,7 +21,8 @@ public enum CollectionRuleField
     DiscountPercent = 6,
     IsFeatured = 7,
     IsNewArrival = 8,
-    Title = 9
+    Title = 9,
+    Product = 10
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -51,6 +52,7 @@ public sealed class CollectionRuleGroup
     public CollectionRuleLogicalOp MatchOperator { get; set; } = CollectionRuleLogicalOp.And;
     public List<CollectionRuleCondition> Rules { get; set; } = [];
     public List<CollectionRuleGroup> Groups { get; set; } = [];
+    public List<int> ExcludedProductIds { get; set; } = [];
 }
 
 public sealed record CollectionPageDetailsDto(
