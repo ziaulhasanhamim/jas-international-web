@@ -290,8 +290,7 @@
         Page = Math.Max(1, Page);
         totalFiltered = await q.CountAsync();
 
-        var list = await AdminSorting.Apply(q.OrderByDescending(o => o.CreatedAt)
-            .ThenByDescending(o => o.Id), Nav, ("Id", o => o.Id), ("CreatedAt", o => o.CreatedAt), ("Status", o => o.Status), ("Total", o => o.Total))
+        var list = await AdminSorting.Apply(q.OrderByDescending(o => o.Id), Nav, ("Id", o => o.Id), ("CreatedAt", o => o.CreatedAt), ("Status", o => o.Status), ("Total", o => o.Total))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .ToListAsync();

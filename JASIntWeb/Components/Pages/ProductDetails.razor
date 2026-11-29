@@ -49,17 +49,14 @@ else
     var hasApproved = approvedReviews.Count > 0;
     var avgRating = hasApproved
         ? (decimal)Math.Round((decimal)approvedReviews.Average(r => r.Rating), 1)
-        : (product.Rating > 0 ? product.Rating : 5.0m);
+        : (product.Rating > 0 ? product.Rating : 0m);
     var totalReviews = hasApproved
         ? approvedReviews.Count
-        : (product.ReviewCount > 0 ? product.ReviewCount : 12);
+        : product.ReviewCount;
 
     var reviewItems = hasApproved
         ? approvedReviews.Select(r => (r.CustomerName, r.Rating, r.Comment, r.CreatedAt)).ToList()
-        : new List<(string Author, int Rating, string Comment, DateTimeOffset Date)>
-          {
-              ("Verified Buyer", (int)Math.Round(avgRating), $"Authentic {product.Name} with official brand warranty from JAS International. High build quality, reliable performance, and smooth customer experience.", DateTimeOffset.UtcNow.AddDays(-14))
-          };
+        : new List<(string Author, int Rating, string Comment, DateTimeOffset Date)>();
 
     var productFaqs = new (string Q, string A)[]
     {
@@ -86,9 +83,9 @@ else
             inStock: inStock,
             shippingKhulna: 80m,
             shippingOutside: 130m,
-            ratingValue: avgRating,
-            reviewCount: totalReviews,
-            reviews: reviewItems
+            ratingValue: totalReviews > 0 ? avgRating : null,
+            reviewCount: totalReviews > 0 ? totalReviews : null,
+            reviews: reviewItems.Count > 0 ? reviewItems : null
         ),
         JsonLdBuilder.BuildFaq(productFaqs)
     };
@@ -225,14 +222,27 @@ else
 
                 <div class="mt-2.5 flex items-center gap-2">
                     <a href="#reviews" class="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-blue-600 transition group cursor-pointer">
-                        <div class="flex items-center gap-0.5 text-xs" aria-label="@avgRating.ToString("0.0") out of 5 stars">
-                            @for (int i = 1; i <= 5; i++)
-                            {
-                                <span class="@(i <= (int)Math.Round(avgRating) ? "text-amber-400" : "text-slate-200")">★</span>
-                            }
-                        </div>
-                        <span class="font-bold text-slate-800 group-hover:text-blue-600 transition">@avgRating.ToString("0.0")</span>
-                        <span class="text-slate-400 group-hover:text-blue-600 transition">(@totalReviews @(totalReviews == 1 ? "review" : "reviews"))</span>
+                        @if (totalReviews > 0)
+                        {
+                            <div class="flex items-center gap-0.5 text-xs" aria-label="@avgRating.ToString("0.0") out of 5 stars">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    <span class="@(i <= (int)Math.Round(avgRating) ? "text-amber-400" : "text-slate-200")">★</span>
+                                }
+                            </div>
+                            <span class="font-bold text-slate-800 group-hover:text-blue-600 transition">@avgRating.ToString("0.0")</span>
+                            <span class="text-slate-400 group-hover:text-blue-600 transition">(@totalReviews @(totalReviews == 1 ? "review" : "reviews"))</span>
+                        }
+                        else
+                        {
+                            <div class="flex items-center gap-0.5 text-xs text-slate-300" aria-label="No reviews yet">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    <span>☆</span>
+                                }
+                            </div>
+                            <span class="text-slate-400 group-hover:text-blue-600 transition">No reviews yet · <span class="text-blue-600 underline">Write a review</span></span>
+                        }
                     </a>
                 </div>
 
@@ -468,18 +478,25 @@ else
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
                         <h2 class="text-xl font-bold text-slate-900">Customer Ratings &amp; Reviews</h2>
-                        <div id="reviews-header-summary" class="flex items-center gap-2.5 mt-1.5">
-                            <span class="text-lg font-black text-slate-900">@avgRating.ToString("0.0")</span>
-                            <div class="flex items-center gap-0.5 text-sm">
-                                @for (int i = 1; i <= 5; i++)
-                                {
-                                    <span class="@(i <= (int)Math.Round(avgRating) ? "text-amber-400" : "text-slate-200")">★</span>
-                                }
+                        @if (totalReviews > 0)
+                        {
+                            <div id="reviews-header-summary" class="flex items-center gap-2.5 mt-1.5">
+                                <span class="text-lg font-black text-slate-900">@avgRating.ToString("0.0")</span>
+                                <div class="flex items-center gap-0.5 text-sm">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        <span class="@(i <= (int)Math.Round(avgRating) ? "text-amber-400" : "text-slate-200")">★</span>
+                                    }
+                                </div>
+                                <span class="text-xs text-slate-500 font-medium">
+                                    (@totalReviews @(totalReviews == 1 ? "verified rating" : "verified ratings"))
+                                </span>
                             </div>
-                            <span class="text-xs text-slate-500 font-medium">
-                                (@totalReviews @(totalReviews == 1 ? "verified rating" : "verified ratings"))
-                            </span>
-                        </div>
+                        }
+                        else
+                        {
+                            <p class="text-xs text-slate-500 mt-1">No verified customer ratings yet. Be the first to review this product!</p>
+                        }
                     </div>
                     <button type="button" data-overlay-open="write-review-modal" class="btn-secondary !px-4 !py-2 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer">
                         <span>✍️ Write a Review</span>

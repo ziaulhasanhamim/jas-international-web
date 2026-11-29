@@ -453,7 +453,7 @@ public sealed class CollectionService(
                     .ThenBy(v => v.Id)
                     .Select(v => v.CompareAtPrice)
                     .FirstOrDefault(),
-                Rating = db.ProductReviews.Where(r => r.ProductId == p.Id && r.IsApproved).Average(r => (decimal?)r.Rating) ?? p.Rating,
+                Rating = db.ProductReviews.Where(r => r.ProductId == p.Id && r.IsApproved).Average(r => (decimal?)r.Rating) ?? 0m,
                 ReviewCount = db.ProductReviews.Count(r => r.ProductId == p.Id && r.IsApproved),
                 p.IsNewArrival,
                 p.IsFeatured,
@@ -484,8 +484,8 @@ public sealed class CollectionService(
                     p.BrandName,
                     p.BrandSlug,
                     p.CompareAtPrice,
-                    p.Rating > 0 ? p.Rating : 5.0m,
-                    p.ReviewCount > 0 ? p.ReviewCount : 12,
+                    p.Rating,
+                    p.ReviewCount,
                     p.IsNewArrival,
                     p.IsFeatured,
                     p.HasVariants)

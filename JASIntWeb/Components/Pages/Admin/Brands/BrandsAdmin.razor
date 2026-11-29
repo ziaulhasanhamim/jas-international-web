@@ -35,7 +35,7 @@
             <AntiforgeryToken />
             <div class="table-scroll brands-desktop">
                 <QuickGrid Items="brandsQuery" class="data-table brand-table">
-                    <PropertyColumn Property="@(b => b.Id)" Title="#ID" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center" />
+                    <TemplateColumn Title="#ID" Sortable="false" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="#ID" SortKey="Id" /></HeaderTemplate><ChildContent Context="b">#@b.Id</ChildContent></TemplateColumn>
                     <TemplateColumn Title="Brand" Class="col-brand min-w-[220px]"><HeaderTemplate><AdminSortHeader Label="Brand" SortKey="Name" /></HeaderTemplate><ChildContent><BrandIdentity Id="context.Id" Name="@context.Name" Slug="@context.Slug" Logo="@context.LogoUrl" /></ChildContent></TemplateColumn>
                     <TemplateColumn Title="Homepage" Class="w-28 text-center" Align="Align.Center"><ChildContent><BrandFeaturedToggle Id="context.Id" Name="@context.Name" Featured="context.IsFeatured" /></ChildContent></TemplateColumn>
                     <PropertyColumn Property="@(b => b.SortOrder)" Title="Position" Class="w-20 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Position" SortKey="SortOrder" /></HeaderTemplate></PropertyColumn>
@@ -182,7 +182,7 @@
         Page = Math.Clamp(Page, 1, Math.Max(1, (int)Math.Ceiling(totalFiltered / (double)PageSize)));
 
         var list = await AdminSorting.Apply(q.OrderBy(b => b.SortOrder)
-            .ThenBy(b => b.Name), Nav, ("Name", b => b.Name), ("Slug", b => b.Slug), ("SortOrder", b => b.SortOrder), ("ProductCount", b => b.Products.Count(p => !p.IsDeleted)), ("IsDeleted", b => b.IsDeleted))
+            .ThenBy(b => b.Name), Nav, ("Id", b => b.Id), ("Name", b => b.Name), ("Slug", b => b.Slug), ("SortOrder", b => b.SortOrder), ("ProductCount", b => b.Products.Count(p => !p.IsDeleted)), ("IsDeleted", b => b.IsDeleted))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .Select(b => new AdminBrandRow(

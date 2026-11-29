@@ -16,8 +16,8 @@ public sealed class Product : SoftDeletableEntity
     public long CatalogRevision { get; set; }
     // Legacy column retained only for historical seed/migration fixtures; runtime pricing reads ProductVariant.
     public decimal? CompareAtPrice { get; set; }
-    public decimal Rating { get; set; } = 5.0m;
-    public int ReviewCount { get; set; } = 12;
+    public decimal Rating { get; set; } = 0m;
+    public int ReviewCount { get; set; } = 0;
     public string? MetaTitle { get; set; }
     public string? MetaDescription { get; set; }
     public string? OgImageUrl { get; set; }

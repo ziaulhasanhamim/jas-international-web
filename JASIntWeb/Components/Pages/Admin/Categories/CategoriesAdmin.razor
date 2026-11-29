@@ -129,7 +129,7 @@
                     </ChildContent>
                 </TemplateColumn>
 
-                <PropertyColumn Property="@(c => c.Id)" Title="#ID" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center" />
+                <TemplateColumn Title="#ID" Sortable="false" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="#ID" SortKey="Id" /></HeaderTemplate><ChildContent Context="c">#@c.Id</ChildContent></TemplateColumn>
 
                 <TemplateColumn Title="Category Name" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Category Name" SortKey="Name" /></HeaderTemplate><ChildContent>
                     <div class="flex min-w-0 items-center gap-2.5">
@@ -390,7 +390,7 @@
         totalFiltered = await q.CountAsync();
 
         var list = await AdminSorting.Apply(q.OrderBy(c => c.ParentCategoryId == null ? 0 : 1)
-            .ThenBy(c => c.Name), Nav, ("Name", c => c.Name), ("Slug", c => c.Slug), ("ProductCount", c => c.Products.Count(p => !p.IsDeleted)), ("IsDeleted", c => c.IsDeleted))
+            .ThenBy(c => c.Name), Nav, ("Id", c => c.Id), ("Name", c => c.Name), ("Slug", c => c.Slug), ("ProductCount", c => c.Products.Count(p => !p.IsDeleted)), ("IsDeleted", c => c.IsDeleted))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .Select(c => new AdminCategoryRow(

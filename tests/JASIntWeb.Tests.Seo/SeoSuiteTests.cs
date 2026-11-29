@@ -287,6 +287,33 @@ public class SeoSuiteTests
     }
 
     [Test]
+    public async Task JsonLd_Product_WithoutReviews_OmitsAggregateRatingAndReviewArray()
+    {
+        var jsonLd = JsonLdBuilder.BuildProduct(
+            name: "Zeblaze Btalk 4 Pro Smart Watch",
+            description: "AMOLED calling smartwatch.",
+            productUrl: "https://www.jasinternational.com.bd/product/zeblaze-btalk-4-pro",
+            imageUrls: ["https://www.jasinternational.com.bd/images/btalk4.webp"],
+            brandName: "Zeblaze",
+            sku: "ZEB-BTALK4-PRO",
+            gtin: null,
+            mpn: "ZEB-BTALK4-PRO",
+            price: 2950m,
+            compareAtPrice: 3500m,
+            inStock: true,
+            ratingValue: null,
+            reviewCount: null,
+            reviews: null
+        );
+
+        using var doc = JsonDocument.Parse(jsonLd);
+        var root = doc.RootElement;
+
+        await root.TryGetProperty("aggregateRating", out _).Should().BeFalse();
+        await root.TryGetProperty("review", out _).Should().BeFalse();
+    }
+
+    [Test]
     public async Task JsonLd_Product_OutOfStock_EmitsOutOfStockAvailability()
     {
         var jsonLd = JsonLdBuilder.BuildProduct(
