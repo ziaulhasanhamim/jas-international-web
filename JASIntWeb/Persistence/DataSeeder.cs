@@ -534,46 +534,6 @@ public static class JsonTestDataSeeder
             await db.SaveChangesAsync(ct);
         }
 
-        if (!await db.CuratedPromoCards.AnyAsync(ct))
-        {
-            db.CuratedPromoCards.AddRange(
-                new CuratedPromoCard
-                {
-                    Eyebrow = "SMART WEARABLES",
-                    Title = "Flagship Smartwatches",
-                    Subtitle = "Amazfit, Kieslect & Kospet rugged outdoor & AMOLED watches.",
-                    LinkUrl = "/category/smart-wearables",
-                    LinkText = "Explore Watches",
-                    Theme = "navy",
-                    SortOrder = 1,
-                    IsActive = true
-                },
-                new CuratedPromoCard
-                {
-                    Eyebrow = "PURE ACOUSTICS",
-                    Title = "Studio ANC Earbuds",
-                    Subtitle = "Soundcore Liberty 4 Pro, OnePlus Buds & QCY wireless audio.",
-                    LinkUrl = "/category/audio",
-                    LinkText = "Hear the Difference",
-                    Theme = "amber",
-                    SortOrder = 2,
-                    IsActive = true
-                },
-                new CuratedPromoCard
-                {
-                    Eyebrow = "FAST CHARGE ECOSYSTEM",
-                    Title = "GaN Fast Charge & Power",
-                    Subtitle = "Anker Zolo 30W, Baseus 65W & high-capacity 27600mAh power banks.",
-                    LinkUrl = "/category/chargers-power-banks",
-                    LinkText = "Power Up Fast",
-                    Theme = "indigo",
-                    SortOrder = 3,
-                    IsActive = true
-                }
-            );
-            await db.SaveChangesAsync(ct);
-        }
-
         var variantsWithoutCompare = await db.ProductVariants.Where(v => v.CompareAtPrice == null && v.SellingPrice > 0).ToListAsync(ct);
         foreach (var variant in variantsWithoutCompare)
         {

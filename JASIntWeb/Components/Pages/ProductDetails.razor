@@ -266,11 +266,11 @@ else
 
                 @if (selected?.CampaignOffer is { } activeDeal)
                 {
-                    <div class="mt-3 rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 via-amber-50/60 to-white p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div class="mt-3 rounded-2xl border border-rose-200 bg-rose-50/60 p-3.5 flex flex-wrap items-center justify-between gap-3">
                         <div class="space-y-0.5">
                             <div class="flex items-center gap-2">
-                                <span class="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white">
-                                    ⚡ @activeDeal.BadgeLabel
+                                <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-600 text-white">
+                                    @activeDeal.BadgeLabel
                                 </span>
                                 <span class="text-xs font-bold text-slate-900">Campaign Price Applied · Save ৳@activeDeal.SavingsAmount.ToString("N0")</span>
                             </div>
@@ -348,7 +348,7 @@ else
                         {
                             <div class="flex items-center gap-2 mb-3">
                                 <span class="size-2 rounded-full bg-rose-500 animate-pulse"></span>
-                                <span class="text-xs font-bold text-rose-700">🔥 Hurry, only @selected.Stock left in stock!</span>
+                                <span class="text-xs font-bold text-rose-700">Only @selected.Stock left in stock</span>
                             </div>
                         }
                         else
@@ -387,8 +387,8 @@ else
                                             data-buy-now
                                             data-variant-id="@selected.Id"
                                             data-product-id="@product.Id"
-                                            class="w-full btn-primary !py-2.5 text-xs font-bold flex items-center justify-center gap-2 shadow-xs bg-blue-600 hover:bg-blue-700 transition cursor-pointer">
-                                        <span>⚡ Buy Now</span>
+                                            class="w-full btn-primary !py-2.5 text-xs font-bold flex items-center justify-center gap-2 shadow-xs bg-blue-600 hover:bg-blue-700 transition-colors motion-reduce:transition-none cursor-pointer">
+                                        <span>Buy Now</span>
                                     </button>
                                 </form>
 

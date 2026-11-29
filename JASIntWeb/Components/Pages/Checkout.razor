@@ -556,7 +556,10 @@
                                         <span class="text-slate-400 block mt-0.5">@item.Variant · Qty: @item.Quantity</span>
                                         @if (!string.IsNullOrWhiteSpace(item.CampaignName))
                                         {
-                                            <span class="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold">⚡ @item.CampaignName</span>
+                                            <span class="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold">
+                                                <Icon Name="tag" Class="size-2.5" />
+                                                <span>@item.CampaignName</span>
+                                            </span>
                                         }
                                     </div>
                                 </div>

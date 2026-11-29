@@ -16,7 +16,6 @@ public sealed class CatalogService(
     public const string TagBrands = "brands";
     public const string TagSlides = "slides";
     public const string TagSections = "sections";
-    public const string TagPromos = "promos";
     public const string TagProducts = "products";
 
     public const string CategoriesCacheKey = "catalog:categories";
@@ -25,7 +24,6 @@ public sealed class CatalogService(
     public const string BrandsCacheKey = "catalog:brands";
     public const string FeaturedBrandsCacheKey = "catalog:featured-brands";
     public const string HomepageSectionsCacheKey = "catalog:homepage-sections";
-    public const string CuratedPromoCardsCacheKey = "catalog:curated-promo-cards";
     public static string ProductDetailsCacheKey(string slug) => $"catalog:product:{slug.Trim().ToLowerInvariant()}";
 
     private static readonly HybridCacheEntryOptions LongLivedOptions = new()
@@ -474,74 +472,6 @@ public sealed class CatalogService(
 
     public void InvalidateHomepageSectionsCache() =>
         _ = InvalidateHomepageSectionsCacheAsync();
-
-    public async Task<List<CuratedPromoCard>> GetCuratedPromoCardsAsync() =>
-        await cache.GetOrCreateAsync(
-            CuratedPromoCardsCacheKey,
-            async ct =>
-            {
-                await using var db = await dbFactory.CreateDbContextAsync(ct);
-                var cards = await db.CuratedPromoCards.AsNoTracking()
-                    .Where(c => c.IsActive)
-                    .OrderBy(c => c.SortOrder)
-                    .ToListAsync(ct);
-
-                if (cards.Count == 0)
-                {
-                    return
-                    [
-                        new CuratedPromoCard
-                        {
-                            Id = 1,
-                            Eyebrow = "SMART WEARABLES",
-                            Title = "Flagship Smartwatches",
-                            Subtitle = "Amazfit, Kieslect & Kospet rugged outdoor & AMOLED watches.",
-                            LinkUrl = "/category/smart-wearables",
-                            LinkText = "Explore Watches",
-                            Theme = "navy",
-                            SortOrder = 1,
-                            IsActive = true
-                        },
-                        new CuratedPromoCard
-                        {
-                            Id = 2,
-                            Eyebrow = "PURE ACOUSTICS",
-                            Title = "Studio ANC Earbuds",
-                            Subtitle = "Soundcore Liberty 4 Pro, OnePlus Buds & QCY wireless audio.",
-                            LinkUrl = "/category/audio",
-                            LinkText = "Hear the Difference",
-                            Theme = "amber",
-                            SortOrder = 2,
-                            IsActive = true
-                        },
-                        new CuratedPromoCard
-                        {
-                            Id = 3,
-                            Eyebrow = "FAST CHARGE ECOSYSTEM",
-                            Title = "GaN Fast Charge & Power",
-                            Subtitle = "Anker Zolo 30W, Baseus 65W & high-capacity 27600mAh power banks.",
-                            LinkUrl = "/category/chargers-power-banks",
-                            LinkText = "Power Up Fast",
-                            Theme = "indigo",
-                            SortOrder = 3,
-                            IsActive = true
-                        }
-                    ];
-                }
-
-                return cards;
-            },
-            options: StandardOptions,
-            tags: [TagCatalog, TagPromos]);
-
-    public async Task InvalidatePromoCardsCacheAsync()
-    {
-        await cache.RemoveByTagAsync(TagPromos);
-        await EvictHomePageOutputCacheAsync();
-    }
-
-    public void InvalidatePromoCardsCache() =>
-        _ = InvalidatePromoCardsCacheAsync();
 
     public async Task InvalidateAllAsync()
     {
