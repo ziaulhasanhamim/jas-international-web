@@ -29,6 +29,7 @@ public class Coupon : AuditableEntity
     public bool IsActive { get; set; } = true;
     public string? Description { get; set; }
     public string? CustomerNote { get; set; }
+    public string? IneligibleErrorMessage { get; set; }
 
     public int? CollectionId { get; set; }
     public Collection? Collection { get; set; }

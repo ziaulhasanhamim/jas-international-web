@@ -144,7 +144,7 @@ public sealed class CouponService(
 
                 if (!hasEligibleItem || targetEligibleSubtotal <= 0)
                 {
-                    return Error.Validation($"This coupon only applies to products in the '{collectionLabel}' collection.");
+                    return Error.Validation(GetIneligibleProductMessage(coupon));
                 }
             }
             else
@@ -178,7 +178,7 @@ public sealed class CouponService(
 
                 if (!hasEligibleItem || targetEligibleSubtotal <= 0)
                 {
-                    return Error.Validation("This coupon is not valid for any items in your cart.");
+                    return Error.Validation(GetIneligibleProductMessage(coupon));
                 }
             }
 
@@ -260,4 +260,9 @@ public sealed class CouponService(
             await db.SaveChangesAsync();
         }
     }
+
+    private static string GetIneligibleProductMessage(Coupon coupon) =>
+        !string.IsNullOrWhiteSpace(coupon.IneligibleErrorMessage)
+            ? coupon.IneligibleErrorMessage.Trim()
+            : "The product(s) you have selected might not be eligible for this coupon.";
 }

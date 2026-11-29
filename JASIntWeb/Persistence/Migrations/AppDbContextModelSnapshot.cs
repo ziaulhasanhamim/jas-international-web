@@ -18,7 +18,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129165808_AddCouponCombosPaymentRestrictionAndNote";
+    public override string LastMigrationId => "20261129182524_AddCouponIneligibleErrorMessage";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -860,6 +860,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("IncludesFreeDelivery")
                     .HasColumnType("boolean");
+
+                b.Property<string>("IneligibleErrorMessage")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");

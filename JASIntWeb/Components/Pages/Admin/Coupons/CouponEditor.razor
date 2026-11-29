@@ -124,6 +124,12 @@ else
                     <small>Shown to shoppers in the checkout summary as soon as they apply this code.</small>
                 </label>
             </div>
+
+            <label class="shop-label">
+                Custom Ineligible Product Error Message (optional)
+                <InputText @bind-Value="Input.IneligibleErrorMessage" class="shop-input" placeholder="Defaults to: The product(s) you have selected might not be eligible for this coupon." />
+                <small>Optional custom message shown to shoppers if none of the products in their cart qualify for this coupon.</small>
+            </label>
         </div>
 
         <!-- Section 3: Usage Constraints & Expiration -->
@@ -241,6 +247,9 @@ else
         [StringLength(500, ErrorMessage = "Customer Note cannot exceed 500 characters.")]
         public string? CustomerNote { get; set; }
 
+        [StringLength(300, ErrorMessage = "Custom Error Message cannot exceed 300 characters.")]
+        public string? IneligibleErrorMessage { get; set; }
+
         public CouponDiscountType DiscountType { get; set; } = CouponDiscountType.Percentage;
 
         public decimal DiscountValue { get; set; } = 10;
@@ -287,6 +296,7 @@ else
                     Code = existing.Code,
                     Description = existing.Description,
                     CustomerNote = existing.CustomerNote,
+                    IneligibleErrorMessage = existing.IneligibleErrorMessage,
                     DiscountType = existing.DiscountType,
                     DiscountValue = existing.DiscountValue,
                     MaxDiscountAmount = existing.MaxDiscountAmount,
@@ -357,6 +367,7 @@ else
 
         var cleanDesc = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
         var cleanCustomerNote = string.IsNullOrWhiteSpace(Input.CustomerNote) ? null : Input.CustomerNote.Trim();
+        var cleanErrorMsg = string.IsNullOrWhiteSpace(Input.IneligibleErrorMessage) ? null : Input.IneligibleErrorMessage.Trim();
 
         saving = true;
         try
@@ -368,6 +379,7 @@ else
                     Code = cleanCode,
                     Description = cleanDesc,
                     CustomerNote = cleanCustomerNote,
+                    IneligibleErrorMessage = cleanErrorMsg,
                     DiscountType = Input.DiscountType,
                     DiscountValue = Input.DiscountValue,
                     MaxDiscountAmount = Input.MaxDiscountAmount,
@@ -389,6 +401,7 @@ else
                     existing.Code = cleanCode;
                     existing.Description = cleanDesc;
                     existing.CustomerNote = cleanCustomerNote;
+                    existing.IneligibleErrorMessage = cleanErrorMsg;
                     existing.DiscountType = Input.DiscountType;
                     existing.DiscountValue = Input.DiscountValue;
                     existing.MaxDiscountAmount = Input.MaxDiscountAmount;

@@ -200,10 +200,18 @@ public class CollectionsIntegrationTests : JasIntegrationTestBase
         await couponResult.IsValid.Should().BeTrue();
         await couponResult.DiscountAmount.Should().BeEqualTo(400m);
 
-        // Coupon on cart with only ineligible item fails cleanly with collection message
+        // Coupon on cart with only ineligible item fails with shopper-friendly default message (not internal collection name)
         var invalidResult = await couponSvc.ValidateCouponAsync("COLSPOT10", 1000m, 100m, [new CartLineRequest(exclVar.Id, 1)]);
         await invalidResult.IsValid.Should().BeFalse();
-        await invalidResult.Message!.Should().Contain("Creator Spotlight");
+        await invalidResult.Message!.Should().Contain("might not be eligible");
+        await invalidResult.Message!.Should().NotContain("Creator Spotlight");
+
+        // Custom IneligibleErrorMessage overrides the default shopper-friendly message when configured
+        coupon.IneligibleErrorMessage = "This voucher works on selected creator gear only.";
+        await db.SaveChangesAsync();
+        var customErrResult = await couponSvc.ValidateCouponAsync("COLSPOT10", 1000m, 100m, [new CartLineRequest(exclVar.Id, 1)]);
+        await customErrResult.IsValid.Should().BeFalse();
+        await customErrResult.Message!.Should().BeEqualTo("This voucher works on selected creator gear only.");
 
         // Campaign landing page shows collection product and ignores excluded item
         var campaignHtml = await AnonymousClient.GetStringAsync($"/campaigns/{campaign.Slug}");

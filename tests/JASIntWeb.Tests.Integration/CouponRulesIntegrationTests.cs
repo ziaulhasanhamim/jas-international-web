@@ -57,7 +57,7 @@ public class CouponRulesIntegrationTests : JasIntegrationTestBase
         var ulanziCart = new List<CartLineRequest> { new(varA.Id, 1) };
         var resUlanzi = await couponSvc.ValidateCouponAsync("EARBUDS20", 1000m, 100m, ulanziCart);
         await resUlanzi.IsValid.Should().BeFalse();
-        await resUlanzi.Message!.Contains("not valid for any items in your cart").Should().BeTrue();
+        await resUlanzi.Message!.Contains("might not be eligible").Should().BeTrue();
 
         // Test Case 2: Cart contains Anker earbuds -> Should apply 20% on 2000 = 400!
         var ankerCart = new List<CartLineRequest> { new(varB.Id, 1) };
