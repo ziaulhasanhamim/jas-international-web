@@ -103,7 +103,7 @@
             <input type="hidden" name="filter" value="@Filter" />
         }
         <div class="relative flex-1 min-w-[240px]">
-            <input name="q" value="@Query" class="field pr-9" placeholder="Search by email, name, or phone number..." data-debounce-submit="350" />
+            <input name="q" value="@Query" class="field pr-9" placeholder="Search by email, name, or phone number..." data-debounce-submit="350" data-permanent />
             <span class="absolute right-3 top-3 text-slate-400">
                 <Icon Name="search" Class="size-4" />
             </span>
@@ -302,8 +302,7 @@
         totalFiltered = await q.CountAsync();
 
         var utcNow = DateTimeOffset.UtcNow;
-        var list = await AdminSorting.Apply(q.OrderBy(u => u.Email)
-            .ThenBy(u => u.Id), Nav, ("Id", u => u.Id), ("Email", u => u.Email ?? ""))
+        var list = await AdminSorting.Apply(q.OrderBy(u => u.Id), Nav, ("Id", u => u.Id), ("Email", u => u.Email ?? ""))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .Select(u => new AdminUserRow(

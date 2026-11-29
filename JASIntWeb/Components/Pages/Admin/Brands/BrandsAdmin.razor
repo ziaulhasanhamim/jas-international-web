@@ -17,7 +17,7 @@
         <form method="get" data-enhance class="brand-search" role="search">
             <input type="hidden" name="status" value="@Filter" />
             <label class="sr-only" for="brand-search">Search brands</label>
-            <input id="brand-search" name="q" value="@Query" placeholder="Search brands…" data-debounce-submit="350" />
+            <input id="brand-search" name="q" value="@Query" placeholder="Search brands…" data-debounce-submit="350" data-permanent />
             <button type="submit" aria-label="Search brands"><Icon Name="search" Class="size-4" /></button>
         </form>
     </div>
@@ -181,8 +181,7 @@
         totalFiltered = await q.CountAsync();
         Page = Math.Clamp(Page, 1, Math.Max(1, (int)Math.Ceiling(totalFiltered / (double)PageSize)));
 
-        var list = await AdminSorting.Apply(q.OrderBy(b => b.SortOrder)
-            .ThenBy(b => b.Name), Nav, ("Id", b => b.Id), ("Name", b => b.Name), ("Slug", b => b.Slug), ("SortOrder", b => b.SortOrder), ("ProductCount", b => b.Products.Count(p => !p.IsDeleted)), ("IsDeleted", b => b.IsDeleted))
+        var list = await AdminSorting.Apply(q.OrderBy(b => b.Id), Nav, ("Id", b => b.Id), ("Name", b => b.Name), ("Slug", b => b.Slug), ("SortOrder", b => b.SortOrder), ("ProductCount", b => b.Products.Count(p => !p.IsDeleted)), ("IsDeleted", b => b.IsDeleted))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .Select(b => new AdminBrandRow(

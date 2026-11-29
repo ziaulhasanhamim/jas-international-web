@@ -39,6 +39,7 @@
     <form method="get" data-enhance class="relative w-full max-w-xs">
         <input name="q" value="@Query" placeholder="Search coupons by code, description..."
                data-debounce-submit="350"
+               data-permanent
                class="shop-input !mt-0 text-xs pl-9 pr-9" />
         <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
             <Icon Name="search" Class="size-3.5" />
@@ -55,7 +56,7 @@
     <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
         <div class="table-scroll">
             <QuickGrid Items="@couponsQuery" class="data-table">
-                <PropertyColumn Property="@(c => c.Id)" Title="#ID" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center" />
+                <TemplateColumn Title="#ID" Sortable="false" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="#ID" SortKey="Id" /></HeaderTemplate><ChildContent Context="c">#@c.Id</ChildContent></TemplateColumn>
 
                 <TemplateColumn Title="Coupon Code" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Coupon Code" SortKey="Code" /></HeaderTemplate><ChildContent>
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -222,7 +223,7 @@
 
         totalFiltered = await q.CountAsync();
 
-        var list = await AdminSorting.Apply(q.OrderByDescending(c => c.CreatedAt), Nav, ("Code", c => c.Code), ("DiscountValue", c => c.DiscountValue), ("MinOrderAmount", c => c.MinOrderAmount ?? 0), ("MaxDiscountAmount", c => c.MaxDiscountAmount ?? 0), ("TimesUsed", c => c.TimesUsed), ("IsActive", c => c.IsActive))
+        var list = await AdminSorting.Apply(q.OrderBy(c => c.Id), Nav, ("Id", c => c.Id), ("Code", c => c.Code), ("DiscountValue", c => c.DiscountValue), ("MinOrderAmount", c => c.MinOrderAmount ?? 0), ("MaxDiscountAmount", c => c.MaxDiscountAmount ?? 0), ("TimesUsed", c => c.TimesUsed), ("IsActive", c => c.IsActive))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .ToListAsync();

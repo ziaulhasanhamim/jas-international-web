@@ -34,4 +34,19 @@ public class AdminPaginationIntegrationTests : JasIntegrationTestBase
             await response.IsSuccessStatusCode.Should().BeTrue();
         }
     }
+
+    [Test]
+    public async Task GetAdminProducts_SortsByIdAscendingByDefault()
+    {
+        var html = await AdminClient.GetStringAsync("/admin/products");
+        await html.Should().Contain("data-debounce-submit=\"350\"");
+        await html.Should().Contain("data-permanent");
+        var idMatches = System.Text.RegularExpressions.Regex.Matches(html, @"<td[^>]*>#(\d+)</td>");
+        var ids = idMatches.Select(m => int.Parse(m.Groups[1].Value)).ToList();
+        await (ids.Count >= 2).Should().BeTrue();
+        await ids.SequenceEqual(ids.OrderBy(id => id)).Should().BeTrue();
+
+        var productsHtml = await AnonymousClient.GetStringAsync("/products");
+        await productsHtml.Should().Contain("class=\"grid grid-cols-2");
+    }
 }

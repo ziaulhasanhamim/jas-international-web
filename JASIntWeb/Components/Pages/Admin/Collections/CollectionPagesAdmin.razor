@@ -191,7 +191,7 @@
                 || p.Collection!.Name.ToLower().Contains(term));
         }
 
-        var list = await q.OrderByDescending(p => p.CreatedAt)
+        var list = await q.OrderBy(p => p.Id)
             .Select(p => new AdminCollectionPageRow(
                 p.Id,
                 p.CollectionId,

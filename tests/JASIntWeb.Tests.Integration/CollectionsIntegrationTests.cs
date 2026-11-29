@@ -261,6 +261,7 @@ public class CollectionsIntegrationTests : JasIntegrationTestBase
         await html.Should().Contain("Best Headphones Curated");
         await html.Should().Contain("Top curated wireless headphones");
         await html.Should().Contain("Showcase Wireless Headphones");
+        await html.Should().Contain("class=\"grid grid-cols-2");
         await html.Should().Contain("aspect-[16/5]");
         await html.Should().Contain("Showing");
         await html.Should().Contain($"action=\"/collections/{page.Slug}\"");

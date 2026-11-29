@@ -531,11 +531,25 @@ function bindAdminDelegation() {
     });
 }
 
+function syncPermanentSearchInputs() {
+    const params = new URLSearchParams(location.search);
+    document.querySelectorAll('input[data-debounce-submit][data-permanent]').forEach(input => {
+        if (!(input instanceof HTMLInputElement)) return;
+        if (document.activeElement === input) return;
+        const paramName = input.name || 'q';
+        const urlValue = params.get(paramName) ?? '';
+        if (input.value !== urlValue) {
+            input.value = urlValue;
+        }
+    });
+}
+
 export function initAdminEditor() {
     leaving = false;
     setupDraftBridge();
     bindAdminDelegation();
     purgeStaleDrafts();
+    syncPermanentSearchInputs();
     initUniversalImageUploaders();
     restoreFormDrafts();
 }

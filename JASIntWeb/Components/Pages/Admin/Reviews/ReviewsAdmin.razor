@@ -422,7 +422,7 @@
         Page = Math.Max(1, Page);
         totalFiltered = await q.CountAsync();
 
-        var list = await AdminSorting.Apply(q.OrderByDescending(r => r.Id), Nav, ("Id", r => r.Id), ("Rating", r => r.Rating), ("IsApproved", r => r.IsApproved))
+        var list = await AdminSorting.Apply(q.OrderBy(r => r.Id), Nav, ("Id", r => r.Id), ("Rating", r => r.Rating), ("IsApproved", r => r.IsApproved))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .Select(r => new AdminReviewRow(

@@ -80,6 +80,7 @@
                 class="field pr-9 !py-1.5 text-xs"
                 placeholder="Search name, slug, SKU..."
                 data-debounce-submit="350"
+                data-permanent
             />
             <button type="submit" class="absolute right-2 top-2 text-slate-400 hover:text-slate-700">
                 <Icon Name="search" Class="size-3.5" />
@@ -335,7 +336,7 @@
         Page = Math.Max(1, Page);
         totalFiltered = await q.CountAsync();
 
-        var list = await AdminSorting.Apply(q.OrderByDescending(p => p.Id), Nav, ("Id", p => p.Id), ("Name", p => p.Name), ("Category", p => p.Category!.Name), ("VariantCount", p => p.ProductVariants.Count(v => !v.IsDeleted)))
+        var list = await AdminSorting.Apply(q.OrderBy(p => p.Id), Nav, ("Id", p => p.Id), ("Name", p => p.Name), ("Category", p => p.Category!.Name), ("VariantCount", p => p.ProductVariants.Count(v => !v.IsDeleted)))
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .Select(p => new AdminProductRow(

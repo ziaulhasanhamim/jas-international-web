@@ -283,7 +283,7 @@
             .Include(p => p.Category)
             .Include(p => p.Brand)
             .Include(p => p.ProductVariants)
-            .OrderByDescending(p => p.CreatedAt)
+            .OrderBy(p => p.Id)
             .ToListAsync();
 
         var list = raw.Select(p =>

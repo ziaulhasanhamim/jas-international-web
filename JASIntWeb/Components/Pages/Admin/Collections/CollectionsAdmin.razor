@@ -265,7 +265,7 @@
         loading = true;
         var all = await Db.Collections.AsNoTracking()
             .Where(c => !c.IsDeleted)
-            .OrderByDescending(c => c.CreatedAt)
+            .OrderBy(c => c.Id)
             .Select(c => new
             {
                 c.Id,
