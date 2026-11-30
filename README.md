@@ -1,6 +1,6 @@
 # JAS International
 
-Blazor Web App using .NET 11, PostgreSQL, EF Core and ASP.NET Core Identity. Public shopping pages use static SSR with enhanced navigation; stateful admin editors use Interactive Auto. Landing, catalog and product-detail routes stay static SSR with small JavaScript modules. Checkout/payment retain their existing Interactive Server modes; do not introduce active Blazor circuits or WASM startup on the hot storefront routes.
+JAS International’s storefront and admin app use Blazor, .NET 11, PostgreSQL, EF Core, and ASP.NET Core Identity. The home, catalog, and product pages use static server rendering with enhanced navigation and small JavaScript modules. Checkout and payment use Interactive Server. Stateful admin editors use Interactive Auto.
 
 ## Development setup
 
@@ -110,14 +110,7 @@ Only delivered orders count as sales, on their delivery date. The report include
 
 Gross profit is product sales minus the purchase cost of sold units. Delivery fees are reported separately; delivery costs, taxes and operating expenses are excluded. New orders save each variant's purchase cost at checkout so later price changes cannot rewrite their profit. The `SalesMetrics` migration estimates older order costs from variant purchase costs at migration time, marks those costs as estimates and restores delivery dates from the order's last update (or creation date). Affected profit totals and records are labelled in the report. These estimates remain fixed after migration.
 
-Run automated unit and integration tests:
-
-```bash
-dotnet run --project tests/JASIntWeb.Tests.Unit
-dotnet run --project tests/JASIntWeb.Tests.Integration
-```
-
-The tests cover domain rules, cart behavior, order fulfillment, coupon calculations, and reporting boundaries.
+See [Tests](#tests) for the suites covering cart, fulfillment, coupons, and reports.
 
 ## Email and hosting
 
@@ -127,104 +120,39 @@ Data-protection keys persist in PostgreSQL by default; `Hosting:DataProtectionPa
 
 ---
 
-## SEO & Meta Ads (Facebook/Instagram) Production System
+## Search and marketing
 
-JAS International is engineered for maximum search engine domination on Google Bangladesh and high-converting Meta Ads with end-to-end attribution.
+The public site uses `https://www.jasinternational.com.bd` as its canonical origin. Search engines get the sitemap index at `/sitemap.xml`, plus page metadata and JSON-LD for products, breadcrumbs, the store, and FAQs. Cart, checkout, account, and admin pages are outside the public catalog.
 
-### 1. Canonical Domain & Technical SEO
-- **Canonical Host:** `https://www.jasinternational.com.bd` (strict 301 redirection of non-www, HTTP, and legacy hosts).
-- **XML Sitemaps:**
-  - Index: `https://www.jasinternational.com.bd/sitemap.xml`
-  - Products: `https://www.jasinternational.com.bd/sitemap-products.xml`
-  - Categories: `https://www.jasinternational.com.bd/sitemap-categories.xml`
-  - Brands: `https://www.jasinternational.com.bd/sitemap-brands.xml`
-  - Buying Guides: `https://www.jasinternational.com.bd/sitemap-guides.xml`
-  - Core Pages: `https://www.jasinternational.com.bd/sitemap-pages.xml`
-- **Robots.txt:** Optimized disallow directives for private routes (`/checkout`, `/cart`, `/order/*`, `/account/*`, `/admin/*`) and filter queries (`?q=`, `?sort=`, `?page=`).
-- **Structured Data (JSON-LD):** Generated strictly via `System.Text.Json` (no string interpolation):
-  - `Product`: with variant SKUs, GTIN barcodes, price valid until, BDT currency, delivery fees (৳80 Khulna / ৳130 outside), 7-day return policy, and genuine aggregate ratings.
-  - `BreadcrumbList`, `Store` (LocalBusiness with Khulna showroom coordinates), `Organization`, `WebSite` with SearchAction, and `FAQPage`.
-- **Core Web Vitals & Next-Gen Image Optimization:**
-  - **AVIF & WebP Pipeline:** Static runtime uploads are stored only as **AVIF** and **WebP**; animations retain timing/loops in WebP only. Bundled static assets remain unchanged.
-  - **Storefront `<picture>` Tags:** Reusable `<PictureImage>` Blazor component delivers `<picture><source type="image/avif" /><img src="…webp" /></picture>` across all product cards, product details, carousel hero banners, category tiles, brand showcases, and brand logos.
-  - **Automated Upload Compression:** `IImageOptimizerService` automatically strips camera metadata, auto-orients smartphone uploads, normalizes dimensions, and outputs WebP/AVIF pairs for static images or animated WebP. No original/third fallback is stored.
-  - **Static Asset Reduction:** Brand logo shrunk from 506 KB down to 53 KB PNG, with companion 11 KB WebP and 10 KB AVIF (a ~98% weight reduction for instant mobile page loads).
-  - **TinyMCE Isolation:** TinyMCE and `admin-editor.js` load exclusively on Admin routes, eliminating heavy scripts from public visitor and Googlebot payloads.
+Uploaded product images are served as AVIF and WebP. Animated uploads use WebP. The shared `PictureImage` component selects supported formats for storefront images. Admin editing scripts load only where they are needed.
 
-### 2. Meta Pixel & Conversions API (CAPI) Integration
-- **Zero-Latency Checkout Architecture:** Server conversions use an in-memory non-blocking channel (`MetaCapiQueue`) processed by a background worker (`MetaCapiBackgroundWorker`) with exponential backoff retries. Tracking never delays customer checkout.
-- **Bangladesh Phone Normalization:** Strict E.164 without `+` (`8801XXXXXXXX`) with SHA-256 lowercase hashing, matching >85% of BD Facebook/Instagram users.
-- **Deduplication:** Server CAPI events and client Pixel events share identical `event_id` (`order.PublicToken.ToString()`).
-- **Full Attribution:** Captures `fbclid`, `_fbp`, `_fbc`, `utm_*`, Meta dynamic URL tags (`campaign_id`, `adset_id`, `ad_id`), and records `FirstTouchSource` vs `LastTouchSource` on every Order.
-- **Post-Purchase Conversion Events:** Dispatches `OrderDelivered` when orders reach Delivered status and `OrderCancelled` on returns.
-- **Cookie Consent:** Non-blocking banner (`CookieConsentBanner.razor`) respecting customer privacy choices.
+### Product feeds
 
-### 3. Catalog Feeds & Dynamic Ads
-Live feeds update in real-time with BDT pricing, inventory stock, and computed custom labels:
-- **Meta Advantage+ Catalog (XML):** `https://www.jasinternational.com.bd/feeds/meta.xml`
-- **Meta Catalog (CSV):** `https://www.jasinternational.com.bd/feeds/meta.csv`
-- **Google Merchant Center (XML):** `https://www.jasinternational.com.bd/feeds/google.xml` (includes Bangladesh shipping rules: ৳80 Khulna, ৳130 Nationwide).
-- **Custom Labels Computed:**
-  - `custom_label_0`: Margin Tier (`High Margin`, `Standard Margin`, `Low Margin`)
-  - `custom_label_1`: Price Tier (`Under 1000 BDT`, `1000-5000 BDT`, `5000-15000 BDT`, `Above 15000 BDT`)
-  - `custom_label_2`: Best Seller status (`BestSeller`, `Standard`)
-  - `custom_label_3`: New Arrival (`NewArrival`, `Regular`)
-  - `custom_label_4`: Stock urgency (`InStock`, `LowStock`, `OutOfStock`)
+| Destination | Feed |
+| --- | --- |
+| Meta catalog | `/feeds/meta.xml` or `/feeds/meta.csv` |
+| Google Merchant Center | `/feeds/google.xml` |
 
-### 4. Admin Marketing Hub
-- **Meta Ads & ROAS Dashboard (`/admin/marketing`):** Tracks sales and true ROAS strictly calculated from **Delivered Orders** (reflecting Bangladesh COD realities).
-- **Abandoned Cart Recovery (`/admin/marketing/abandoned-carts`):** Captures shopper phone numbers early at checkout with 1-click WhatsApp and phone recovery links.
-- **Custom Audiences Export (`/admin/marketing/audiences`):** 1-click Meta-formatted CSV export of Purchasers, VIPs (৳5,000+ LTV), Repeat Buyers, and Abandoned Leads for Lookalike targeting.
-- **Feed Health Dashboard (`/admin/feeds`):** Diagnostic audit of active variants, in-stock percentages, and feed access tokens.
+Feeds include BDT prices and stock availability. Custom labels group products by margin, price, sales, new arrivals, and stock. Check feed status in `/admin/feeds`.
 
-### 5. Automated TUnit Verification Suites
-Run the specialized test suites using TUnit:
+### Set up tracking
+
+1. Verify the site in Google Search Console using `Seo:GoogleSiteVerification`, then submit the sitemap index.
+2. Verify the domain in Meta using `Seo:FacebookDomainVerification`.
+3. Enter the Pixel ID and Conversions API token in `/admin/settings/meta-ads`. Use Meta's test event code to check the integration.
+4. Add the catalog URLs above in Meta Commerce Manager and Google Merchant Center.
+
+Browser tracking follows the shopper's consent choice. Checkout queues server conversion events for a background worker. Browser and server purchase events share an event ID so Meta can deduplicate them. The marketing dashboard at `/admin/marketing` calculates ROAS using delivered orders. It also links to abandoned carts and audience exports.
+
+## Tests
+
+CI builds the app, verifies generated CSS and EF migrations, and runs the .NET unit, SEO, and PostgreSQL integration suites. Integration tests start a disposable PostgreSQL database with Testcontainers, so Docker must be running. If you set `TEST_DB_URL`, use a disposable database. The suite resets it.
 
 ```bash
-# Core business logic and calculations
-dotnet test --project tests/JASIntWeb.Tests.Unit/JASIntWeb.Tests.Unit.csproj
-
-# Dedicated SEO, JSON-LD, OpenGraph & Meta CAPI/Pixel test suite
-dotnet test --project tests/JASIntWeb.Tests.Seo/JASIntWeb.Tests.Seo.csproj
-
-# End-to-end integration tests (PostgreSQL Testcontainers)
-dotnet test --project tests/JASIntWeb.Tests.Integration/JASIntWeb.Tests.Integration.csproj
+dotnet run --project tests/JASIntWeb.Tests.Unit --configuration Release
+dotnet run --project tests/JASIntWeb.Tests.Seo --configuration Release
+dotnet run --project tests/JASIntWeb.Tests.Integration --configuration Release
 ```
-
----
-
-## Store Owner Action Checklist
-
-To begin running Meta Ads and ranking on Google Bangladesh:
-
-1. **Google Search Console:**
-   - Log in to [Google Search Console](https://search.google.com/search-console).
-   - Add property `https://www.jasinternational.com.bd`.
-   - Copy the verification token (HTML tag content) and enter it in `/admin/seo` or `appsettings.json` under `Seo:GoogleSiteVerification`.
-   - Submit the sitemap index: `https://www.jasinternational.com.bd/sitemap.xml`.
-
-2. **Facebook Domain Verification:**
-   - In Meta Business Settings > Brand Safety > Domains, add `jasinternational.com.bd`.
-   - Copy the verification meta-tag token and save it in `/admin/settings/delivery` or `appsettings.json` under `Seo:FacebookDomainVerification`.
-   - Click **Verify Domain** in Meta Business Manager.
-
-3. **Meta Pixel & Conversions API Setup:**
-   - Open Meta Events Manager and select your Pixel.
-   - Go to Settings > Conversions API > **Generate access token**.
-   - Navigate to `/admin/settings/meta-ads` in your JAS Command Center.
-   - Enter your **Pixel ID** and **Access Token**.
-   - Optional: paste a **Test Event Code** (e.g. `TEST12345`) to verify live events in Meta Events Manager's Test Events tab.
-
-4. **Connect Meta Advantage+ Product Catalog:**
-   - In Meta Commerce Manager, create a Catalog and select **Add Products > Data Feed**.
-   - Select **Scheduled Feed** and enter `https://www.jasinternational.com.bd/feeds/meta.xml`.
-   - Set refresh interval to Hourly or Daily.
-
-5. **Connect Google Merchant Center:**
-   - In Google Merchant Center, create a primary feed for Bangladesh (`BDT`).
-   - Enter feed URL `https://www.jasinternational.com.bd/feeds/google.xml`.
-
-
 
 ## Customer confidence and stock alerts
 
@@ -232,20 +160,7 @@ See [release notes](RELEASE_NOTES.md) for current compatibility changes. All app
 
 Sold-out variants offer an SSR email-alert form. Requests stay pending until the recipient confirms via the emailed form. A database-backed worker checks availability every minute and processes up to 25 notifications per cycle. Failed sends retry with backoff, then appear as Failed in `/admin/stock-notifications` after five attempts. Administrators can retry after correcting mail configuration. Alerts never reserve stock.
 
-Run the .NET suites after building the Release solution:
-
-```bash
-npm ci --ignore-scripts
-npm run css
-dotnet build JASIntWeb.sln --configuration Release
-dotnet run --project tests/JASIntWeb.Tests.Unit --configuration Release --no-build
-dotnet run --project tests/JASIntWeb.Tests.Seo --configuration Release --no-build
-dotnet run --project tests/JASIntWeb.Tests.Integration --configuration Release --no-build
-```
-
-Integration tests create their own disposable PostgreSQL database with Testcontainers; Docker must be running. An explicitly supplied `TEST_DB_URL` is reset destructively and must point only to a disposable test database.
-
-Carousel slides share an **8:3 aspect ratio** at full container width. Images use `object-contain` so different source proportions fit inside the same stable frame without cropping; surrounding space is expected for images that are not 8:3. Use matching 8:3 artwork for an edge-to-edge banner.
+Carousel artwork uses a 16:5 frame. Use a 1920 × 600 image to fill it without cropping.
 
 CI validates PRs and main without publishing releases. Push a version tag after merging to run the release workflow; it repeats validation and publishes `RELEASE_NOTES.md` only after success. Production deployment and production migrations remain separate operations.
 

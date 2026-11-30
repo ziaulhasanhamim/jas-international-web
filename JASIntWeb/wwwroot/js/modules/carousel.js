@@ -1,7 +1,4 @@
-/**
- * JAS International - Interactive Carousel Module (ES2024+)
- * Pure functional swipe carousel with auto-rotation and AbortController-managed cleanup.
- */
+// Slide rotation, swipe handling and listener cleanup.
 
 const AUTO_ROTATE_DELAY_MS = 5000;
 const SWIPE_THRESHOLD_PX = 40;

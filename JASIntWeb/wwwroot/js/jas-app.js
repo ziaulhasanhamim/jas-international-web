@@ -1,9 +1,3 @@
-/**
- * JAS International - Main Functional Application Orchestrator (ES2024+)
- * Coordinates always-on core modules and lazily imports route-specific modules
- * on initial load and Blazor Static SSR enhanced navigation.
- */
-
 import { initNavigation, startNavigation, finishNavigation, scrollElement } from './modules/navigation.js';
 import { initConsent } from './modules/consent.js';
 import { initWishlist } from './modules/wishlist.js';
@@ -35,63 +29,70 @@ function bindStorefrontDelegation() {
     if (uiDelegationBound) return;
     uiDelegationBound = true;
 
-    document.addEventListener('click', event => {
-        if (!(event.target instanceof Element)) return;
+    document.addEventListener('click', handleStorefrontClick);
+    document.addEventListener('submit', syncOrderQuantity, true);
+    document.addEventListener('change', submitChangedFilter);
+}
 
-        // Horizontal product section slider buttons
-        const sliderBtn = event.target.closest('[data-slider-scroll]');
-        if (sliderBtn) {
-            const delta = parseInt(sliderBtn.getAttribute('data-slider-scroll') || '0', 10);
-            const track = sliderBtn.parentElement?.querySelector('.slider-track');
-            if (track && delta) scrollElement(track, delta);
-            return;
-        }
+function handleStorefrontClick(event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
 
-        // Product detail quantity stepper buttons
-        const qtyStepBtn = event.target.closest('[data-qty-step]');
-        if (qtyStepBtn) {
-            const step = parseInt(qtyStepBtn.getAttribute('data-qty-step') || '0', 10);
-            const targetSelector = qtyStepBtn.getAttribute('data-qty-target') || '#product-qty-input';
-            const input = document.querySelector(targetSelector);
-            if (input instanceof HTMLInputElement && step) {
-                const min = parseInt(input.min || '1', 10) || 1;
-                const max = parseInt(input.max || '99', 10) || 99;
-                const current = parseInt(input.value || String(min), 10) || min;
-                input.value = String(Math.min(max, Math.max(min, current + step)));
-            }
-            return;
-        }
+    const sliderButton = target.closest('[data-slider-scroll]');
+    if (sliderButton) {
+        const delta = parseInt(sliderButton.getAttribute('data-slider-scroll') || '0', 10);
+        const track = sliderButton.parentElement?.querySelector('.slider-track');
+        if (track && delta) scrollElement(track, delta);
+        return;
+    }
 
-        // Generic dismiss button for inline alerts
-        const dismissBtn = event.target.closest('[data-dismiss-target]');
-        if (dismissBtn) {
-            const selector = dismissBtn.getAttribute('data-dismiss-target');
-            const target = selector ? dismissBtn.closest(selector) : dismissBtn.parentElement;
-            target?.remove();
-        }
-    });
+    const quantityButton = target.closest('[data-qty-step]');
+    if (quantityButton) {
+        stepQuantity(quantityButton);
+        return;
+    }
 
-    // Sync selected quantity input into Buy Now SSR form before submission
-    document.addEventListener('submit', event => {
-        const form = event.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        const syncSelector = form.getAttribute('data-qty-sync');
-        if (!syncSelector) return;
+    const dismissButton = target.closest('[data-dismiss-target]');
+    if (dismissButton) {
+        const selector = dismissButton.getAttribute('data-dismiss-target');
+        const alert = selector ? dismissButton.closest(selector) : dismissButton.parentElement;
+        alert?.remove();
+    }
+}
 
-        const source = document.querySelector(syncSelector);
-        const target = form.querySelector('input[name="quantity"]');
-        if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) {
-            target.value = source.value;
-        }
-    }, true);
+function stepQuantity(button) {
+    const step = parseInt(button.getAttribute('data-qty-step') || '0', 10);
+    const selector = button.getAttribute('data-qty-target') || '#product-qty-input';
+    const input = document.querySelector(selector);
+    if (!(input instanceof HTMLInputElement) || !step) return;
 
-    // Auto-submit enhanced storefront filter controls marked with data-auto-submit
-    document.addEventListener('change', event => {
-        if (!(event.target instanceof HTMLElement)) return;
-        const control = event.target.closest('[data-auto-submit]');
-        if (!control || !(control instanceof HTMLSelectElement || control instanceof HTMLInputElement)) return;
+    const min = parseInt(input.min || '1', 10) || 1;
+    const max = parseInt(input.max || '99', 10) || 99;
+    const current = parseInt(input.value || String(min), 10) || min;
+    input.value = String(Math.min(max, Math.max(min, current + step)));
+}
+
+function syncOrderQuantity(event) {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+
+    const selector = form.getAttribute('data-qty-sync');
+    if (!selector) return;
+
+    const source = document.querySelector(selector);
+    const quantity = form.querySelector('input[name="quantity"]');
+    if (source instanceof HTMLInputElement && quantity instanceof HTMLInputElement) {
+        quantity.value = source.value;
+    }
+}
+
+function submitChangedFilter(event) {
+    if (!(event.target instanceof HTMLElement)) return;
+
+    const control = event.target.closest('[data-auto-submit]');
+    if (control instanceof HTMLSelectElement || control instanceof HTMLInputElement) {
         control.form?.requestSubmit();
-    });
+    }
 }
 
 async function initRouteModules() {

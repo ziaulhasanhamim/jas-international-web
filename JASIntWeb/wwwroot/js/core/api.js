@@ -1,8 +1,4 @@
-/**
- * JAS International - Core Functional API Client (ES2024+)
- * Fetch wrapper supporting JSON and FormData payloads, per-endpoint
- * CSRF token caching with 400/403 refresh retry, and unified error mapping.
- */
+// Shared requests and antiforgery tokens.
 
 const csrfTokenCache = new Map();
 

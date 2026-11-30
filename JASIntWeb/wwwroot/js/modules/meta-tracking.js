@@ -1,7 +1,4 @@
-/**
- * JAS International - Meta Ads & First-Party Attribution Module (ES2024+)
- * Pure functional Meta Pixel tracking, attribution cookies, and declarative SSR event scanner.
- */
+// Read attribution and send consented browser events to Meta.
 
 let lastTrackedUrl = null;
 

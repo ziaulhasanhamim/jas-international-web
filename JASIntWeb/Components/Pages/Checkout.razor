@@ -35,8 +35,8 @@
                 <span class="text-slate-400">3. Confirmation</span>
             </div>
             <span class="text-xs font-bold uppercase tracking-widest text-blue-600 block mb-1">STEP 1 OF 2 · DELIVERY DETAILS</span>
-            <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Where Should We Deliver?</h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-1">Direct shipping across all 64 districts of Bangladesh. Genuine gadgets with official warranty.</p>
+            <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Where should we deliver?</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Enter the address where you’d like to receive your order.</p>
         }
         else
         {
@@ -55,8 +55,8 @@
                 <span class="text-slate-400">3. Confirmation</span>
             </div>
             <span class="text-xs font-bold uppercase tracking-widest text-blue-600 block mb-1">STEP 2 OF 2 · PAYMENT DETAILS</span>
-            <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Complete Your Payment</h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-1">Select your preferred bKash payment option to place your order.</p>
+            <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Payment details</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Choose how to pay, then review and place your order.</p>
         }
     </div>
 
@@ -300,8 +300,8 @@
                                 <Icon Name="cash" Class="size-5" />
                             </span>
                             <div>
-                                <h2 class="font-bold text-slate-900 text-lg">Choose Payment Option</h2>
-                                <span class="text-xs text-slate-500">@(deliverySettings.RequireAdvanceForCOD ? "Advance delivery fee or 100% full prepayment" : "Full cash on delivery or 100% full prepayment")</span>
+                                <h2 class="font-bold text-slate-900 text-lg">How would you like to pay?</h2>
+                                <span class="text-xs text-slate-500">@(deliverySettings.RequireAdvanceForCOD ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
                             </div>
                         </div>
 
@@ -376,7 +376,7 @@
                                             />
                                             <div>
                                                 <strong class="text-sm font-bold text-slate-900 block">Pay Full Amount (৳@total.ToString("N0"))</strong>
-                                                <span class="text-xs text-slate-500">100% prepaid order. Zero cash collection hassle when parcel arrives at your door.</span>
+                                                <span class="text-xs text-slate-500">Pay the full amount now. Nothing is due on delivery.</span>
                                                 @if (!string.IsNullOrEmpty(appliedCouponCode) && appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
                                                 {
                                                     <span class="block text-[11px] font-semibold text-amber-700 mt-1">Note: Coupon @appliedCouponCode is valid for COD orders only and will be removed if switched.</span>
@@ -398,7 +398,7 @@
                                         <span class="inline-flex items-center justify-center size-6 rounded bg-[#E2136E] text-white font-bold text-xs">
                                             ৳
                                         </span>
-                                        <span class="font-bold text-slate-900 text-sm">bKash Send Money Details</span>
+                                        <span class="font-bold text-slate-900 text-sm">Send money with bKash</span>
                                     </div>
                                     <span class="text-xs font-mono font-bold text-[#E2136E] bg-white px-2.5 py-1 rounded-lg border border-pink-200 shadow-2xs">
                                         Amount to send: ৳@PayableAmount.ToString("N0")
@@ -440,7 +440,7 @@
                                 <div class="rounded-xl bg-white/80 border border-pink-100 p-3.5 space-y-1.5 text-xs text-slate-700">
                                     <div class="font-semibold text-slate-900 mb-1 flex items-center gap-1.5">
                                         <span class="size-1.5 rounded-full bg-[#E2136E]"></span>
-                                        <span>How to pay via bKash App:</span>
+                                        <span>How to pay in the bKash app</span>
                                     </div>
                                     <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
                                         <li>Open your bKash app and tap <strong>Send Money</strong>.</li>
@@ -827,19 +827,17 @@
     private decimal total;
     private bool isHubDistrict;
 
-    private static readonly System.Text.RegularExpressions.Regex PhoneRegex = new(@"^(?:\+?88)?01[3-9]\d{8}$", System.Text.RegularExpressions.RegexOptions.Compiled);
-    private static readonly System.Text.RegularExpressions.Regex TrxIdRegex = new(@"^[A-Za-z0-9]{6,20}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private bool IsCustomerNameValid => !string.IsNullOrWhiteSpace(customerName) && customerName.Trim().Length >= 2;
-    private bool IsPhoneValid => !string.IsNullOrWhiteSpace(phoneNumber) && PhoneRegex.IsMatch(phoneNumber.Trim());
+    private bool IsPhoneValid => PaymentInputValidation.IsBangladeshMobileNumber(phoneNumber);
     private bool IsEmailValid => string.IsNullOrWhiteSpace(email) || new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email.Trim());
     private bool IsAddressValid => !string.IsNullOrWhiteSpace(streetAddress) && streetAddress.Trim().Length >= 5;
     private bool IsDivisionValid => !string.IsNullOrWhiteSpace(selectedDivision);
     private bool IsDistrictValid => !string.IsNullOrWhiteSpace(selectedDistrict);
     private bool IsThanaValid => !string.IsNullOrWhiteSpace(selectedThana);
 
-    private bool IsSenderPhoneValid => !string.IsNullOrWhiteSpace(senderPhoneNumber) && PhoneRegex.IsMatch(senderPhoneNumber.Trim());
-    private bool IsTrxIdValid => !string.IsNullOrWhiteSpace(transactionId) && TrxIdRegex.IsMatch(transactionId.Trim());
+    private bool IsSenderPhoneValid => PaymentInputValidation.IsBangladeshMobileNumber(senderPhoneNumber);
+    private bool IsTrxIdValid => PaymentInputValidation.IsBkashTransactionId(transactionId);
 
     private decimal PayableAmount
     {
@@ -1184,32 +1182,11 @@
 
     private void ProceedToPayment()
     {
-        error = null;
         hasValidated = true;
 
-        if (!IsCustomerNameValid)
+        error = GetDeliveryValidationError();
+        if (error is not null)
         {
-            error = "Please enter the recipient full name (at least 2 characters).";
-            return;
-        }
-        if (!IsPhoneValid)
-        {
-            error = "Please enter a valid 11-digit Bangladesh phone number (01xxxxxxxxx).";
-            return;
-        }
-        if (!IsEmailValid)
-        {
-            error = "Please enter a valid email address (e.g. name@example.com) or leave it empty.";
-            return;
-        }
-        if (!IsDivisionValid || !IsDistrictValid || !IsThanaValid)
-        {
-            error = "Please select your delivery Division, District, and Thana.";
-            return;
-        }
-        if (!IsAddressValid)
-        {
-            error = "Please enter your detailed street and house address (at least 5 characters).";
             return;
         }
 
@@ -1232,10 +1209,36 @@
             }
         }
 
-        // Advance to Step 2 WITHOUT touching database, reserving stock, or recording guest order
+        // Save the order only after the customer confirms payment.
         currentStep = 2;
         hasPaymentValidated = false;
         error = null;
+    }
+
+    private string? GetDeliveryValidationError()
+    {
+        if (!IsCustomerNameValid)
+        {
+            return "Please enter the recipient full name (at least 2 characters).";
+        }
+        if (!IsPhoneValid)
+        {
+            return "Please enter a valid 11-digit Bangladesh phone number (01xxxxxxxxx).";
+        }
+        if (!IsEmailValid)
+        {
+            return "Please enter a valid email address (e.g. name@example.com) or leave it empty.";
+        }
+        if (!IsDivisionValid || !IsDistrictValid || !IsThanaValid)
+        {
+            return "Please select your delivery Division, District, and Thana.";
+        }
+        if (!IsAddressValid)
+        {
+            return "Please enter your detailed street and house address (at least 5 characters).";
+        }
+
+        return null;
     }
 
     private void BackToDelivery()
@@ -1282,6 +1285,32 @@
         }
     }
 
+    private CheckoutRequest CreateCheckoutRequest(Guid checkoutToken, string paymentMethod)
+    {
+        var paysWithBkash = selectedPaymentMode != PaymentModeOption.CashOnDelivery;
+
+        return new CheckoutRequest
+        {
+            RequestId = checkoutToken,
+            CartToken = Cart.State?.Cart?.Token,
+            CustomerName = customerName.Trim(),
+            PhoneNumber = phoneNumber.Trim(),
+            Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
+            Division = selectedDivision,
+            District = selectedDistrict,
+            Thana = selectedThana,
+            City = selectedThana,
+            Address = streetAddress.Trim(),
+            CouponCode = appliedCouponCode,
+            PaymentMethod = paymentMethod,
+            ReferenceCode = paymentReferenceCode,
+            SenderPhoneNumber = paysWithBkash ? senderPhoneNumber.Trim() : null,
+            TransactionId = paysWithBkash && deliverySettings?.RequireTransactionId != false ? transactionId.Trim().ToUpperInvariant() : null,
+            Items = Cart.Items.Select(i => new CartLineRequest(i.VariantId, i.Quantity)).ToList(),
+            ExpectedTotal = total
+        };
+    }
+
     private async Task ConfirmAndPlaceOrder()
     {
         error = null;
@@ -1323,7 +1352,7 @@
                 }
             }
 
-            var pMethod = GetPaymentMethodCode(selectedPaymentMode);
+            var paymentMethod = GetPaymentMethodCode(selectedPaymentMode);
             if (!string.IsNullOrEmpty(appliedCouponCode) && !IsPaymentModeCompatibleWithCoupon(selectedPaymentMode, appliedCouponPaymentRestriction))
             {
                 error = appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly
@@ -1333,26 +1362,7 @@
             }
 
             var checkoutToken = await Cart.CheckoutTokenAsync();
-            var checkoutRequest = new CheckoutRequest
-            {
-                RequestId = checkoutToken,
-                CartToken = Cart.State?.Cart?.Token,
-                CustomerName = customerName.Trim(),
-                PhoneNumber = phoneNumber.Trim(),
-                Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
-                Division = selectedDivision,
-                District = selectedDistrict,
-                Thana = selectedThana,
-                City = selectedThana,
-                Address = streetAddress.Trim(),
-                CouponCode = appliedCouponCode,
-                PaymentMethod = pMethod,
-                ReferenceCode = paymentReferenceCode,
-                SenderPhoneNumber = selectedPaymentMode != PaymentModeOption.CashOnDelivery ? senderPhoneNumber.Trim() : null,
-                TransactionId = selectedPaymentMode != PaymentModeOption.CashOnDelivery && deliverySettings?.RequireTransactionId != false ? transactionId.Trim().ToUpperInvariant() : null,
-                Items = Cart.Items.Select(i => new CartLineRequest(i.VariantId, i.Quantity)).ToList(),
-                ExpectedTotal = total
-            };
+            var checkoutRequest = CreateCheckoutRequest(checkoutToken, paymentMethod);
 
             // Retrieve client-side Meta Ads attribution if available
             try
@@ -1376,7 +1386,6 @@
                 // In SSR or restricted environments, server middleware provides attribution
             }
 
-            // ONLY submit to DB when user confirms payment details
             var checkoutRes = await Shop.CheckoutAsync(userId, checkoutRequest);
             CheckoutResult result = null!;
             switch (checkoutRes)

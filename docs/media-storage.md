@@ -1,6 +1,6 @@
 # Neon / S3 media storage
 
-Runtime uploads use `AWSSDK.S3` and the configured S3 endpoint. There is no Cloudinary SDK, URL transformation service, original-file storage, or local-disk fallback. Existing bundled icons/logos are unchanged.
+The app converts uploaded images before sending them to the configured S3 endpoint using `AWSSDK.S3`. Bundled icons and logos are served with the app.
 
 ## Configuration
 

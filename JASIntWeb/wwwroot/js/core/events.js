@@ -1,8 +1,4 @@
-/**
- * JAS International - Core Event Bus (ES2024+)
- * Functional pub/sub utility wrapping native DOM CustomEvents.
- * Decouples modules and provides event-driven architecture across the application.
- */
+// Publish and subscribe to DOM events.
 
 /**
  * Dispatches a custom event with optional payload data.

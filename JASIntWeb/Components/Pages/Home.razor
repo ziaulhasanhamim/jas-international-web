@@ -65,7 +65,6 @@
     {
         <ProductSection
             Title="New arrivals"
-            Eyebrow="Just landed"
             Products="newArrivals"
             ViewAllHref="/products?sort=newest"
             FormScope="new"
@@ -73,22 +72,20 @@
 
         <ShowroomBanner />
 
-        <ProductSection Title="Wireless Earbuds &amp; Audio" Eyebrow="Hear more" Products="audio" ViewAllHref="/category/audio" FormScope="audio" />
-        <ProductSection Title="Smart Watches &amp; Bands" Eyebrow="Stay connected" Products="watches" ViewAllHref="/category/smart-wearables" FormScope="watches" />
-        <ProductSection Title="Bluetooth Speakers" Eyebrow="Turn it up" Products="speakers" ViewAllHref="/category/speakers" FormScope="speakers" />
+        <ProductSection Title="Wireless Earbuds &amp; Audio" Products="audio" ViewAllHref="/category/audio" FormScope="audio" />
+        <ProductSection Title="Smart Watches &amp; Bands" Products="watches" ViewAllHref="/category/smart-wearables" FormScope="watches" />
+        <ProductSection Title="Bluetooth Speakers" Products="speakers" ViewAllHref="/category/speakers" FormScope="speakers" />
     }
 
-    <!-- Featured Brands Section (Contained cleanly inside max-w-7xl with elegant cards) -->
     @if (featuredBrands.Count > 0)
     {
         <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
             <div class="flex items-center justify-between mb-5">
                 <div>
-                    <span class="text-[11px] font-extrabold uppercase tracking-widest text-blue-600 block mb-0.5">DIRECT IMPORTS &amp; OFFICIAL STOCK</span>
-                    <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Featured Brands</h2>
+                    <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Featured brands</h2>
                 </div>
                 <a href="/products" class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-800 transition group">
-                    <span>All Brands</span>
+                    <span>Browse products</span>
                     <svg xmlns="http://www.w3.org/2000/svg" class="size-3.5 group-hover:translate-x-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
                 </a>
             </div>
@@ -98,8 +95,8 @@
                 {
                     <a href="/products?brand=@b.Slug"
                        title="Browse @b.Name products"
-                       class="group flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl border border-slate-200/90 bg-white hover:border-blue-500 hover:shadow-xs active:scale-[0.98] transition-[border-color,box-shadow,transform] motion-reduce:transition-none text-center">
-                        <div class="size-11 sm:size-12 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2 group-hover:scale-105 transition-transform motion-reduce:transition-none border border-slate-100">
+                       class="group flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl border border-slate-200/90 bg-white hover:border-blue-500 transition-colors motion-reduce:transition-none text-center">
+                        <div class="size-11 sm:size-12 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2 border border-slate-100">
                             @if (!string.IsNullOrEmpty(b.LogoUrl))
                             {
                                 <PictureImage Src="@b.LogoUrl" Alt="@b.Name" Class="size-full object-contain" Loading="lazy" />
@@ -118,7 +115,6 @@
         </section>
     }
 
-    <!-- Bottom 4 Pillars Trust Features -->
     <TrustFeatures />
 
 @code

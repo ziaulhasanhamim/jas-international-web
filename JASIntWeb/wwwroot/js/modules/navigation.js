@@ -1,8 +1,4 @@
-/**
- * JAS International - Navigation & Progress Module (ES2024+)
- * Single controller for top progress bar, floating mobile capsule,
- * pending form submit indicators, and horizontal track scrolling.
- */
+// Manage page and form progress indicators.
 
 let pendingForm = null;
 let scrollTopFromPath = null;

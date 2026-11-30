@@ -1,10 +1,10 @@
-# Production readiness follow-up — v1.1.1
+# Production notes for v1.1.1
 
 ## Code organization and behavior
 
 `Program.cs` is the composition root: service registration, database initialization, middleware, endpoint mapping, and Razor render modes. API handlers live under `Endpoints`. Hosting, accounts, persistence, caching and commerce registrations are grouped in `Services/ServiceCollectionExtensions.cs`; middleware ordering is explicit in `ApplicationPipeline.cs`.
 
-Native C# 15 unions represent form parsing, payment notifications and account registration/verification results. Consumers handle each case directly in exhaustive switches without fallback arms. Collection expressions are used where they simplify construction. Runtime caching uses `HybridCache`; no application service uses `IMemoryCache`.
+Form parsing, payment notifications, and account registration return typed results. The caller handles each result in a switch. Runtime caching uses `HybridCache`.
 
 Cart writes now require real antiforgery tokens, including JSON and SSR form routes. The browser/WASM clients fetch a token when performing an action. Toast messages use text nodes. Google linking requires a verified provider email, honors lockout and two-factor requirements, and does not silently confirm an existing unverified account. Those shoppers must complete email signup first. Confirmed email is required for password sign-in.
 

@@ -1,8 +1,4 @@
-/**
- * JAS International - Product Gallery Module (ES2024+)
- * Handles interactive product image thumbnail switching via clean event delegation,
- * with multi-format picture source (AVIF/WebP) synchronization.
- */
+// Switch the main image and its sources when a shopper selects a thumbnail.
 
 let isInitialized = false;
 

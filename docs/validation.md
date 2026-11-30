@@ -1,4 +1,4 @@
-> Historical validation record. Browser checks below describe earlier releases. As of v1.1.3, Playwright tests, tooling and CI steps are removed from the project; current CI runs CSS verification, the Release build, EF model verification and the three .NET suites.
+> This page records release checks that were run at the time. Current CI runs CSS verification, the Release build, EF model verification, and the three .NET test suites.
 
 # Validation evidence
 
@@ -34,7 +34,7 @@ Baseline commit: `d0a60db`. Validation uses disposable PostgreSQL containers and
 
 The repository uses TUnit on Microsoft.Testing.Platform with .NET 11. Run the suites with `dotnet run --project tests/JASIntWeb.Tests.Unit --configuration Release`, and equivalent commands for `.Seo` and `.Integration`. Native `dotnet test` requires `--project` or `--solution` in this repository.
 
-Earlier releases used disposable browser-test databases and archived screenshots/traces. These browser tests are no longer part of the project.
+Earlier releases used disposable browser-test databases and archived screenshots/traces. Current CI does not run JavaScript or browser test suites.
 
 ## Migration check
 
@@ -109,7 +109,7 @@ Production container validation checks the unprivileged UID, writable upload dir
 
 - The carousel uses one 8:3 frame with `object-contain`; mixed image dimensions keep the same slide height without cropping.
 - Private visual checks exercised landscape (2400×900), portrait (900×1200) and wide (1800×600) sources at 302px, 390px and 1440px viewport widths. Frame dimensions stayed constant when navigating slides. These checks are internal working tools, not project files or CI dependencies.
-- Removed `tests/browser/storefront.spec.js`, `playwright.config.js`, the Playwright npm dependency and the browser-test npm script.
+- Removed the original Playwright suite and its npm tooling.
 - CI now runs npm/CSS validation, the Release build, the EF model check and the three .NET suites. Integration tests create their own PostgreSQL Testcontainers database; the separate PostgreSQL service and production-container smoke step are removed.
 - Release build: zero warnings/errors. .NET tests: 60 Unit, 35 SEO and 98 Integration passed (193 total, zero failures/skips). npm audit: zero vulnerabilities. The EF consistency check also succeeds with an unreachable test connection string, confirming that it does not require the removed PostgreSQL service.
 

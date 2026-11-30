@@ -1,8 +1,4 @@
-/**
- * JAS International - Core Overlay & Modal Blueprint (ES2024+)
- * Functional controller for accessible dialogs, slide-over drawers, and bottom sheets.
- * Supports left/right/bottom slides and fade+scale dialogs, ESC dismiss, and focus restoration.
- */
+// Open and close dialogs and drawers, and restore focus on close.
 
 import { emit } from './events.js';
 

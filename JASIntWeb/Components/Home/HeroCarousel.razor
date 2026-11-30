@@ -1,6 +1,5 @@
 @if (Slides.Count > 0)
 {
-    <!-- Contained, modern hero carousel matching Gadget & Gear layout (Fast SSR + Touch-Enabled Data Controller) -->
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-2">
         <section
             data-carousel
@@ -8,7 +7,7 @@
             aria-roledescription="carousel"
             aria-label="Featured promotions"
         >
-            <!-- One fixed-ratio stage keeps every slide the same size; contain preserves the full artwork. -->
+            <!-- Keep the stage height fixed across slides. -->
             <div class="absolute inset-0 overflow-hidden">
                 @for (var i = 0; i < Slides.Count; i++)
                 {
@@ -23,7 +22,6 @@
                         aria-roledescription="slide"
                         aria-hidden="@(!active)"
                     >
-                        <!-- Pure clean banner artwork without text clutter (Gadget & Gear style) -->
                         <a href="@targetUrl" class="block h-full w-full relative" title="@slide.ImageAlt">
                             <PictureImage
                                 Src="@slide.Image"
@@ -39,7 +37,6 @@
                 }
             </div>
 
-            <!-- Vertically Centered Subtle Navigation Arrows (Glassmorphic, appear on hover) -->
             <button
                 type="button"
                 data-carousel-prev
@@ -61,7 +58,6 @@
                 </svg>
             </button>
 
-            <!-- Minimal Pagination Dots (Centered at bottom, Gadget & Gear style) -->
             <div class="absolute inset-x-0 bottom-3.5 z-20 flex items-center justify-center gap-1.5 sm:gap-2 pointer-events-auto" role="tablist" aria-label="Slides">
                 @for (var idx = 0; idx < Slides.Count; idx++)
                 {

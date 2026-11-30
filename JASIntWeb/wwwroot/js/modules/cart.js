@@ -1,8 +1,4 @@
-/**
- * JAS International - Functional Cart Module (ES2024+)
- * Optimistic UI cart controller routed through core/api.js and core/events.js,
- * with declarative data-* delegation and Blazor JS interop aliases.
- */
+// Handle cart requests and update the page while the request is in flight.
 
 import { emit } from '../core/events.js';
 import { request } from '../core/api.js';

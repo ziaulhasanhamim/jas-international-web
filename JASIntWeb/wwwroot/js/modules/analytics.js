@@ -1,7 +1,4 @@
-/**
- * JAS International - Zero-Penalty Visitor Analytics Tracking Module (ES2024+)
- * Pure functional module using idle scheduling, cached identities, sendBeacon, and bfcache-safe unload hooks.
- */
+// Schedule visitor analytics outside the main interaction handlers.
 
 const VID_KEY = 'jas_vid';
 const SID_KEY = 'jas_sid';

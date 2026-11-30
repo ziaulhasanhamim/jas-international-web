@@ -1,7 +1,4 @@
-/**
- * JAS International - Order Tracking & Payment Verification Module (ES2024+)
- * Pure functional SSE stream with AbortSignal-controlled polling fallback.
- */
+// Listen for order updates over SSE and poll if the stream drops.
 
 let orderTrackerSse = null;
 let orderTrackerTimer = null;

@@ -8,13 +8,13 @@
 @inject IMetaConversionsApiService MetaApi
 @inject NavigationManager Nav
 
-<article class="product-card group relative flex flex-col justify-between h-full bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-xl hover:border-slate-300 transition-all duration-300 overflow-hidden">
+<article class="product-card group relative flex flex-col justify-between h-full bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-colors motion-reduce:transition-none overflow-hidden">
     @if (Product.CampaignOffer is { } offer)
     {
         <a href="/campaigns/@offer.CampaignSlug"
            @onclick:stopPropagation="true"
-           class="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide shadow-xs @(offer.IsUpcoming ? "bg-slate-800 text-white" : GetCampaignBadgeClasses(offer.ThemeColor)) hover:opacity-90 transition-opacity motion-reduce:transition-none">
-            <span>@(offer.IsUpcoming ? "UPCOMING · " : "")@offer.BadgeLabel</span>
+           class="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold @(offer.IsUpcoming ? "bg-slate-800 text-white" : GetCampaignBadgeClasses(offer.ThemeColor)) hover:opacity-90 transition-opacity motion-reduce:transition-none">
+            <span>@(offer.IsUpcoming ? "Coming soon · " : "")@offer.BadgeLabel</span>
             @if (offer.DiscountPercent > 0)
             {
                 <span class="tabular-nums">· -@offer.DiscountPercent%</span>
@@ -34,7 +34,7 @@
         data-product-slug="@Product.Slug"
         data-product-image="@Product.Image"
         data-product-price="@Product.Price"
-        class="absolute top-2.5 right-2.5 z-20 flex size-8 items-center justify-center rounded-full bg-white/90 backdrop-blur-sm border border-slate-200/90 text-slate-400 hover:text-rose-500 hover:scale-110 shadow-xs transition cursor-pointer"
+        class="absolute top-2.5 right-2.5 z-20 flex size-8 items-center justify-center rounded-full bg-white border border-slate-200/90 text-slate-500 hover:text-rose-500 transition-colors motion-reduce:transition-none cursor-pointer"
         aria-label="Add @Product.Name to wishlist"
     >
         <svg xmlns="http://www.w3.org/2000/svg" class="size-4 text-slate-400 group-[.is-wishlisted]:text-rose-500 group-[.is-wishlisted]:fill-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -51,7 +51,7 @@
             Decoding="async"
             Width="400"
             Height="400"
-            Class="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
+            Class="h-full w-full object-contain"
         />
     </a>
 
@@ -68,7 +68,7 @@
             }
             @if (!string.IsNullOrWhiteSpace(Product.BrandName))
             {
-                <span class="inline-block text-[11px] font-black uppercase tracking-wider text-slate-800 bg-slate-100 px-2 py-0.5 rounded">
+                <span class="inline-block text-xs font-medium text-slate-600">
                     @Product.BrandName
                 </span>
             }
@@ -91,13 +91,13 @@
             {
                 <a href="/campaigns/@cardOffer.CampaignSlug" @onclick:stopPropagation="true" class="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50/90 border border-rose-200 px-2 py-0.5 rounded-md hover:bg-rose-100 transition-colors motion-reduce:transition-none tabular-nums">
                     <Icon Name="tag" Class="size-3" />
-                    <span>@cardOffer.CampaignName · SAVE ৳@((Product.OriginalPrice.Value - Product.Price).ToString("N0"))</span>
+                    <span>@cardOffer.CampaignName · Save ৳@((Product.OriginalPrice.Value - Product.Price).ToString("N0"))</span>
                 </a>
             }
             else if (Product.OriginalPrice.HasValue && Product.OriginalPrice > Product.Price)
             {
                 <span class="inline-flex items-center text-[11px] font-bold text-slate-700 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-md tabular-nums">
-                    SAVE ৳@((Product.OriginalPrice.Value - Product.Price).ToString("N0"))
+                    Save ৳@((Product.OriginalPrice.Value - Product.Price).ToString("N0"))
                 </span>
             }
         </div>

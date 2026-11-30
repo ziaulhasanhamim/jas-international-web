@@ -66,8 +66,8 @@
                             <Icon Name="cash" Class="size-5" />
                         </span>
                         <div>
-                            <h2 class="font-bold text-slate-900 text-lg">Choose Payment Option</h2>
-                            <span class="text-xs text-slate-500">@(deliverySettings?.RequireAdvanceForCOD == true ? "Advance delivery fee or 100% full prepayment" : "Full cash on delivery or 100% full prepayment")</span>
+                            <h2 class="font-bold text-slate-900 text-lg">How would you like to pay?</h2>
+                            <span class="text-xs text-slate-500">@(deliverySettings?.RequireAdvanceForCOD == true ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
                         </div>
                     </div>
 
@@ -132,7 +132,7 @@
                                         />
                                         <div>
                                             <strong class="text-sm font-bold text-slate-900 block">Pay Full Amount (৳@order.Total.ToString("N0"))</strong>
-                                            <span class="text-xs text-slate-500">100% prepaid order. Zero cash collection hassle when parcel arrives at your door.</span>
+                                            <span class="text-xs text-slate-500">Pay the full amount now. Nothing is due on delivery.</span>
                                         </div>
                                     </div>
                                     <span class="font-extrabold text-emerald-600 text-sm">৳@order.Total.ToString("N0")</span>
@@ -150,7 +150,7 @@
                                     <span class="inline-flex items-center justify-center size-6 rounded bg-[#E2136E] text-white font-bold text-xs">
                                         ৳
                                     </span>
-                                    <span class="font-bold text-slate-900 text-sm">bKash Send Money Details</span>
+                                    <span class="font-bold text-slate-900 text-sm">Send money with bKash</span>
                                 </div>
                                 <span class="text-xs font-mono font-bold text-[#E2136E] bg-white px-2.5 py-1 rounded-lg border border-pink-200 shadow-2xs">
                                     Amount to send: ৳@PayableAmount.ToString("N0")
@@ -192,7 +192,7 @@
                             <div class="rounded-xl bg-white/80 border border-pink-100 p-3.5 space-y-1.5 text-xs text-slate-700">
                                 <div class="font-semibold text-slate-900 mb-1 flex items-center gap-1.5">
                                     <span class="size-1.5 rounded-full bg-[#E2136E]"></span>
-                                    <span>How to pay via bKash App:</span>
+                                    <span>How to pay in the bKash app</span>
                                 </div>
                                 <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
                                     <li>Open your bKash app and tap <strong>Send Money</strong>.</li>
@@ -428,11 +428,9 @@
     private bool copiedNumber;
     private bool copiedRef;
 
-    private static readonly System.Text.RegularExpressions.Regex PhoneRegex = new(@"^(?:\+?88)?01[3-9]\d{8}$", System.Text.RegularExpressions.RegexOptions.Compiled);
-    private static readonly System.Text.RegularExpressions.Regex TrxIdRegex = new(@"^[A-Za-z0-9]{6,20}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private bool IsSenderPhoneValid => !string.IsNullOrWhiteSpace(senderPhoneNumber) && PhoneRegex.IsMatch(senderPhoneNumber.Trim());
-    private bool IsTrxIdValid => !string.IsNullOrWhiteSpace(transactionId) && TrxIdRegex.IsMatch(transactionId.Trim());
+    private bool IsSenderPhoneValid => PaymentInputValidation.IsBangladeshMobileNumber(senderPhoneNumber);
+    private bool IsTrxIdValid => PaymentInputValidation.IsBkashTransactionId(transactionId);
 
     private decimal PayableAmount
     {

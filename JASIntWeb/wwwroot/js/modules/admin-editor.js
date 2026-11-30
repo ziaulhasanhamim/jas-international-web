@@ -1,8 +1,4 @@
-/**
- * JAS International - Admin Editor & Delegated Actions Module (ES2024+)
- * Pure functional ES module managing static SSR admin uploaders, entity drafts,
- * and declarative data-* admin interactions.
- */
+// Handle admin draft controls and uploads.
 
 import { request } from '../core/api.js';
 

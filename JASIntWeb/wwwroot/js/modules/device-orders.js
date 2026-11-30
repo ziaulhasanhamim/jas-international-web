@@ -1,7 +1,4 @@
-/**
- * JAS International - Guest Device Orders Module (ES2024+)
- * Pure functional module managing guest orders in localStorage and status lookups.
- */
+// Store guest order references on this device.
 
 const STORAGE_KEY = 'jas_device_orders';
 const MAX_SAVED_ORDERS = 50;

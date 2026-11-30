@@ -1,8 +1,4 @@
-/**
- * JAS International - Reviews Module (ES2024+)
- * Handles client-side rating star selection, pending review persistence,
- * and review submissions routed through core/api.js and core/overlay.js.
- */
+// Handle review form input and submission.
 
 import { request } from '../core/api.js';
 import { on } from '../core/events.js';

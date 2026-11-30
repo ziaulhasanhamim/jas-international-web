@@ -1,4 +1,4 @@
-# Project audit — customer confidence release
+# Customer confidence release audit
 
 The existing application already provides carts, checkout, bKash/COD, inventory, order tracking, reviews, wishlists, coupons, SEO/catalog feeds, and marketing reports. This release retains the existing file structure and static SSR storefront architecture.
 

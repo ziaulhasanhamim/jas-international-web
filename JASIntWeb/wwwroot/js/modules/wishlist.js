@@ -1,8 +1,4 @@
-/**
- * JAS International - Functional Wishlist Module (ES2024+)
- * Manages customer wishlist in localStorage, synchronizes header badges,
- * updates heart toggles across catalog cards, and provides JS interop for Blazor.
- */
+// Store the wishlist on this device and update buttons and badges.
 
 import { emit } from '../core/events.js';
 

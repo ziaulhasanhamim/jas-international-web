@@ -1,6 +1,6 @@
 # Product editor v2 validation
 
-The release was checked from an isolated checkout, excluding unrelated cart, header, homepage and storage edits in the working directory. Browser scripts remain private and are absent from the repository and CI.
+These results are from the product editor v2 release. Browser checks were run separately from CI.
 
 | Requirement | Evidence |
 |---|---|
