@@ -427,11 +427,47 @@ form[data-submit-indication="true"][aria-busy="true"]:not([data-pending-cursor="
     display: none;
 }
 
-/* Elevate Floating Support Widget on mobile when sticky buy bar is present */
-@media (max-width: 639.98px) {
+/* Keep mobile navigation, purchase actions and support on separate rows. */
+:root {
+    --mobile-nav-height: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+    --mobile-buy-bar-height: 4.5rem;
+}
+
+.floating-support-widget {
+    bottom: 1.5rem;
+}
+
+@media (max-width: 767.98px) {
+    .storefront-main {
+        padding-bottom: var(--mobile-nav-height);
+    }
+
+    .mobile-bottom-nav {
+        height: var(--mobile-nav-height);
+    }
+
+    .mobile-buy-bar {
+        bottom: var(--mobile-nav-height);
+        height: var(--mobile-buy-bar-height);
+    }
+
+    .mobile-buy-actions button {
+        min-height: 44px;
+        white-space: nowrap;
+    }
+
+    .floating-support-widget {
+        bottom: calc(var(--mobile-nav-height) + 0.75rem);
+    }
+
+    body:has([data-mobile-buy-bar]) .storefront-main,
+    body.has-mobile-buy-bar .storefront-main {
+        padding-bottom: calc(var(--mobile-nav-height) + var(--mobile-buy-bar-height));
+    }
+
     body:has([data-mobile-buy-bar]) .floating-support-widget,
     body.has-mobile-buy-bar .floating-support-widget {
-        bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px)) !important;
+        bottom: calc(var(--mobile-nav-height) + var(--mobile-buy-bar-height) + 0.75rem);
     }
 }
 
@@ -608,4 +644,134 @@ form[data-submit-indication="true"][aria-busy="true"]:not([data-pending-cursor="
     border-radius: 1rem;
     padding: 1.25rem 1.5rem;
     margin: 1.5rem 0;
+}
+
+/* Checkout and payment share compact cards and readable mobile form controls. */
+.checkout-layout > *,
+.payment-option,
+.bkash-instructions,
+.bkash-instructions .grid > * {
+    min-width: 0;
+}
+
+.payment-option > div > .flex {
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.payment-option > div > .flex > .flex {
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.payment-option input[type="radio"] {
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+}
+
+.payment-option > div > .flex > span {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.bkash-instructions strong,
+.checkout-address,
+.payment-verification-details,
+.checkout-totals > div > :first-child,
+.checkout-layout aside {
+    overflow-wrap: anywhere;
+}
+
+.payment-copy {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.checkout-totals .flex {
+    gap: 0.75rem;
+    align-items: flex-start;
+}
+
+.checkout-totals .flex > :last-child {
+    flex-shrink: 0;
+}
+
+.payment-summary .confidence-heading {
+    flex-wrap: wrap;
+}
+
+.payment-amounts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.payment-amounts dd {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 639.98px) {
+    .checkout-journey,
+    .payment-journey {
+        padding: 1.25rem 1rem;
+    }
+
+    .checkout-journey > .mb-8,
+    .payment-journey > .mb-8 {
+        margin-bottom: 1.25rem;
+    }
+
+    .payment-option > div > .flex:has(> span) {
+        flex-direction: column;
+    }
+
+    .payment-option > div > .flex > span {
+        padding-left: 1.75rem;
+    }
+
+    .checkout-journey .field,
+    .payment-journey .field {
+        font-size: 1rem;
+        min-height: 48px;
+    }
+
+    .checkout-submit {
+        min-height: 52px;
+        padding-inline: 0.75rem;
+        white-space: normal;
+        text-align: center;
+    }
+
+    .payment-summary .payment-amounts {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+
+    .payment-summary .payment-amounts > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+    }
+
+    .payment-summary .payment-amounts dt {
+        font-size: 0.75rem;
+    }
+
+    .payment-summary .payment-amounts dd {
+        margin: 0;
+        text-align: right;
+    }
+
+    .payment-verification-details > .flex {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    /* Support stays available after the form without covering inputs or buttons. */
+    body:has(:is(.checkout-journey, .payment-journey)) .floating-support-widget {
+        position: relative;
+        inset: auto;
+        margin: 1rem;
+    }
 }

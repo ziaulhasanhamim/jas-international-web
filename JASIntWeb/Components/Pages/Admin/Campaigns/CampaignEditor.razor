@@ -304,187 +304,190 @@ else
         </div>
 
         <!-- Section 4b: Per-Product / Variant Deal Overrides (CampaignProducts) -->
-        <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h3 class="font-display text-base font-bold text-slate-900 flex items-center gap-2">
-                        <span>🏷️</span> Per-Product &amp; Variant Offer Deals (@offerRows.Count)
-                    </h3>
-                    <p class="text-xs text-slate-500 mt-1">
-                        @(UsesDirectPricing
-                            ? "Set custom %, fixed ৳ discount, or exact deal prices (e.g. ৳1,111) per product or variant. Overrides the Collection default above."
-                            : "Curate spotlight products from the selected collection (switch Scenario to Direct Discount above to apply automatic price cuts).")
-                    </p>
-                </div>
-            </div>
-
-            @if (!Input.CollectionId.HasValue || Input.CollectionId.Value <= 0)
-            {
-                <div class="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
-                    <span class="text-lg block mb-1">📦</span>
-                    Please select a <strong class="text-slate-700">Campaign Collection</strong> above first. Products from that collection will appear here so you can customize per-product or variant offer prices.
-                </div>
-            }
-            else if (collectionProductIds.Count == 0)
-            {
-                <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center text-xs text-amber-800">
-                    This collection currently has <strong>0 active products</strong>. Add products to the selected collection first, or choose another collection above.
-                </div>
-            }
-            else
-            {
-                <!-- Batched Product Picker (scoped to selected Collection, max 15 rows per search) -->
-                <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                        <div class="relative flex-1">
-                            <input value="@productSearchQuery"
-                                   @oninput="OnProductSearchChanged"
-                                   placeholder="Search products in this collection by name or SKU..."
-                                   class="shop-input !mt-0 text-xs pl-9 pr-9" />
-                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                                <Icon Name="search" Class="size-3.5" />
-                            </span>
-                            @if (!string.IsNullOrWhiteSpace(productSearchQuery))
-                            {
-                                <button type="button" @onclick="ClearProductSearch" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
-                            }
-                        </div>
-                        <span class="text-[11px] text-slate-400 shrink-0">Showing @(searchResults.Count) of @(searchTotalCount) in collection</span>
+        @if (Input.DiscountScenario != CampaignDiscountScenario.CouponOnly)
+        {
+            <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-display text-base font-bold text-slate-900 flex items-center gap-2">
+                            <span>🏷️</span> Per-Product &amp; Variant Offer Deals (@offerRows.Count)
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-1">
+                            @(UsesDirectPricing
+                                ? "Set custom %, fixed ৳ discount, or exact deal prices (e.g. ৳1,111) per product or variant. Overrides the Collection default above."
+                                : "Curate spotlight products from the selected collection (switch Scenario to Direct Discount above to apply automatic price cuts).")
+                        </p>
                     </div>
-
-                    @if (searchResults.Count > 0)
-                    {
-                        <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
-                            @foreach (var p in searchResults)
-                            {
-                                var allVariantsAdded = offerRows.Any(r => r.ProductId == p.Id && r.ProductVariantId == null);
-                                <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50 text-xs">
-                                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                                        <img src="@p.ImageUrl" alt="@p.Name" class="size-9 rounded-lg object-contain bg-slate-50 border p-0.5 shrink-0" />
-                                        <div class="min-w-0">
-                                            <span class="font-bold text-slate-900 block truncate">@p.Name</span>
-                                            <span class="text-[11px] text-slate-500">Default Price: ৳@p.DefaultPrice.ToString("N0") · @p.Variants.Count variant(s)</span>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-                                        @if (allVariantsAdded)
-                                        {
-                                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">✓ Added</span>
-                                        }
-                                        else
-                                        {
-                                            <button type="button"
-                                                    @onclick="() => AddOfferProduct(p, null)"
-                                                    class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold hover:bg-blue-700 cursor-pointer">
-                                                + All Variants
-                                            </button>
-                                        }
-                                        @if (p.Variants.Count > 1)
-                                        {
-                                            @foreach (var v in p.Variants.Take(3))
-                                            {
-                                                var varAdded = offerRows.Any(r => r.ProductId == p.Id && r.ProductVariantId == v.Id);
-                                                <button type="button"
-                                                        @onclick="() => AddOfferProduct(p, v)"
-                                                        disabled="@varAdded"
-                                                        class="px-2 py-1 rounded-lg text-[11px] font-semibold @(varAdded ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default" : "bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer")"
-                                                        title="Override just @v.Label (৳@v.Price:N0)">
-                                                    @(varAdded ? $"✓ {v.Label}" : $"+ {v.Label}")
-                                                </button>
-                                            }
-                                        }
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-                    else
-                    {
-                        <p class="text-xs text-slate-400 text-center py-3">No products in this collection match “@productSearchQuery”.</p>
-                    }
                 </div>
-            }
 
-            @if (offerRows.Count > 0)
-            {
-                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse text-xs">
-                            <thead class="bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                                <tr>
-                                    <th class="py-2.5 px-3">Product / Variant</th>
-                                    <th class="py-2.5 px-3">Regular</th>
-                                    <th class="py-2.5 px-3">Discount Type</th>
-                                    <th class="py-2.5 px-3">Value</th>
-                                    <th class="py-2.5 px-3">Cap (৳)</th>
-                                    <th class="py-2.5 px-3">Live Preview</th>
-                                    <th class="py-2.5 px-3 text-right">Order</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                @for (var idx = 0; idx < offerRows.Count; idx++)
+                @if (!Input.CollectionId.HasValue || Input.CollectionId.Value <= 0)
+                {
+                    <div class="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                        <span class="text-lg block mb-1">📦</span>
+                        Please select a <strong class="text-slate-700">Campaign Collection</strong> above first. Products from that collection will appear here so you can customize per-product or variant offer prices.
+                    </div>
+                }
+                else if (collectionProductIds.Count == 0)
+                {
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center text-xs text-amber-800">
+                        This collection currently has <strong>0 active products</strong>. Add products to the selected collection first, or choose another collection above.
+                    </div>
+                }
+                else
+                {
+                    <!-- Batched Product Picker (scoped to selected Collection, max 15 rows per search) -->
+                    <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <div class="relative flex-1">
+                                <input value="@productSearchQuery"
+                                       @oninput="OnProductSearchChanged"
+                                       placeholder="Search products in this collection by name or SKU..."
+                                       class="shop-input !mt-0 text-xs pl-9 pr-9" />
+                                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                                    <Icon Name="search" Class="size-3.5" />
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(productSearchQuery))
                                 {
-                                    var rowIdx = idx;
-                                    var row = offerRows[rowIdx];
-                                    var previewPrice = CampaignPricingService.ComputeDiscountedPrice(row.RegularPrice, row.DiscountType, row.DiscountValue, row.MaxDiscountAmount);
-                                    var savePct = row.RegularPrice > 0 ? (int)Math.Round((row.RegularPrice - previewPrice) / row.RegularPrice * 100m, 0, MidpointRounding.AwayFromZero) : 0;
-                                    <tr>
-                                        <td class="py-2 px-2.5">
-                                            <div class="flex items-center gap-2">
-                                                <img src="@row.ImageUrl" alt="@row.ProductName" class="size-8 rounded object-contain bg-slate-50 border p-0.5 shrink-0" />
-                                                <div class="min-w-0">
-                                                    <strong class="block text-slate-900 truncate max-w-[160px]">@row.ProductName</strong>
-                                                    <span class="inline-block text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
-                                                        @(row.ProductVariantId.HasValue ? row.VariantLabel : "All Variants")
-                                                    </span>
-                                                </div>
+                                    <button type="button" @onclick="ClearProductSearch" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
+                                }
+                            </div>
+                            <span class="text-[11px] text-slate-400 shrink-0">Showing @(searchResults.Count) of @(searchTotalCount) in collection</span>
+                        </div>
+
+                        @if (searchResults.Count > 0)
+                        {
+                            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
+                                @foreach (var p in searchResults)
+                                {
+                                    var allVariantsAdded = offerRows.Any(r => r.ProductId == p.Id && r.ProductVariantId == null);
+                                    <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50 text-xs">
+                                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                                            <img src="@p.ImageUrl" alt="@p.Name" class="size-9 rounded-lg object-contain bg-slate-50 border p-0.5 shrink-0" />
+                                            <div class="min-w-0">
+                                                <span class="font-bold text-slate-900 block truncate">@p.Name</span>
+                                                <span class="text-[11px] text-slate-500">Default Price: ৳@p.DefaultPrice.ToString("N0") · @p.Variants.Count variant(s)</span>
                                             </div>
-                                        </td>
-                                        <td class="py-2 px-2 font-mono text-slate-600 whitespace-nowrap">৳@row.RegularPrice.ToString("N0")</td>
-                                        <td class="py-2 px-2">
-                                            <select @bind="row.DiscountType" class="shop-input !mt-0 text-xs py-1 px-2 min-w-[115px]">
-                                                <option value="@CampaignProductDiscountType.Percentage">% Off</option>
-                                                <option value="@CampaignProductDiscountType.FixedDiscount">৳ Fixed Off</option>
-                                                <option value="@CampaignProductDiscountType.FixedPrice">৳ Exact Price</option>
-                                            </select>
-                                        </td>
-                                        <td class="py-2 px-2">
-                                            <input type="number" step="0.01" min="0" @bind="row.DiscountValue" class="shop-input !mt-0 text-xs py-1 px-2 w-20 font-mono" />
-                                        </td>
-                                        <td class="py-2 px-2">
-                                            <input type="number" step="1" min="0" @bind="row.MaxDiscountAmount"
-                                                   disabled="@(row.DiscountType == CampaignProductDiscountType.FixedPrice)"
-                                                   placeholder="None"
-                                                   class="shop-input !mt-0 text-xs py-1 px-2 w-20 font-mono" />
-                                        </td>
-                                        <td class="py-2 px-2 whitespace-nowrap">
-                                            @if (UsesDirectPricing && previewPrice < row.RegularPrice)
+                                        </div>
+                                        <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                                            @if (allVariantsAdded)
                                             {
-                                                <span class="font-extrabold text-rose-600">৳@previewPrice.ToString("N0")</span>
-                                                <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">-@savePct%</span>
-                                            }
-                                            else if (!UsesDirectPricing)
-                                            {
-                                                <span class="text-[11px] text-slate-400">Spotlight only</span>
+                                                <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">✓ Added</span>
                                             }
                                             else
                                             {
-                                                <span class="text-slate-400">No reduction</span>
+                                                <button type="button"
+                                                        @onclick="() => AddOfferProduct(p, null)"
+                                                        class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold hover:bg-blue-700 cursor-pointer">
+                                                    + All Variants
+                                                </button>
                                             }
-                                        </td>
-                                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                                            <button type="button" @onclick="() => MoveOfferRow(rowIdx, -1)" disabled="@(rowIdx == 0)" class="px-1.5 py-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer" title="Move up">↑</button>
-                                            <button type="button" @onclick="() => MoveOfferRow(rowIdx, 1)" disabled="@(rowIdx == offerRows.Count - 1)" class="px-1.5 py-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer" title="Move down">↓</button>
-                                            <button type="button" @onclick="() => offerRows.RemoveAt(rowIdx)" class="px-1.5 py-1 text-rose-500 hover:text-rose-800 cursor-pointer" title="Remove">✕</button>
-                                        </td>
-                                    </tr>
+                                            @if (p.Variants.Count > 1)
+                                            {
+                                                @foreach (var v in p.Variants.Take(3))
+                                                {
+                                                    var varAdded = offerRows.Any(r => r.ProductId == p.Id && r.ProductVariantId == v.Id);
+                                                    <button type="button"
+                                                            @onclick="() => AddOfferProduct(p, v)"
+                                                            disabled="@varAdded"
+                                                            class="px-2 py-1 rounded-lg text-[11px] font-semibold @(varAdded ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default" : "bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer")"
+                                                            title="Override just @v.Label (৳@v.Price:N0)">
+                                                        @(varAdded ? $"✓ {v.Label}" : $"+ {v.Label}")
+                                                    </button>
+                                                }
+                                            }
+                                        </div>
+                                    </div>
                                 }
-                            </tbody>
-                        </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-xs text-slate-400 text-center py-3">No products in this collection match “@productSearchQuery”.</p>
+                        }
                     </div>
-                </div>
-            }
-        </div>
+                }
+
+                @if (offerRows.Count > 0)
+                {
+                    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2.5 px-3">Product / Variant</th>
+                                        <th class="py-2.5 px-3">Regular</th>
+                                        <th class="py-2.5 px-3">Discount Type</th>
+                                        <th class="py-2.5 px-3">Value</th>
+                                        <th class="py-2.5 px-3">Cap (৳)</th>
+                                        <th class="py-2.5 px-3">Live Preview</th>
+                                        <th class="py-2.5 px-3 text-right">Order</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    @for (var idx = 0; idx < offerRows.Count; idx++)
+                                    {
+                                        var rowIdx = idx;
+                                        var row = offerRows[rowIdx];
+                                        var previewPrice = CampaignPricingService.ComputeDiscountedPrice(row.RegularPrice, row.DiscountType, row.DiscountValue, row.MaxDiscountAmount);
+                                        var savePct = row.RegularPrice > 0 ? (int)Math.Round((row.RegularPrice - previewPrice) / row.RegularPrice * 100m, 0, MidpointRounding.AwayFromZero) : 0;
+                                        <tr>
+                                            <td class="py-2 px-2.5">
+                                                <div class="flex items-center gap-2">
+                                                    <img src="@row.ImageUrl" alt="@row.ProductName" class="size-8 rounded object-contain bg-slate-50 border p-0.5 shrink-0" />
+                                                    <div class="min-w-0">
+                                                        <strong class="block text-slate-900 truncate max-w-[160px]">@row.ProductName</strong>
+                                                        <span class="inline-block text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
+                                                            @(row.ProductVariantId.HasValue ? row.VariantLabel : "All Variants")
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="py-2 px-2 font-mono text-slate-600 whitespace-nowrap">৳@row.RegularPrice.ToString("N0")</td>
+                                            <td class="py-2 px-2">
+                                                <select @bind="row.DiscountType" class="shop-input !mt-0 text-xs py-1 px-2 min-w-[115px]">
+                                                    <option value="@CampaignProductDiscountType.Percentage">% Off</option>
+                                                    <option value="@CampaignProductDiscountType.FixedDiscount">৳ Fixed Off</option>
+                                                    <option value="@CampaignProductDiscountType.FixedPrice">৳ Exact Price</option>
+                                                </select>
+                                            </td>
+                                            <td class="py-2 px-2">
+                                                <input type="number" step="0.01" min="0" @bind="row.DiscountValue" class="shop-input !mt-0 text-xs py-1 px-2 w-20 font-mono" />
+                                            </td>
+                                            <td class="py-2 px-2">
+                                                <input type="number" step="1" min="0" @bind="row.MaxDiscountAmount"
+                                                       disabled="@(row.DiscountType == CampaignProductDiscountType.FixedPrice)"
+                                                       placeholder="None"
+                                                       class="shop-input !mt-0 text-xs py-1 px-2 w-20 font-mono" />
+                                            </td>
+                                            <td class="py-2 px-2 whitespace-nowrap">
+                                                @if (UsesDirectPricing && previewPrice < row.RegularPrice)
+                                                {
+                                                    <span class="font-extrabold text-rose-600">৳@previewPrice.ToString("N0")</span>
+                                                    <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">-@savePct%</span>
+                                                }
+                                                else if (!UsesDirectPricing)
+                                                {
+                                                    <span class="text-[11px] text-slate-400">Spotlight only</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-slate-400">No reduction</span>
+                                                }
+                                            </td>
+                                            <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                                <button type="button" @onclick="() => MoveOfferRow(rowIdx, -1)" disabled="@(rowIdx == 0)" class="px-1.5 py-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer" title="Move up">↑</button>
+                                                <button type="button" @onclick="() => MoveOfferRow(rowIdx, 1)" disabled="@(rowIdx == offerRows.Count - 1)" class="px-1.5 py-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer" title="Move down">↓</button>
+                                                <button type="button" @onclick="() => offerRows.RemoveAt(rowIdx)" class="px-1.5 py-1 text-rose-500 hover:text-rose-800 cursor-pointer" title="Remove">✕</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
 
         <!-- Section 5: Visibility & Sorting -->
         <div class="admin-form-grid">

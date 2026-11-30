@@ -637,14 +637,14 @@ else
             var waText = Uri.EscapeDataString($"Hi JAS International, I want to order {product.Name} (৳{selected.Price:N0}). Link: {canonicalUrl}");
             var waUrl = $"https://wa.me/{waNumber}?text={waText}";
 
-            <div id="jas-mobile-buy-bar" data-mobile-buy-bar class="md:hidden fixed bottom-14 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 py-2.5 shadow-lg flex items-center justify-between gap-3">
+            <div id="jas-mobile-buy-bar" data-mobile-buy-bar class="mobile-buy-bar md:hidden fixed inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 py-2.5 shadow-lg flex items-center justify-between gap-3">
                 <div class="min-w-0 flex-1">
                     <span class="text-[11px] text-slate-500 truncate block font-medium">@product.Name</span>
                     <strong class="text-sm font-extrabold text-blue-600 tabular-nums block">৳@selected.Price.ToString("N0")</strong>
                 </div>
-                <div class="shrink-0 flex items-center gap-2">
-                    <a href="@waUrl" target="_blank" rel="noopener" class="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs" title="Order via WhatsApp">
-                        <span class="text-base">💬</span>
+                <div class="mobile-buy-actions shrink-0 flex items-center gap-2">
+                    <a href="@waUrl" target="_blank" rel="noopener" class="flex size-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs" title="Order via WhatsApp" aria-label="Order via WhatsApp">
+                        <Icon Name="message" Class="size-5" />
                     </a>
                     <div class="flex items-center gap-1.5">
                         <button type="button"

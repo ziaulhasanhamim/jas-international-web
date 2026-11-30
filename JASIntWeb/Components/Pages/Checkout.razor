@@ -25,7 +25,7 @@
     <div class="mb-8">
         @if (currentStep == 1)
         {
-            <div class="flex items-center gap-2 text-xs text-slate-400 font-semibold mb-2">
+            <div class="checkout-breadcrumb flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-slate-400 font-semibold mb-2">
                 <a href="/cart" class="hover:text-blue-600">Cart</a>
                 <span>/</span>
                 <span class="text-blue-600 font-bold">1. Delivery Location</span>
@@ -40,7 +40,7 @@
         }
         else
         {
-            <div class="flex items-center gap-2 text-xs text-slate-400 font-semibold mb-2">
+            <div class="checkout-breadcrumb flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-slate-400 font-semibold mb-2">
                 <a href="/cart" class="hover:text-blue-600">Cart</a>
                 <span>/</span>
                 <button type="button" class="text-emerald-600 hover:text-emerald-700 font-bold flex items-center gap-1 transition" @onclick="BackToDelivery">
@@ -105,15 +105,15 @@
              data-contents="@System.Text.Json.JsonSerializer.Serialize(contents)"
              hidden></div>
 
-        <div class="grid gap-8 lg:grid-cols-12 items-start">
+        <div class="checkout-layout grid min-w-0 gap-5 sm:gap-8 lg:grid-cols-12 items-start">
             <!-- Left Column: Form (lg:col-span-7) -->
-            <section class="lg:col-span-7 space-y-6">
+            <section class="min-w-0 lg:col-span-7 space-y-6">
                 @if (currentStep == 1)
                 {
                     <!-- STEP 1: Delivery Information Form -->
-                    <div class="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xs">
-                        <div class="flex items-center gap-3 mb-6 pb-3 border-b border-slate-100">
-                            <span class="flex size-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <div class="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-xs">
+                        <div class="flex items-start gap-3 mb-6 pb-3 border-b border-slate-100">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                                 <Icon Name="map-pin" Class="size-5" />
                             </span>
                             <div>
@@ -129,6 +129,7 @@
                                     <input
                                         type="text"
                                         class="field @(hasValidated && !IsCustomerNameValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                        autocomplete="shipping name"
                                         @bind="customerName"
                                         @bind:event="oninput"
                                         placeholder="e.g. Tanvir Ahmed"
@@ -143,6 +144,8 @@
                                     <input
                                         type="tel"
                                         class="field @(hasValidated && !IsPhoneValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                        autocomplete="shipping tel"
+                                        inputmode="tel"
                                         @bind="phoneNumber"
                                         @bind:event="oninput"
                                         @bind:after="OnPhoneInputAfter"
@@ -156,13 +159,14 @@
                             </div>
 
                             <div>
-                                <label class="field-label flex items-center justify-between">
+                                <label class="field-label flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                                     <span>Email Address</span>
                                     <span class="text-slate-400 font-normal text-[11px]">(Optional — for order receipt &amp; status updates)</span>
                                 </label>
                                 <input
                                     type="email"
                                     class="field @(hasValidated && !IsEmailValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                    autocomplete="email"
                                     @bind="email"
                                     @bind:event="oninput"
                                     placeholder="name@example.com"
@@ -220,6 +224,7 @@
                                 <label class="field-label">Detailed Street Address / House / Flat / Landmark *</label>
                                 <textarea
                                     class="field min-h-[85px] @(hasValidated && !IsAddressValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                    autocomplete="shipping street-address"
                                     @bind="streetAddress"
                                     @bind:event="oninput"
                                     placeholder="e.g. House 14, Road 3, Sector 9, or local landmark / market name"
@@ -260,7 +265,7 @@
                         <div class="mt-6 pt-4 border-t border-slate-100">
                             <button
                                 type="button"
-                                class="btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2"
+                                class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2"
                                 @onclick="ProceedToPayment"
                             >
                                 <span>Proceed to Payment · ৳@total.ToString("N0") →</span>
@@ -271,9 +276,9 @@
                 else
                 {
                     <!-- STEP 2: Payment Details Form -->
-                    <div class="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xs">
+                    <div class="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-xs">
                         <!-- Delivery Address Preview Card with Edit Action -->
-                        <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 mb-6 flex items-start justify-between gap-3 text-xs">
+                        <div class="checkout-address rounded-2xl border border-slate-200 bg-slate-50/80 p-4 mb-6 flex flex-col sm:flex-row items-start justify-between gap-3 text-xs">
                             <div>
                                 <span class="text-slate-400 font-semibold uppercase tracking-wider text-[10px] block mb-1">Deliver To:</span>
                                 <strong class="text-slate-900 text-sm block">@customerName</strong>
@@ -290,8 +295,8 @@
                             </button>
                         </div>
 
-                        <div class="flex items-center gap-3 mb-6 pb-3 border-b border-slate-100">
-                            <span class="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                        <div class="flex items-start gap-3 mb-6 pb-3 border-b border-slate-100">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                                 <Icon Name="cash" Class="size-5" />
                             </span>
                             <div>
@@ -304,7 +309,7 @@
                             @if (deliverySettings.RequireAdvanceForCOD)
                             {
                                 <!-- Option A: Advance Delivery Fee -->
-                                <label class="block cursor-pointer">
+                                <label class="payment-option block cursor-pointer">
                                     <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "border-blue-600 bg-blue-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
                                         <div class="flex items-center justify-between">
                                             <div class="flex items-center gap-3">
@@ -332,7 +337,7 @@
                             else
                             {
                                 <!-- Option A: Full Cash on Delivery -->
-                                <label class="block cursor-pointer">
+                                <label class="payment-option block cursor-pointer">
                                     <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.CashOnDelivery ? "border-slate-800 bg-slate-50" : "border-slate-200 hover:border-slate-300 bg-white")">
                                         <div class="flex items-center justify-between">
                                             <div class="flex items-center gap-3">
@@ -358,7 +363,7 @@
                             }
 
                             <!-- Option B: Pay Full Amount via bKash -->
-                            <label class="block cursor-pointer">
+                            <label class="payment-option block cursor-pointer">
                                 <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.FullPayment ? "border-emerald-600 bg-emerald-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
                                     <div class="flex items-center justify-between">
                                         <div class="flex items-center gap-3">
@@ -387,8 +392,8 @@
                         @if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
                         {
                             <!-- bKash Instructions & Credentials Card -->
-                            <div class="mt-6 rounded-2xl border border-pink-200 bg-gradient-to-br from-pink-50/50 to-rose-50/30 p-5 space-y-4">
-                                <div class="flex items-center justify-between border-b border-pink-100 pb-3">
+                            <div class="bkash-instructions mt-6 rounded-2xl border border-pink-200 bg-gradient-to-br from-pink-50/50 to-rose-50/30 p-3 sm:p-5 space-y-4">
+                                <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-pink-100 pb-3">
                                     <div class="flex items-center gap-2">
                                         <span class="inline-flex items-center justify-center size-6 rounded bg-[#E2136E] text-white font-bold text-xs">
                                             ৳
@@ -408,7 +413,7 @@
                                             <strong class="font-mono text-sm font-bold text-slate-900">@deliverySettings.BkashNumber</strong>
                                             <button
                                                 type="button"
-                                                class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 px-2 py-1 rounded transition"
+                                                class="payment-copy shrink-0 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-2 rounded-lg transition"
                                                 @onclick="CopyBkashNumber"
                                             >
                                                 @(copiedNumber ? "✓ Copied!" : "Copy")
@@ -422,7 +427,7 @@
                                             <strong class="font-mono text-sm font-bold text-blue-700">@paymentReferenceCode</strong>
                                             <button
                                                 type="button"
-                                                class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 px-2 py-1 rounded transition"
+                                                class="payment-copy shrink-0 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-2 rounded-lg transition"
                                                 @onclick="CopyReferenceCode"
                                             >
                                                 @(copiedRef ? "✓ Copied!" : "Copy")
@@ -457,6 +462,8 @@
                                         <input
                                             type="tel"
                                             class="field text-xs @(hasPaymentValidated && !IsSenderPhoneValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                            inputmode="tel"
+                                            autocomplete="tel"
                                             @bind="senderPhoneNumber"
                                             @bind:event="oninput"
                                             placeholder="01xxxxxxxxx (11 digits)"
@@ -473,6 +480,8 @@
                                             <input
                                                 type="text"
                                                 class="field text-xs font-mono uppercase @(hasPaymentValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                                autocapitalize="characters"
+                                                spellcheck="false"
                                                 @bind="transactionId"
                                                 @bind:event="oninput"
                                                 placeholder="e.g. 9K48X7Q2"
@@ -503,7 +512,7 @@
                         <div class="mt-6 pt-4 border-t border-slate-100">
                             <button
                                 type="button"
-                                class="btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2"
+                                class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2"
                                 @onclick="ConfirmAndPlaceOrder"
                                 disabled="@isSubmitting"
                             >
@@ -537,8 +546,8 @@
             </section>
 
             <!-- Right Column: Order Summary (lg:col-span-5) -->
-            <aside class="lg:col-span-5 space-y-6">
-                <div class="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xs sticky top-24">
+            <aside class="min-w-0 lg:col-span-5 space-y-6">
+                <div class="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-xs lg:sticky lg:top-24">
                     <h2 class="font-bold text-slate-900 text-lg mb-4 pb-3 border-b border-slate-100 flex items-center justify-between">
                         <span>Order Summary</span>
                         <span class="text-xs text-slate-400 font-normal">@Cart.ItemCount items</span>
@@ -576,7 +585,7 @@
 
                     <!-- Coupon Promo Box -->
                     <div class="border-t border-slate-100 pt-4 mb-4">
-                        <label class="field-label flex items-center justify-between text-xs">
+                        <label class="field-label flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
                             <span>Promo / Discount Coupon</span>
                             @if (!string.IsNullOrEmpty(appliedCouponCode))
                             {
@@ -647,7 +656,7 @@
                     </div>
 
                     <!-- Totals Breakdown -->
-                    <div class="border-t border-slate-200 pt-4 space-y-2 text-xs">
+                    <div class="checkout-totals border-t border-slate-200 pt-4 space-y-2 text-xs">
                         <div class="flex items-center justify-between text-slate-600">
                             <span>Cart Subtotal</span>
                             <span class="font-semibold text-slate-900 tabular-nums">৳@Cart.Total.ToString("N0")</span>
