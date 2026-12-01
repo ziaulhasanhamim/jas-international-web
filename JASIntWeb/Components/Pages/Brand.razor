@@ -1,14 +1,14 @@
 @inject JASIntWeb.Services.CatalogContentRenderer ContentRenderer
 @page "/brand/{Slug}"
 @using JASIntWeb.Persistence
-@using JASIntWeb.Persistence.Entities
 @using BrandEntity = JASIntWeb.Persistence.Entities.Brand
 @using JASIntWeb.Services
 @using JASIntWeb.Services.Seo
+@using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject CatalogService Catalog
 @inject ISeoService Seo
-@inject NavigationManager Nav
 
 @if (brand is null)
 {
@@ -23,17 +23,20 @@
 }
 else
 {
+    const int pageSize = 24;
+    var isFiltered = !string.IsNullOrWhiteSpace(CategorySlug) || !string.IsNullOrWhiteSpace(Sort) || Page > 1;
     var pageTitle = !string.IsNullOrWhiteSpace(brand.MetaTitle) ? brand.MetaTitle : Seo.BuildBrandTitle(brand.Name);
     var metaDesc = !string.IsNullOrWhiteSpace(brand.MetaDescription) ? brand.MetaDescription : AdminSeoText.BrandDescription(brand.Name, brand.Description);
     var canonical = $"/brand/{brand.Slug}";
+    var robots = isFiltered ? "noindex,follow" : "index,follow";
     var introduction = !string.IsNullOrWhiteSpace(brand.IntroText) ? brand.IntroText
         : !string.IsNullOrWhiteSpace(brand.Description) ? brand.Description
-        : $"Shop authentic {brand.Name} products with official brand warranty, nationwide cash on delivery, and showroom support in Khulna.";
+        : $"Explore authentic {brand.Name} gadgets and accessories at JAS International with official warranty and nationwide cash on delivery in Bangladesh.";
 
     var crumbs = new (string Name, string Url)[]
     {
         ("Home", Seo.PublicBaseUrl),
-        ("Brands", $"{Seo.PublicBaseUrl}/products"),
+        ("Products", $"{Seo.PublicBaseUrl}/products"),
         (brand.Name, $"{Seo.PublicBaseUrl}{canonical}")
     };
 
@@ -41,7 +44,7 @@ else
         Name: p.Name,
         Url: Seo.BuildAbsoluteUrl($"/product/{p.Slug}"),
         Price: p.Price,
-        Image: (string?)Seo.BuildAbsoluteUrl(p.MainImage)
+        Image: (string?)Seo.BuildAbsoluteUrl(p.Image)
     ));
 
     var jsonLdList = new[]
@@ -53,169 +56,208 @@ else
     <SeoHead Title="@pageTitle"
              Description="@metaDesc"
              CanonicalPath="@canonical"
+             Robots="@robots"
              OgImage="@(brand.OgImageUrl ?? brand.LogoUrl)"
+             PrevUrl="@(Page > 1 ? BuildBrandUrl(CategorySlug, Sort, Page == 2 ? null : Page - 1) : null)"
+             NextUrl="@(Page * pageSize < total ? BuildBrandUrl(CategorySlug, Sort, Page + 1) : null)"
              JsonLd="jsonLdList" />
 
     <div class="shop-container py-8">
         <!-- Breadcrumb Navigation -->
-        <nav class="flex items-center gap-2 text-xs text-slate-400 mb-6" aria-label="Breadcrumb">
-            <a href="/" class="hover:text-blue-600 transition">Home</a>
-            <span>/</span>
-            <a href="/products" class="hover:text-blue-600 transition">Brands</a>
-            <span>/</span>
-            <span class="font-semibold text-slate-800">@brand.Name</span>
+        <nav class="flex items-center gap-2 text-xs text-slate-500 mb-6" aria-label="Breadcrumb">
+            <a href="/" class="hover:text-blue-600 transition-colors motion-reduce:transition-none">Home</a>
+            <span aria-hidden="true" class="text-slate-300">/</span>
+            <a href="/products" class="hover:text-blue-600 transition-colors motion-reduce:transition-none">Products</a>
+            <span aria-hidden="true" class="text-slate-300">/</span>
+            <span aria-current="page" class="font-semibold text-slate-900">@brand.Name</span>
         </nav>
 
-        <!-- Brand Header Banner -->
-        <div class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 mb-8 shadow-xs">
+        <!-- Brand Header -->
+        <div class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 mb-6 shadow-xs">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-                <div class="flex items-center gap-5">
+                <div class="flex items-start sm:items-center gap-5">
                     @if (!string.IsNullOrWhiteSpace(brand.LogoUrl))
                     {
-                        <div class="size-20 rounded-2xl border border-slate-100 bg-slate-50 p-2 flex items-center justify-center shrink-0">
+                        <div class="size-16 sm:size-20 rounded-2xl border border-slate-100 bg-slate-50 p-2.5 flex items-center justify-center shrink-0">
                             <PictureImage Src="@brand.LogoUrl" Alt="@($"{brand.Name} Logo")" Class="max-h-full max-w-full object-contain" Width="80" Height="80" />
                         </div>
                     }
                     <div>
-                        <div class="flex items-center gap-2 mb-1">
+                        <div class="flex flex-wrap items-center gap-2 mb-1.5">
                             <span class="text-[11px] font-bold uppercase tracking-widest text-blue-600">OFFICIAL BRAND SHOWCASE</span>
-                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-600/20">
+                            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200/80">
                                 100% Genuine
                             </span>
                         </div>
                         <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
-                            @brand.Name in Bangladesh
+                            @brand.Name Products &amp; Price in Bangladesh
                         </h1>
-                        <div class="catalog-content text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
+                        <div class="catalog-content text-xs sm:text-sm text-slate-600 mt-2 max-w-2xl leading-relaxed">
                             @((MarkupString)ContentRenderer.Render(introduction))
                         </div>
                     </div>
                 </div>
 
-                <div class="flex sm:flex-col items-center sm:items-end gap-2 text-xs text-slate-500 shrink-0">
-                    <span class="font-bold text-slate-900 text-lg">@products.Count</span>
-                    <span>Available Model@(products.Count == 1 ? "" : "s")</span>
+                <div class="flex sm:flex-col items-baseline sm:items-end gap-1.5 text-xs text-slate-500 shrink-0">
+                    <span class="font-bold text-slate-900 text-lg tabular-nums">@total</span>
+                    <span>Available Model@(total == 1 ? "" : "s")</span>
                 </div>
             </div>
         </div>
 
+        <!-- Category Chips & Sort Bar -->
+        @if (total > 0 || brandCategories.Count > 1 || !string.IsNullOrWhiteSpace(CategorySlug))
+        {
+            <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                    <a href="@BuildBrandUrl(null, Sort, null)"
+                       class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors motion-reduce:transition-none @(string.IsNullOrWhiteSpace(CategorySlug) ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:border-slate-300")">
+                        All @brand.Name
+                    </a>
+                    @foreach (var cat in brandCategories)
+                    {
+                        var isCatActive = string.Equals(CategorySlug, cat.Slug, StringComparison.OrdinalIgnoreCase);
+                        <a href="@BuildBrandUrl(cat.Slug, Sort, null)"
+                           class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors motion-reduce:transition-none @(isCatActive ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:border-slate-300")">
+                            @cat.Name
+                        </a>
+                    }
+                </div>
+
+                <form method="get" class="flex items-center gap-2 shrink-0">
+                    @if (!string.IsNullOrWhiteSpace(CategorySlug))
+                    {
+                        <input type="hidden" name="category" value="@CategorySlug" />
+                    }
+                    <select name="sort" data-auto-submit class="field w-auto text-xs py-2">
+                        <option value="" selected="@(string.IsNullOrWhiteSpace(Sort) || Sort == "newest")">Sort: Newest First</option>
+                        <option value="price-low" selected="@(Sort == "price-low")">Price: Low to High</option>
+                        <option value="price-high" selected="@(Sort == "price-high")">Price: High to Low</option>
+                        <option value="name" selected="@(Sort == "name")">Sort: Name</option>
+                    </select>
+                </form>
+            </div>
+        }
+
         <!-- Product Grid -->
         @if (products.Count == 0)
         {
-            <div class="rounded-2xl border border-dashed border-slate-200 p-12 text-center">
-                <p class="text-sm font-semibold text-slate-600">No active products found for @brand.Name at this time.</p>
-                <p class="text-xs text-slate-400 mt-1">Check back soon as new shipments arrive regularly.</p>
+            <div class="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
+                <p class="text-sm font-semibold text-slate-700">No active products found for @brand.Name at this time.</p>
+                <p class="text-xs text-slate-500 mt-1">Check back soon as new shipments arrive regularly.</p>
                 <a href="/products" class="btn-primary mt-4 inline-block text-xs">View All Products</a>
             </div>
         }
         else
         {
-            <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 sm:gap-6">
-                @foreach (var p in products)
-                {
-                    <a href="/product/@p.Slug" class="shop-card group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-4 hover:border-blue-400 hover:shadow-md transition">
-                        <div>
-                            <div class="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-50 mb-3">
-                                <PictureImage Src="@p.MainImage"
-                                             Alt="@($"{p.Name} Price in Bangladesh")"
-                                             Loading="lazy"
-                                             Width="300"
-                                             Height="300"
-                                             Class="size-full object-contain p-2 group-hover:scale-105 transition duration-300" />
-                                @if (p.Stock <= 0)
-                                {
-                                    <span class="absolute top-2 left-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
-                                        Out of Stock
-                                    </span>
-                                }
-                            </div>
-                            <span class="text-[10px] uppercase font-bold tracking-wider text-slate-400">@brand.Name</span>
-                            <h2 class="text-xs sm:text-sm font-bold text-slate-800 line-clamp-2 mt-0.5 group-hover:text-blue-600 transition">
-                                @p.Name
-                            </h2>
-                        </div>
-                        <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <div>
-                                <span class="text-xs sm:text-sm font-bold text-slate-900">৳@p.Price.ToString("N0")</span>
-                                @if (p.ComparePrice.HasValue && p.ComparePrice.Value > p.Price)
-                                {
-                                    <span class="text-[10px] text-slate-400 line-through ml-1">৳@p.ComparePrice.Value.ToString("N0")</span>
-                                }
-                            </div>
-                            <span class="text-[11px] font-bold text-blue-600 group-hover:translate-x-0.5 transition">View →</span>
-                        </div>
-                    </a>
-                }
+            <ProductGrid Products="products" FormScope="brand" GridClass="grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-5" />
+        }
+
+        <!-- Pagination -->
+        @if (total > pageSize)
+        {
+            var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+            <div class="mt-10 flex items-center justify-between border-t border-slate-200 pt-6">
+                <div>
+                    @if (Page > 1)
+                    {
+                        <a href="@BuildBrandUrl(CategorySlug, Sort, Page == 2 ? null : Page - 1)" class="btn-secondary text-xs">
+                            ← Previous Page
+                        </a>
+                    }
+                </div>
+                <span class="text-xs font-semibold text-slate-500 tabular-nums">
+                    Page @Page of @totalPages
+                </span>
+                <div>
+                    @if (Page * pageSize < total)
+                    {
+                        <a href="@BuildBrandUrl(CategorySlug, Sort, Page + 1)" class="btn-secondary text-xs">
+                            Next Page →
+                        </a>
+                    }
+                </div>
             </div>
         }
 
         <!-- Bottom Rich SEO Content Block -->
         @if (!string.IsNullOrWhiteSpace(brand.BottomSeoCopy))
         {
-            <div class="mt-12 rounded-3xl border border-slate-200/70 bg-slate-50/50 p-6 sm:p-8 text-xs leading-relaxed text-slate-600 prose prose-slate max-w-none">
-                <div class="catalog-content">@((MarkupString)ContentRenderer.Render(brand.BottomSeoCopy))</div>
-            </div>
+            <section class="catalog-content mt-12 rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 text-xs leading-relaxed text-slate-600" aria-label="@brand.Name buying guide">
+                @((MarkupString)ContentRenderer.Render(brand.BottomSeoCopy))
+            </section>
         }
     </div>
 }
 
 @code {
     [Parameter] public string Slug { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "category")] public string? CategorySlug { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? Sort { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int Page { get; set; } = 1;
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
     private BrandEntity? brand;
     private List<ProductSummaryDto> products = [];
+    private List<BrandCategoryChip> brandCategories = [];
+    private int total;
 
     protected override async Task OnParametersSetAsync()
     {
+        Page = Math.Clamp(Page, 1, 10000);
         var cleanSlug = (Slug ?? "").Trim().ToLowerInvariant();
         await using var db = await DbFactory.CreateDbContextAsync();
         brand = await db.Brands.AsNoTracking()
             .FirstOrDefaultAsync(b => b.Slug == cleanSlug && !b.IsDeleted);
 
-        if (brand == null)
+        if (brand is null)
         {
-            if (HttpContext != null)
+            if (HttpContext is not null && !HttpContext.Response.HasStarted)
             {
                 HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             }
             return;
         }
 
-        var prods = await db.Products.AsNoTracking()
-            .Include(p => p.ProductVariants)
-            .Where(p => p.BrandId == brand.Id && !p.IsDeleted)
-            .OrderBy(p => p.Name)
+        var catFilter = string.IsNullOrWhiteSpace(CategorySlug) ? null : CategorySlug.Trim().ToLowerInvariant();
+        var sortValue = string.IsNullOrWhiteSpace(Sort) ? "newest" : Sort.Trim();
+
+        var categoryRows = await db.Products.AsNoTracking()
+            .Where(p => p.BrandId == brand.Id
+                && !p.IsDeleted
+                && p.Category != null
+                && !p.Category.IsDeleted
+                && (p.Category.ParentCategoryId == null || !p.Category.ParentCategory!.IsDeleted)
+                && p.ProductVariants.Any(v => v.IsActive && !v.IsDeleted))
+            .Select(p => new { p.Category!.Slug, p.Category.Name })
+            .Distinct()
             .ToListAsync();
 
-        products = prods.Select(p =>
-        {
-            var defaultVariant = p.ProductVariants
-                                .Where(v => v.IsActive && !v.IsDeleted)
-                                .OrderByDescending(v => v.IsDefault)
-                                .ThenBy(v => v.Id)
-                                .FirstOrDefault();
-            return new ProductSummaryDto
-            {
-                Id = p.Id,
-                Name = p.Name,
-                Slug = p.Slug,
-                MainImage = p.MainImageUrl,
-                Price = defaultVariant?.SellingPrice ?? 0m,
-                ComparePrice = defaultVariant?.CompareAtPrice,
-                Stock = defaultVariant != null ? 10 : 0
-            };
-        }).ToList();
+        brandCategories = categoryRows
+            .OrderBy(c => c.Name)
+            .Select(c => new BrandCategoryChip(c.Slug, c.Name))
+            .ToList();
+
+        (products, total) = await Catalog.SearchAsync(
+            category: catFilter,
+            term: null,
+            sort: sortValue,
+            min: null,
+            max: null,
+            page: Page,
+            pageSize: 24,
+            brand: brand.Slug);
     }
 
-    private sealed class ProductSummaryDto
+    private string BuildBrandUrl(string? category, string? sort, int? page)
     {
-        public int Id { get; init; }
-        public required string Name { get; init; }
-        public required string Slug { get; init; }
-        public required string MainImage { get; init; }
-        public decimal Price { get; init; }
-        public decimal? ComparePrice { get; init; }
-        public int Stock { get; init; }
+        var baseUri = $"/brand/{brand!.Slug}";
+        var query = new Dictionary<string, string?>();
+        if (!string.IsNullOrWhiteSpace(category)) query["category"] = category;
+        if (!string.IsNullOrWhiteSpace(sort)) query["sort"] = sort;
+        if (page.HasValue && page.Value > 1) query["page"] = page.Value.ToString();
+        return QueryHelpers.AddQueryString(baseUri, query);
     }
+
+    private sealed record BrandCategoryChip(string Slug, string Name);
 }

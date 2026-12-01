@@ -211,4 +211,41 @@ public class SitemapAndRobotsIntegrationTests : JasIntegrationTestBase
         await body.Should().Contain("data-cart-count");
         await body.Should().Contain("data-buy-now");
     }
+
+    [Test]
+    public async Task BrandPage_HasIndexableSeoMetadataAndCatalogLinksPointToBrandRoute()
+    {
+        var client = Factory.CreateClient();
+
+        var brandHtml = await client.GetStringAsync("/brand/apple");
+        await brandHtml.Should().Contain("name=\"robots\" content=\"index,follow\"");
+        await brandHtml.Should().Contain("rel=\"canonical\" href=\"https://www.jasinternational.com.bd/brand/apple\"");
+        await brandHtml.Should().Contain("Products &amp; Price in Bangladesh");
+
+        var filteredBrandHtml = await client.GetStringAsync("/brand/apple?sort=price-low");
+        await filteredBrandHtml.Should().Contain("name=\"robots\" content=\"noindex,follow\"");
+        await filteredBrandHtml.Should().Contain("rel=\"canonical\" href=\"https://www.jasinternational.com.bd/brand/apple\"");
+
+        var productsHtml = await client.GetStringAsync("/products");
+        await productsHtml.Should().Contain("href=\"/brand/apple\"");
+        await productsHtml.Should().NotContain("href=\"/products?brand=apple\"");
+    }
+
+    [Test]
+    public async Task ProductsBrandFilter_StandaloneRedirectsPermanently_WhileCombinedFiltersStayNoindex()
+    {
+        var noRedirectClient = Factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        var standaloneResp = await noRedirectClient.GetAsync("/products?brand=apple");
+        await ((int)standaloneResp.StatusCode).Should().BeEqualTo(301);
+        await (standaloneResp.Headers.Location?.ToString() ?? string.Empty).Should().BeEqualTo("/brand/apple");
+
+        var combinedResp = await noRedirectClient.GetAsync("/category/audio?brand=apple");
+        await ((int)combinedResp.StatusCode).Should().BeEqualTo(200);
+        var combinedHtml = await combinedResp.Content.ReadAsStringAsync();
+        await combinedHtml.Should().Contain("name=\"robots\" content=\"noindex,follow\"");
+    }
 }

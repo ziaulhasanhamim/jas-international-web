@@ -575,6 +575,9 @@ else if (isCategory)
 
 @code
 {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     [Parameter]
     public string? CategorySlug { get; set; }
     [SupplyParameterFromQuery(Name = "q")]
@@ -610,6 +613,32 @@ else if (isCategory)
         try
         {
             Page = Math.Clamp(Page, 1, 10000);
+            brands = await Catalog.BrandsAsync();
+
+            if (CategorySlug is null
+                && string.IsNullOrWhiteSpace(Query)
+                && string.IsNullOrWhiteSpace(TagSlug)
+                && string.IsNullOrWhiteSpace(Sort)
+                && !MinPrice.HasValue
+                && !MaxPrice.HasValue
+                && Page <= 1
+                && !string.IsNullOrWhiteSpace(BrandSlug))
+            {
+                var matchedBrand = brands.FirstOrDefault(b =>
+                    string.Equals(b.Slug, BrandSlug.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (matchedBrand is not null)
+                {
+                    var brandPath = $"/brand/{matchedBrand.Slug}";
+                    if (HttpContext is not null && !HttpContext.Response.HasStarted)
+                    {
+                        HttpContext.Response.Redirect(brandPath, permanent: true);
+                        return;
+                    }
+                    Nav.NavigateTo(brandPath, replace: true);
+                    return;
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(TagSlug))
             {
                 activeTag = await Catalog.GetTagBySlugAsync(TagSlug);
@@ -617,7 +646,6 @@ else if (isCategory)
             (products, total) = await Catalog.SearchAsync(CategorySlug, Query, Sort, MinPrice, MaxPrice, Page, pageSize: 18, brand: BrandSlug, tag: TagSlug);
 
             categories = await Catalog.CategoriesAsync();
-            brands = await Catalog.BrandsAsync();
             children = categories.Where(c => c.ParentId.HasValue)
                 .GroupBy(c => c.ParentId!.Value)
                 .ToDictionary(g => g.Key, g => g.ToList());
@@ -634,10 +662,10 @@ else if (isCategory)
         }
     }
 
-    private string CategoryUrl(string? slug) => FilterUrl(slug, BrandSlug, TagSlug);
-    private string CategoryRemovalUrl() => FilterUrl(null, BrandSlug, TagSlug);
-    private string BrandRemovalUrl() => FilterUrl(CategorySlug, null, TagSlug);
-    private string TagRemovalUrl() => FilterUrl(CategorySlug, BrandSlug, null);
+    private string CategoryUrl(string? slug) => BuildFilterUrl(slug, BrandSlug, TagSlug);
+    private string CategoryRemovalUrl() => BuildFilterUrl(null, BrandSlug, TagSlug);
+    private string BrandRemovalUrl() => BuildFilterUrl(CategorySlug, null, TagSlug);
+    private string TagRemovalUrl() => BuildFilterUrl(CategorySlug, BrandSlug, null);
 
     private string PriceRemovalUrl()
     {
@@ -662,13 +690,25 @@ else if (isCategory)
         return QueryHelpers.AddQueryString(baseUri, query);
     }
 
-    private string FilterUrl(string? catSlug, string? brand, string? tag = null)
+    private string FilterUrl(string? catSlug, string? brand) => BuildFilterUrl(catSlug, brand, TagSlug);
+
+    private string BuildFilterUrl(string? catSlug, string? brand, string? tag)
     {
+        if (catSlug is null
+            && !string.IsNullOrWhiteSpace(brand)
+            && string.IsNullOrWhiteSpace(Query)
+            && string.IsNullOrWhiteSpace(tag)
+            && string.IsNullOrWhiteSpace(Sort)
+            && !MinPrice.HasValue
+            && !MaxPrice.HasValue)
+        {
+            return $"/brand/{brand}";
+        }
+
         var baseUri = catSlug is null ? "/products" : $"/category/{catSlug}";
         var query = new Dictionary<string, string?>();
         if (!string.IsNullOrWhiteSpace(Query)) query["q"] = Query;
         if (!string.IsNullOrWhiteSpace(brand)) query["brand"] = brand;
-        tag ??= TagSlug;
         if (!string.IsNullOrWhiteSpace(tag)) query["tag"] = tag;
         if (!string.IsNullOrWhiteSpace(Sort)) query["sort"] = Sort;
         if (MinPrice.HasValue) query["min-price"] = MinPrice.Value.ToString();

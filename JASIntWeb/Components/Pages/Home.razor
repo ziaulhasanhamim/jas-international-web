@@ -93,7 +93,7 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 sm:gap-4">
                 @foreach (var b in featuredBrands.Take(8))
                 {
-                    <a href="/products?brand=@b.Slug"
+                    <a href="/brand/@b.Slug"
                        title="Browse @b.Name products"
                        class="group flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl border border-slate-200/90 bg-white hover:border-blue-500 transition-colors motion-reduce:transition-none text-center">
                         <div class="size-11 sm:size-12 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2 border border-slate-100">

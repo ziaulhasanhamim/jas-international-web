@@ -203,7 +203,7 @@ else
                     @if (!string.IsNullOrEmpty(product.BrandName))
                     {
                         <span class="text-slate-300">•</span>
-                        <a href="/products?brand=@product.BrandSlug" class="text-xs font-semibold text-slate-500 hover:text-blue-600 transition">
+                        <a href="/brand/@product.BrandSlug" class="text-xs font-semibold text-slate-500 hover:text-blue-600 transition-colors motion-reduce:transition-none">
                             @product.BrandName
                         </a>
                     }
