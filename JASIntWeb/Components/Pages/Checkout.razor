@@ -752,9 +752,17 @@
         CashOnDelivery
     }
 
+    [SupplyParameterFromQuery(Name = "variant")]
+    public int? VariantQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "qty")]
+    public int? QtyQuery { get; set; }
+
     private int currentStep = 1;
     private DeliverySettings? deliverySettings;
     private bool cartReady;
+    private bool variantAddedFromQuery;
+    private bool initiateCheckoutBrowserScanned;
     private bool isSubmitting;
     private string? error;
     private bool hasValidated;
@@ -817,6 +825,8 @@
         public decimal DeliveryFee { get; set; }
         public decimal Total { get; set; }
         public bool IsHubDistrict { get; set; }
+        public string? InitiateCheckoutEventId { get; set; }
+        public bool InitiateCheckoutSent { get; set; }
     }
 
     [PersistentState]
@@ -888,6 +898,8 @@
             deliveryFee = PersistedState.DeliveryFee;
             total = PersistedState.Total;
             isHubDistrict = PersistedState.IsHubDistrict;
+            initiateCheckoutEventId = PersistedState.InitiateCheckoutEventId;
+            initiateCheckoutSent = PersistedState.InitiateCheckoutSent;
             cartReady = true;
 
             _ = Task.Run(async () =>
@@ -986,7 +998,9 @@
                     CouponMessageIsSuccess = couponMessageIsSuccess,
                     DeliveryFee = deliveryFee,
                     Total = total,
-                    IsHubDistrict = isHubDistrict
+                    IsHubDistrict = isHubDistrict,
+                    InitiateCheckoutEventId = initiateCheckoutEventId,
+                    InitiateCheckoutSent = initiateCheckoutSent
                 };
             }
         }
@@ -994,22 +1008,61 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await Cart.SynchronizeBadgeAsync();
-        if (firstRender && string.IsNullOrWhiteSpace(appliedCouponCode))
+        if (firstRender)
         {
+            await Cart.SynchronizeBadgeAsync();
+
+            if (string.IsNullOrWhiteSpace(appliedCouponCode))
+            {
+                try
+                {
+                    var savedCoupon = await JS.InvokeAsync<string?>("localStorage.getItem", "jas_coupon");
+                    if (!string.IsNullOrWhiteSpace(savedCoupon))
+                    {
+                        couponInput = savedCoupon.Trim().ToUpperInvariant();
+                        await ApplyCoupon();
+                        StateHasChanged();
+                    }
+                }
+                catch
+                {
+                    // Ignore localStorage errors
+                }
+            }
+
+            if (VariantQuery is > 0 && !variantAddedFromQuery)
+            {
+                variantAddedFromQuery = true;
+                if (!Cart.Items.Any(i => i.VariantId == VariantQuery.Value))
+                {
+                    try
+                    {
+                        var qty = Math.Clamp(QtyQuery ?? 1, 1, 99);
+                        await JS.InvokeVoidAsync("window.jasAddToCart", VariantQuery.Value, qty, (int?)null);
+                        await Cart.RefreshAsync();
+                        UpdateDeliveryAndTotal();
+                        StateHasChanged();
+                        return;
+                    }
+                    catch
+                    {
+                        // Ignore JS cart interop errors during navigation teardown
+                    }
+                }
+            }
+        }
+
+        if (cartReady && Cart.Items.Count > 0 && !initiateCheckoutBrowserScanned && !string.IsNullOrWhiteSpace(initiateCheckoutEventId))
+        {
+            initiateCheckoutBrowserScanned = true;
             try
             {
-                var savedCoupon = await JS.InvokeAsync<string?>("localStorage.getItem", "jas_coupon");
-                if (!string.IsNullOrWhiteSpace(savedCoupon))
-                {
-                    couponInput = savedCoupon.Trim().ToUpperInvariant();
-                    await ApplyCoupon();
-                    StateHasChanged();
-                }
+                await using var metaModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/meta-tracking.js");
+                await metaModule.InvokeVoidAsync("scanDeclarativeEvents");
             }
             catch
             {
-                // Ignore localStorage errors
+                // Ignore JS module errors if tracking is unavailable
             }
         }
     }

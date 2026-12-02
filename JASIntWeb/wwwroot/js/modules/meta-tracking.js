@@ -23,8 +23,35 @@ export function hasMarketingConsent() {
     return getCookie('jas_cookie_consent') !== 'essential';
 }
 
+const FIRED_PURCHASES_KEY = 'jas_meta_fired_purchases';
+
+function getFiredPurchases() {
+    try {
+        const raw = localStorage.getItem(FIRED_PURCHASES_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function hasFiredPurchase(eventId) {
+    if (!eventId) return false;
+    return getFiredPurchases().includes(String(eventId));
+}
+
+function markPurchaseFired(eventId) {
+    if (!eventId) return;
+    try {
+        const id = String(eventId);
+        const existing = getFiredPurchases().filter(x => x !== id);
+        existing.push(id);
+        localStorage.setItem(FIRED_PURCHASES_KEY, JSON.stringify(existing.slice(-25)));
+    } catch {}
+}
+
 export function trackMeta(eventName, customData = {}, eventId = null) {
-    if (!hasMarketingConsent() || typeof window.fbq !== 'function') return;
+    if (!hasMarketingConsent() || typeof window.fbq !== 'function') return false;
     try {
         if (eventId) {
             window.fbq('track', eventName, customData, { eventID: String(eventId) });
@@ -32,8 +59,10 @@ export function trackMeta(eventName, customData = {}, eventId = null) {
             window.fbq('track', eventName, customData);
         }
         console.debug('[MetaPixel] Tracked:', eventName, customData, eventId ? `(eventID: ${eventId})` : '');
+        return true;
     } catch (err) {
         console.debug('[MetaPixel] Tracking failed:', err);
+        return false;
     }
 }
 
@@ -99,6 +128,9 @@ export function scanDeclarativeEvents() {
             }
             trackMeta('InitiateCheckout', icData, eventId);
         } else if (eventName === 'Purchase') {
+            if (eventId && hasFiredPurchase(eventId)) {
+                return;
+            }
             const purchaseData = {
                 value: Number.parseFloat(el.dataset.value ?? '0') || 0,
                 currency: el.dataset.currency ?? 'BDT',
@@ -113,7 +145,9 @@ export function scanDeclarativeEvents() {
             } catch (e) {
                 console.debug('[MetaTracking] Failed to parse purchase contents:', e);
             }
-            trackMeta('Purchase', purchaseData, eventId);
+            if (trackMeta('Purchase', purchaseData, eventId) && eventId) {
+                markPurchaseFired(eventId);
+            }
         }
     });
 }
@@ -233,4 +267,5 @@ export function revokeMetaConsent() {
 if (typeof window !== 'undefined') {
     window.jasGetAttribution = getAttribution;
     window.jasTrackMeta = trackMeta;
+    window.jasScanMetaEvents = scanDeclarativeEvents;
 }

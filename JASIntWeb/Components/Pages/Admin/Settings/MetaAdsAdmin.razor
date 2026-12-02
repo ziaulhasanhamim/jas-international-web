@@ -47,7 +47,7 @@
             </h2>
             <p class="text-xs text-slate-500">
                 Pixel ID: @(string.IsNullOrWhiteSpace(settings?.MetaPixelId) ? "Not Set" : settings.MetaPixelId) &bull;
-                Server CAPI: @(string.IsNullOrWhiteSpace(settings?.MetaAccessToken) ? "Missing Access Token" : "Connected (v19.0)") &bull;
+                Server CAPI: @(string.IsNullOrWhiteSpace(settings?.MetaAccessToken) ? "Missing Access Token" : $"Connected ({MetaAdsOptions.DefaultApiVersion})") &bull;
                 Tracking Status: @(settings?.MetaTrackingEnabled == true ? "Enabled" : "Paused")
             </p>
         </div>
@@ -109,6 +109,12 @@
                             Test Event Code (Optional)
                             <InputText @bind-Value="settings.MetaTestEventCode" class="shop-input font-mono" placeholder="e.g. TEST12345" />
                             <small>Found in Meta Events Manager &gt; Test Events tab. Leave blank for live production ads.</small>
+                        </label>
+
+                        <label class="shop-label">
+                            Meta Domain Verification Code (Optional)
+                            <InputText @bind-Value="settings.FacebookDomainVerification" class="shop-input font-mono" placeholder="e.g. abcdefghij1234567890" />
+                            <small>From Meta Business Settings &gt; Brand Safety &gt; Domains (the meta-tag <code class="bg-slate-100 px-1 rounded">content</code> value).</small>
                         </label>
                     </div>
                 </div>
@@ -269,6 +275,7 @@
             existing.MetaPixelId = string.IsNullOrWhiteSpace(settings.MetaPixelId) ? null : settings.MetaPixelId.Trim();
             existing.MetaAccessToken = string.IsNullOrWhiteSpace(settings.MetaAccessToken) ? null : settings.MetaAccessToken.Trim();
             existing.MetaTestEventCode = string.IsNullOrWhiteSpace(settings.MetaTestEventCode) ? null : settings.MetaTestEventCode.Trim();
+            existing.FacebookDomainVerification = string.IsNullOrWhiteSpace(settings.FacebookDomainVerification) ? null : settings.FacebookDomainVerification.Trim();
             existing.MetaTrackingEnabled = settings.MetaTrackingEnabled;
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             await Db.SaveChangesAsync();
@@ -291,15 +298,16 @@
         Nav.NavigateTo($"/admin/settings/meta-ads?test={status}&msg={Uri.EscapeDataString(msg)}");
     }
 
-    private string GetXmlFeedUrl()
-    {
-        var uri = new Uri(Nav.BaseUri);
-        return $"{uri.Scheme}://{uri.Authority}/api/feeds/meta-products.xml";
-    }
+    private string GetXmlFeedUrl() => BuildFeedUrl("/api/feeds/meta-products.xml");
 
-    private string GetCsvFeedUrl()
+    private string GetCsvFeedUrl() => BuildFeedUrl("/api/feeds/meta-products.csv");
+
+    private string BuildFeedUrl(string path)
     {
         var uri = new Uri(Nav.BaseUri);
-        return $"{uri.Scheme}://{uri.Authority}/api/feeds/meta-products.csv";
+        var url = $"{uri.Scheme}://{uri.Authority}{path}";
+        return !string.IsNullOrWhiteSpace(settings?.CatalogFeedToken)
+            ? $"{url}?token={Uri.EscapeDataString(settings.CatalogFeedToken)}"
+            : url;
     }
 }

@@ -1,0 +1,30 @@
+@using System.Text.Json
+@using JASIntWeb.Persistence.Entities
+
+@if (Order is not null && Order.Status != OrderStatus.Cancelled && Order.MarketingConsent)
+{
+    var contentIds = Order.Items
+        .Select(i => (!string.IsNullOrWhiteSpace(i.ProductVariant?.SKU) ? i.ProductVariant.SKU : $"V{i.ProductVariantId}").Trim().ToUpperInvariant())
+        .ToList();
+    var contents = Order.Items
+        .Select(i => new
+        {
+            id = (!string.IsNullOrWhiteSpace(i.ProductVariant?.SKU) ? i.ProductVariant.SKU : $"V{i.ProductVariantId}").Trim().ToUpperInvariant(),
+            quantity = i.Quantity,
+            item_price = i.UnitPrice
+        })
+        .ToList();
+
+    <div data-meta-event="Purchase"
+         data-event-id="@Order.PublicToken"
+         data-order-id="@Order.Id"
+         data-value="@Order.Total"
+         data-currency="BDT"
+         data-content-ids="@JsonSerializer.Serialize(contentIds)"
+         data-contents="@JsonSerializer.Serialize(contents)"
+         hidden></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Order? Order { get; set; }
+}

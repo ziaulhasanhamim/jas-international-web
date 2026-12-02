@@ -1,4 +1,5 @@
 @page "/lp/{Slug}"
+@using JASIntWeb.Client.Dtos
 @using JASIntWeb.Persistence
 @using JASIntWeb.Persistence.Entities
 @using JASIntWeb.Services
@@ -8,6 +9,7 @@
 @inject ISeoService Seo
 @inject NavigationManager Nav
 @inject IConfiguration Config
+@inject CampaignPricingService CampaignPricing
 @inject JASIntWeb.Services.Meta.IMetaConversionsApiService MetaApi
 
 @if (loading)
@@ -31,8 +33,13 @@ else if (product is null)
 else
 {
     var defaultVariant = product.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id).FirstOrDefault();
-    var price = defaultVariant?.SellingPrice ?? 0m;
-    var comparePrice = defaultVariant?.CompareAtPrice;
+    var regularPrice = defaultVariant?.SellingPrice ?? 0m;
+    var price = activeOffer is not null && activeOffer.EffectivePrice < regularPrice
+        ? activeOffer.EffectivePrice
+        : regularPrice;
+    var comparePrice = activeOffer is not null && activeOffer.EffectivePrice < regularPrice
+        ? (activeOffer.RegularPrice > regularPrice ? activeOffer.RegularPrice : regularPrice)
+        : defaultVariant?.CompareAtPrice;
     var discountPercent = comparePrice.HasValue && comparePrice.Value > price
         ? (int)Math.Round((comparePrice.Value - price) / comparePrice.Value * 100)
         : 0;
@@ -170,11 +177,13 @@ else
 
     private bool loading = true;
     private Product? product;
+    private ActiveCampaignDiscountDto? activeOffer;
     private string? viewContentEventId;
 
     protected override async Task OnParametersSetAsync()
     {
         loading = true;
+        activeOffer = null;
         try
         {
             var cleanSlug = (Slug ?? "").Trim().ToLowerInvariant();
@@ -194,11 +203,24 @@ else
             {
                 var defaultVariant = product.ProductVariants.FirstOrDefault(v => v.IsDefault && !v.IsDeleted && v.IsActive)
                     ?? product.ProductVariants.FirstOrDefault(v => !v.IsDeleted && v.IsActive);
+                if (defaultVariant != null)
+                {
+                    var offers = await CampaignPricing.ResolveVariantOffersAsync(
+                        [(product.Id, defaultVariant.Id, defaultVariant.SellingPrice, defaultVariant.CompareAtPrice)]);
+                    offers.TryGetValue(defaultVariant.Id, out activeOffer);
+                }
+
+                var effectivePrice = defaultVariant != null
+                    ? (activeOffer is not null && activeOffer.EffectivePrice < defaultVariant.SellingPrice
+                        ? activeOffer.EffectivePrice
+                        : defaultVariant.SellingPrice)
+                    : 0m;
+
                 var sku = (!string.IsNullOrWhiteSpace(defaultVariant?.SKU) ? defaultVariant.SKU : (defaultVariant != null ? $"V{defaultVariant.Id}" : $"P{product.Id}")).Trim().ToUpperInvariant();
                 viewContentEventId = $"vc_lp_{defaultVariant?.Id ?? product.Id}_{Guid.CreateVersion7():N}";
                 if (HttpContext != null && defaultVariant != null)
                 {
-                    _ = MetaApi.EnqueueViewContentEventAsync(sku, product.Name, product.Category?.Name, defaultVariant.SellingPrice, viewContentEventId, HttpContext);
+                    _ = MetaApi.EnqueueViewContentEventAsync(sku, product.Name, product.Category?.Name, effectivePrice, viewContentEventId, HttpContext);
                 }
             }
         }

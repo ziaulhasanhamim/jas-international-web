@@ -208,15 +208,7 @@ public static class CartEndpoints
 
                 if (metaApi != null)
                 {
-                    var variant = await db.ProductVariants.AsNoTracking()
-                        .Include(v => v.Product).ThenInclude(p => p!.Category)
-                        .FirstOrDefaultAsync(v => v.Id == vId);
-                    if (variant != null)
-                    {
-                        var sku = (!string.IsNullOrWhiteSpace(variant.SKU) ? variant.SKU : $"V{variant.Id}").Trim().ToUpperInvariant();
-                        var atcEventId = $"atc_{variant.Id}_{Guid.CreateVersion7():N}";
-                        await metaApi.EnqueueAddToCartEventAsync(sku, variant.Product?.Name ?? "Product", variant.Product?.Category?.Name, variant.SellingPrice, qty, atcEventId, context);
-                    }
+                    await TrackVariantAddToCartAsync(context, db, metaApi, vId, qty);
                 }
 
                 return cart;
@@ -304,26 +296,57 @@ public static class CartEndpoints
             SetCartCookie(context, cart.Token.Value);
         }
 
-        var variant = await db.ProductVariants.AsNoTracking()
-            .Include(v => v.Product).ThenInclude(p => p!.Category)
-            .FirstOrDefaultAsync(v => v.Id == variantId);
-
-        string? atcEventId = null;
-        string? sku = null;
-        if (variant != null)
+        var qty = line.Quantity > 0 ? line.Quantity : 1;
+        var tracked = await TrackVariantAddToCartAsync(context, db, metaApi, variantId, qty);
+        if (tracked is not null)
         {
-            sku = (!string.IsNullOrWhiteSpace(variant.SKU) ? variant.SKU : $"V{variant.Id}").Trim().ToUpperInvariant();
-            atcEventId = $"atc_{variant.Id}_{Guid.CreateVersion7():N}";
-            var qty = line.Quantity > 0 ? line.Quantity : 1;
-            await metaApi.EnqueueAddToCartEventAsync(sku, variant.Product?.Name ?? "Product", variant.Product?.Category?.Name, variant.SellingPrice, qty, atcEventId, context);
+            context.Response.Headers["X-Meta-Event-Id"] = tracked.Value.EventId;
+            context.Response.Headers["X-Meta-SKU"] = tracked.Value.Sku;
 
-            context.Response.Headers["X-Meta-Event-Id"] = atcEventId;
-            context.Response.Headers["X-Meta-SKU"] = sku;
-
-            cart = cart with { MetaEventId = atcEventId, AddedSku = sku };
+            cart = cart with { MetaEventId = tracked.Value.EventId, AddedSku = tracked.Value.Sku };
         }
 
         return Results.Ok(cart);
+    }
+
+    private static async Task<(string EventId, string Sku)?> TrackVariantAddToCartAsync(
+        HttpContext context,
+        AppDbContext db,
+        IMetaConversionsApiService metaApi,
+        int variantId,
+        int quantity)
+    {
+        var variant = await db.ProductVariants.AsNoTracking()
+            .Include(v => v.Product).ThenInclude(p => p!.Category)
+            .FirstOrDefaultAsync(v => v.Id == variantId);
+        if (variant is null)
+        {
+            return null;
+        }
+
+        var effectivePrice = variant.SellingPrice;
+        var campaignPricing = context.RequestServices.GetService<CampaignPricingService>();
+        if (campaignPricing is not null)
+        {
+            var offers = await campaignPricing.ResolveVariantOffersAsync(
+                [(variant.ProductId, variant.Id, variant.SellingPrice, variant.CompareAtPrice)]);
+            if (offers.TryGetValue(variant.Id, out var offer) && offer.EffectivePrice < effectivePrice)
+            {
+                effectivePrice = offer.EffectivePrice;
+            }
+        }
+
+        var sku = (!string.IsNullOrWhiteSpace(variant.SKU) ? variant.SKU : $"V{variant.Id}").Trim().ToUpperInvariant();
+        var atcEventId = $"atc_{variant.Id}_{Guid.CreateVersion7():N}";
+        await metaApi.EnqueueAddToCartEventAsync(
+            sku,
+            variant.Product?.Name ?? "Product",
+            variant.Product?.Category?.Name,
+            effectivePrice,
+            quantity,
+            atcEventId,
+            context);
+        return (atcEventId, sku);
     }
 
     public static async Task<IResult> Update(

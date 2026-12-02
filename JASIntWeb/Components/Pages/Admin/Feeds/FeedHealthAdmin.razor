@@ -4,9 +4,11 @@
 @using JASIntWeb.Persistence
 @using JASIntWeb.Persistence.Entities
 @using JASIntWeb.Services
+@using JASIntWeb.Services.Seo
 @using Microsoft.EntityFrameworkCore
 @inject AppDbContext Db
 @inject DeliverySettingsService SettingsService
+@inject ISeoService Seo
 @inject NavigationManager Nav
 
 <PageTitle>Catalog Feeds &amp; Sync Health — JAS Admin</PageTitle>
@@ -139,7 +141,7 @@
 
     private string GetFeedUrl(string relativePath)
     {
-        var baseUrl = "https://www.jasinternational.com.bd";
+        var baseUrl = Seo.PublicBaseUrl;
         if (!string.IsNullOrWhiteSpace(feedToken))
         {
             return $"{baseUrl}{relativePath}?token={Uri.EscapeDataString(feedToken)}";

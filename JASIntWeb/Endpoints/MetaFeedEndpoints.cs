@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using JASIntWeb.Persistence;
 using JASIntWeb.Services;
+using JASIntWeb.Services.Seo;
 using Microsoft.EntityFrameworkCore;
 
 namespace JASIntWeb.Endpoints;
@@ -49,6 +50,16 @@ public static class MetaFeedEndpoints
         return Results.Ok();
     }
 
+    private static string ResolveBaseUrl(IServiceProvider services)
+    {
+        var raw = services.GetService<ISeoService>()?.PublicBaseUrl;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            raw = "https://www.jasinternational.com.bd";
+        }
+        return raw.TrimEnd('/') + "/";
+    }
+
     private static async Task<IResult> HandleMetaXmlFeed(HttpContext context, IServiceScopeFactory scopeFactory)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -56,7 +67,7 @@ public static class MetaFeedEndpoints
         var tokenCheck = await ValidateTokenAsync(context, settingsSvc);
         if (tokenCheck is not Microsoft.AspNetCore.Http.HttpResults.Ok) return tokenCheck;
 
-        var baseUrl = "https://www.jasinternational.com.bd/";
+        var baseUrl = ResolveBaseUrl(scope.ServiceProvider);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var campaignPricing = scope.ServiceProvider.GetService<CampaignPricingService>();
 
@@ -185,7 +196,7 @@ public static class MetaFeedEndpoints
         var tokenCheck = await ValidateTokenAsync(context, settingsSvc);
         if (tokenCheck is not Microsoft.AspNetCore.Http.HttpResults.Ok) return tokenCheck;
 
-        var baseUrl = "https://www.jasinternational.com.bd/";
+        var baseUrl = ResolveBaseUrl(scope.ServiceProvider);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var campaignPricing = scope.ServiceProvider.GetService<CampaignPricingService>();
 
@@ -260,7 +271,7 @@ public static class MetaFeedEndpoints
         var tokenCheck = await ValidateTokenAsync(context, settingsSvc);
         if (tokenCheck is not Microsoft.AspNetCore.Http.HttpResults.Ok) return tokenCheck;
 
-        var baseUrl = "https://www.jasinternational.com.bd/";
+        var baseUrl = ResolveBaseUrl(scope.ServiceProvider);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var campaignPricing = scope.ServiceProvider.GetService<CampaignPricingService>();
 
