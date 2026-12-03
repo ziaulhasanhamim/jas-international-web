@@ -24,6 +24,9 @@ public class VisitorLog
 
     public string? Country { get; set; }
 
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string? RawLookupIp { get; set; }
+
     public string DeviceType { get; set; } = "Desktop"; // Mobile, Desktop, Tablet
 
     public string Browser { get; set; } = "Other"; // Chrome, Safari, etc.

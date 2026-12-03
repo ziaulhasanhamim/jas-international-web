@@ -16,15 +16,18 @@ public sealed class VisitorAnalyticsBackgroundWorker : BackgroundService
     private readonly IVisitorAnalyticsQueue _queue;
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ILogger<VisitorAnalyticsBackgroundWorker> _logger;
+    private readonly IIpGeolocationService? _geoLookup;
 
     public VisitorAnalyticsBackgroundWorker(
         IVisitorAnalyticsQueue queue,
         IDbContextFactory<AppDbContext> dbFactory,
-        ILogger<VisitorAnalyticsBackgroundWorker> logger)
+        ILogger<VisitorAnalyticsBackgroundWorker> logger,
+        IIpGeolocationService? geoLookup = null)
     {
         _queue = queue;
         _dbFactory = dbFactory;
         _logger = logger;
+        _geoLookup = geoLookup;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -82,6 +85,31 @@ public sealed class VisitorAnalyticsBackgroundWorker : BackgroundService
 
         try
         {
+            if (_geoLookup is not null)
+            {
+                foreach (var item in itemsToSave)
+                {
+                    if ((string.IsNullOrWhiteSpace(item.City) || string.IsNullOrWhiteSpace(item.Country))
+                        && !string.IsNullOrWhiteSpace(item.RawLookupIp))
+                    {
+                        var resolved = await _geoLookup.ResolveAsync(item.RawLookupIp, ct);
+                        if (resolved is not null)
+                        {
+                            if (string.IsNullOrWhiteSpace(item.City) && !string.IsNullOrWhiteSpace(resolved.City))
+                            {
+                                item.City = resolved.City;
+                            }
+                            if (string.IsNullOrWhiteSpace(item.Country) && !string.IsNullOrWhiteSpace(resolved.Country))
+                            {
+                                item.Country = resolved.Country;
+                            }
+                        }
+                    }
+
+                    item.RawLookupIp = null;
+                }
+            }
+
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
             await db.VisitorLogs.AddRangeAsync(itemsToSave, ct);
             await db.SaveChangesAsync(ct);

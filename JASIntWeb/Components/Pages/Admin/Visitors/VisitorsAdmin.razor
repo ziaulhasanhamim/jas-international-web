@@ -350,7 +350,7 @@
                                         </span>
                                     </td>
                                     <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">
-                                        @(string.IsNullOrEmpty(hit.City) ? (string.IsNullOrEmpty(hit.Country) ? "Unknown" : hit.Country) : $"{hit.City}, {hit.Country}")
+                                        @VisitorAnalyticsService.FormatLocationLabel(hit.City, hit.Country)
                                     </td>
                                     <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">
                                         <span class="truncate max-w-[150px] inline-block">@hit.ReferrerDomain</span>

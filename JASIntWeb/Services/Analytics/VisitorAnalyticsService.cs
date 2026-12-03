@@ -189,7 +189,7 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
 
             var topLocations = locationsRaw
                 .Select(l => new LocationMetric(
-                    string.IsNullOrEmpty(l.Country) ? (l.City ?? "Unknown") : $"{l.City ?? "Unknown"}, {l.Country}",
+                    FormatLocationLabel(l.City, l.Country),
                     l.Count,
                     Math.Round((double)l.Count / totalPageviews * 100.0, 1)))
                 .ToList();
@@ -273,5 +273,15 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
             _logger.LogWarning(ex, "Failed to get recent visitor activity from database.");
             return [];
         }
+    }
+
+    public static string FormatLocationLabel(string? city, string? country)
+    {
+        var hasCity = !string.IsNullOrWhiteSpace(city);
+        var hasCountry = !string.IsNullOrWhiteSpace(country);
+        if (hasCity && hasCountry) return $"{city}, {country}";
+        if (hasCity) return city!;
+        if (hasCountry) return country!;
+        return "Unknown";
     }
 }

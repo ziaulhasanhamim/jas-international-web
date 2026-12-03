@@ -1,62 +1,95 @@
 @page "/terms"
 @attribute [Microsoft.AspNetCore.OutputCaching.OutputCache(PolicyName = "StaticPages")]
 @inject JASIntWeb.Services.Seo.ISeoService Seo
+@inject JASIntWeb.Services.DeliverySettingsService DeliverySettingsSvc
 
 <SeoHead Title="Terms of Service | JAS International"
-         Description="Review the terms and conditions governing purchases, deliveries, warranties, and orders placed at JAS International."
+         Description="Review the terms and conditions governing purchases, deliveries, payments, warranties, and orders placed at JAS International."
          CanonicalPath="/terms"
          OgImage="/jas-og-card.png" />
 
 <div class="shop-container py-10 max-w-4xl mx-auto">
     <div class="mb-8">
-        <span class="text-xs font-bold uppercase tracking-widest text-blue-600 block mb-2">LEGAL AGREEMENT</span>
+        <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600 block mb-2">LEGAL AGREEMENT</span>
         <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mb-2">Terms of Service</h1>
-        <p class="text-xs text-slate-500">Last updated: January 2026 · JAS International (Khulna, Bangladesh)</p>
+        <p class="text-xs text-slate-500">Last updated: December 2026 · JAS International (3rd Floor, Khulna Shopping Complex, Khulna)</p>
     </div>
 
-    <div class="prose prose-slate max-w-none rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-10 shadow-xs space-y-6 text-sm text-slate-700 leading-relaxed">
+    <div class="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-10 shadow-xs space-y-6 text-sm text-slate-700 leading-relaxed">
         <section>
             <h2 class="text-base font-bold text-slate-900 mb-2">1. Overview and Acceptance</h2>
             <p>
-                Welcome to JAS International ("we", "us", or "our"). By accessing our website, browsing our product catalog, or placing an order, you agree to be bound by the terms and conditions outlined herein. If you do not agree with any part of these terms, please refrain from using our services.
+                Welcome to JAS International ("we", "us", or "our"). By browsing our catalog, creating an account, or placing an order online or at our Khulna showroom, you agree to these Terms of Service along with our <a href="/warranty-returns" class="text-blue-600 font-semibold underline">Warranty &amp; Return Policy</a> and <a href="/privacy" class="text-blue-600 font-semibold underline">Privacy Policy</a>.
             </p>
         </section>
 
         <section>
             <h2 class="text-base font-bold text-slate-900 mb-2">2. Pricing &amp; Product Availability</h2>
             <p>
-                All prices are stated in Bangladeshi Taka (BDT / ৳) and include applicable trade taxes unless explicitly noted. We strive to display accurate pricing and stock counts; however, in the rare event of a technical typographical error or sudden supplier stock exhaustion, JAS International reserves the right to cancel or adjust an order prior to dispatch with immediate notification and full refund of any deposits paid.
+                All product prices are stated in Bangladeshi Taka (BDT / ৳). While we keep stock and pricing updated in real time, in the rare event of a pricing error, listing mistake, or sudden inventory depletion, JAS International reserves the right to cancel or adjust an order prior to dispatch and promptly refund any advance payment received.
             </p>
         </section>
 
         <section>
-            <h2 class="text-base font-bold text-slate-900 mb-2">3. Orders and Deliveries</h2>
+            <h2 class="text-base font-bold text-slate-900 mb-2">3. Orders &amp; Deliveries</h2>
             <p>
-                Orders placed via our website are subject to telephone or SMS verification. Delivery fees are fixed at ৳80 within Khulna metropolitan area and ৳130 for destinations outside Khulna. Delivery times provided (24 hours Khulna, 2-4 business days nationwide) are estimates and may occasionally experience minor delays due to adverse weather or courier logistics.
+                Online orders may be verified by phone or SMS before dispatch. Current standard delivery rates are
+                <strong class="text-slate-900 tabular-nums">৳@settings.HubCityFee.ToString("N0")</strong> inside @settings.HubDistrict (typically within 24 hours) and
+                <strong class="text-slate-900 tabular-nums">৳@settings.OutsideFee.ToString("N0")</strong> for other districts across Bangladesh (typically 2–4 business days via courier).
+                @if (settings.FreeDeliveryThreshold is > 0m)
+                {
+                    <span>Orders of <strong class="text-slate-900 tabular-nums">৳@settings.FreeDeliveryThreshold.Value.ToString("N0")</strong> or more qualify for free standard delivery.</span>
+                }
+                Exact delivery fees and timelines are always shown at checkout before order confirmation.
             </p>
         </section>
 
         <section>
             <h2 class="text-base font-bold text-slate-900 mb-2">4. Payment Terms</h2>
             <p>
-                We accept Cash on Delivery (COD), direct store payments at our Khulna showroom, and authorized digital payment channels. Full payment must be settled upon receiving the package from the courier representative.
+                We support Cash on Delivery (COD), direct showroom payments at Khulna Shopping Complex, and verified digital payment channels (bKash / Nagad).
+                @if (settings.RequireAdvanceForCOD && settings.AdvanceAmount > 0m)
+                {
+                    <span>For courier COD orders outside @settings.HubDistrict, an advance booking confirmation of <strong class="text-slate-900 tabular-nums">৳@settings.AdvanceAmount.ToString("N0")</strong> may be required prior to dispatch, with the remaining balance payable to the courier upon delivery.</span>
+                }
+                else
+                {
+                    <span>Any remaining order balance must be settled with the courier representative upon delivery.</span>
+                }
             </p>
         </section>
 
         <section>
-            <h2 class="text-base font-bold text-slate-900 mb-2">5. Showroom &amp; Jurisdiction</h2>
+            <h2 class="text-base font-bold text-slate-900 mb-2">5. Warranties &amp; Returns</h2>
             <p>
-                Any legal disputes relating to commercial transactions with JAS International shall fall under the jurisdiction of the competent courts in Khulna, Bangladesh.
+                Eligible products are covered under our 7-Day Replacement Guarantee for out-of-box manufacturing defects and applicable official brand warranties. Full eligibility requirements and claim procedures are detailed in our <a href="/warranty-returns" class="text-blue-600 font-semibold underline">Warranty &amp; Return Policy</a>.
             </p>
         </section>
 
         <section>
-            <h2 class="text-base font-bold text-slate-900 mb-2">6. Customer Support &amp; Official Notice</h2>
+            <h2 class="text-base font-bold text-slate-900 mb-2">6. Showroom &amp; Jurisdiction</h2>
             <p>
-                <!--email_off-->
-                For official communications, corporate inquiries, or customer support, please contact us at <a href="mailto:info@jasinternational.com.bd" class="text-blue-600 font-semibold underline">info@jasinternational.com.bd</a> or phone <a href="tel:01711465078" class="text-blue-600 font-semibold underline">01711465078</a>.
-                <!--/email_off-->
+                All transactions and commercial matters with JAS International are governed by the laws of Bangladesh under the jurisdiction of competent courts in Khulna, Bangladesh.
             </p>
+        </section>
+
+        <section>
+            <h2 class="text-base font-bold text-slate-900 mb-2">7. Official Contact</h2>
+            <!--email_off-->
+            <p>
+                Showroom: 3rd Floor, Khulna Shopping Complex, Dakbangla, Khulna - 9100.<br />
+                Email: <a href="mailto:info@jasinternational.com.bd" class="text-blue-600 font-semibold underline">info@jasinternational.com.bd</a> · Hotline: <a href="tel:01711465078" class="text-blue-600 font-semibold underline">01711465078</a>.
+            </p>
+            <!--/email_off-->
         </section>
     </div>
 </div>
+
+@code {
+    private DeliverySettings settings = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        settings = await DeliverySettingsSvc.GetSettingsAsync();
+    }
+}

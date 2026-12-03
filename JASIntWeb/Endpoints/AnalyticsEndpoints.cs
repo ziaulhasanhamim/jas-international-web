@@ -99,17 +99,7 @@ public static class AnalyticsEndpoints
             var anonymizedIp = UserAgentParser.AnonymizeIp(rawIp);
 
             // 5. Geo Headers (Cloudflare / Reverse Proxy)
-            string? city = null;
-            if (context.Request.Headers.TryGetValue("CF-IPCity", out var cfCity) && !string.IsNullOrWhiteSpace(cfCity))
-            {
-                city = cfCity.ToString().Trim();
-            }
-
-            string? country = null;
-            if (context.Request.Headers.TryGetValue("CF-IPCountry", out var cfCountry) && !string.IsNullOrWhiteSpace(cfCountry))
-            {
-                country = cfCountry.ToString().Trim();
-            }
+            var (city, country) = ResolveProxyGeo(context.Request.Headers);
 
             // 6. Device & User Agent Parsing
             var (deviceType, browser, os) = UserAgentParser.Parse(userAgent);
@@ -133,6 +123,7 @@ public static class AnalyticsEndpoints
                 IpAddress = anonymizedIp,
                 City = city,
                 Country = country,
+                RawLookupIp = (string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(country)) ? rawIp : null,
                 DeviceType = deviceType,
                 Browser = browser,
                 OperatingSystem = os,
@@ -174,5 +165,30 @@ public static class AnalyticsEndpoints
         }
 
         return httpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+    }
+
+    public static (string? City, string? Country) ResolveProxyGeo(IHeaderDictionary headers)
+    {
+        string? city = null;
+        foreach (var headerName in new[] { "CF-IPCity", "X-Vercel-IP-City", "CloudFront-Viewer-City", "X-Geo-City", "X-City" })
+        {
+            if (headers.TryGetValue(headerName, out var raw) && !string.IsNullOrWhiteSpace(raw))
+            {
+                city = IpGeolocationService.NormalizeLocationPart(raw.ToString());
+                if (city is not null) break;
+            }
+        }
+
+        string? country = null;
+        foreach (var headerName in new[] { "CF-IPCountry", "X-Vercel-IP-Country", "CloudFront-Viewer-Country", "X-Geo-Country" })
+        {
+            if (headers.TryGetValue(headerName, out var raw) && !string.IsNullOrWhiteSpace(raw))
+            {
+                country = IpGeolocationService.NormalizeCountryCode(raw.ToString());
+                if (country is not null) break;
+            }
+        }
+
+        return (city, country);
     }
 }

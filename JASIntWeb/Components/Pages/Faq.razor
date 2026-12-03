@@ -1,37 +1,43 @@
 @page "/faq"
 @attribute [Microsoft.AspNetCore.OutputCaching.OutputCache(PolicyName = "StaticPages")]
 @inject JASIntWeb.Services.Seo.ISeoService Seo
+@inject JASIntWeb.Services.DeliverySettingsService DeliverySettingsSvc
 
 @{
+    var hubFeeText = $"৳{settings.HubCityFee:N0}";
+    var outsideFeeText = $"৳{settings.OutsideFee:N0}";
+    var shippingAnswer = $"Delivery fee is {hubFeeText} within {settings.HubDistrict} (typically within 24 hours) and {outsideFeeText} across other districts in Bangladesh (typically 2 to 4 business days via courier)."
+        + (settings.FreeDeliveryThreshold is > 0m ? $" Free standard delivery applies on orders of ৳{settings.FreeDeliveryThreshold.Value:N0} or more." : string.Empty);
+
     var faqs = new (string Q, string A)[]
     {
-        ("What are the shipping charges and delivery timelines?", "Delivery fee is ৳80 within Khulna City (within 24 hours) and ৳130 for outside Khulna across all 64 districts of Bangladesh (2 to 4 business days via express courier)."),
-        ("Do you offer Cash on Delivery (COD)?", "Yes, we offer Cash on Delivery across all 64 districts of Bangladesh. You can inspect the outer packaging and pay the courier agent upon delivery."),
-        ("Are all products brand new and authentic?", "Every gadget sold at JAS International is 100% authentic, brand-new, and sealed in manufacturer packaging with official warranty."),
-        ("How does the 7-day replacement warranty work?", "If your device exhibits an inherent manufacturer hardware defect within 7 days of delivery, we issue an immediate replacement unit upon verification."),
-        ("Can I pick up my order directly from the Khulna showroom?", "Yes! You can pick up your order directly from our flagship store at Khulna Shopping Complex, 3rd Floor, Dakbangla, Khulna."),
-        ("How can I check the status of my order?", "Visit our Your Orders page (/orders) to view real-time fulfillment and tracking states.")
+        ("What are the shipping charges and delivery timelines?", shippingAnswer),
+        ("Do you offer Cash on Delivery (COD)?", "Yes, Cash on Delivery is available across Bangladesh. For orders outside our local hub, a partial advance courier confirmation may apply at checkout."),
+        ("Are all products brand new and authentic?", "Every gadget sold at JAS International is authentic, brand-new, and sealed in manufacturer packaging."),
+        ("How does the 7-day replacement warranty work?", "If a device has an out-of-box factory hardware defect within 7 days of delivery, bring or return it with original packaging for verification and replacement."),
+        ("Can I pick up my order directly from the Khulna showroom?", "Yes, you can pick up or test products in person at our showroom on the 3rd Floor of Khulna Shopping Complex, Dakbangla, Khulna."),
+        ("How can I check the status of my order?", "Visit /track-order with your Order ID and phone number, or view saved orders under /orders.")
     };
 
     var faqJsonLd = new[] { JASIntWeb.Services.Seo.JsonLdBuilder.BuildFaq(faqs) };
 }
 
 <SeoHead Title="Frequently Asked Questions (FAQ) | JAS International"
-         Description="Find answers to common questions regarding delivery fees (৳80 Khulna, ৳130 nationwide), Cash on Delivery, official warranty, and showroom pickup at JAS International."
+         Description="@($"Answers about delivery rates ({hubFeeText} {settings.HubDistrict}, {outsideFeeText} nationwide), Cash on Delivery, 7-day replacement warranty, and showroom pickup at JAS International.")"
          CanonicalPath="/faq"
          OgImage="/jas-og-card.png"
          JsonLd="faqJsonLd" />
 
 <div class="shop-container py-10 max-w-4xl mx-auto">
     <div class="text-center mb-10">
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-600/20 mb-3">
-            CUSTOMER HELP CENTER
+        <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600 block mb-2">
+            HELP CENTER
         </span>
         <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mb-3">
             Frequently Asked Questions
         </h1>
-        <p class="text-sm sm:text-base text-slate-600 max-w-xl mx-auto">
-            Everything you need to know about purchasing, shipping rates, warranty policies, and showroom visits.
+        <p class="text-sm sm:text-base text-slate-600 max-w-xl mx-auto leading-relaxed">
+            Common answers about shipping rates, Cash on Delivery, warranty claims, and visiting our Khulna showroom.
         </p>
     </div>
 
@@ -40,13 +46,17 @@
         <details class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs group" open>
             <summary class="font-bold text-slate-900 text-base cursor-pointer flex items-center justify-between list-none">
                 <span>What are the shipping charges and delivery timelines?</span>
-                <span class="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+                <span class="text-slate-400 group-open:rotate-180 transition-transform motion-reduce:transition-none">⌄</span>
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
                 <p>We deliver nationwide across Bangladesh:</p>
                 <ul class="list-disc pl-5 mt-2 space-y-1">
-                    <li><strong>Inside Khulna City:</strong> Delivery charge is ৳80. Orders are delivered within 24 hours.</li>
-                    <li><strong>Outside Khulna (All Districts):</strong> Delivery charge is ৳130 via nationwide express courier. Delivery takes 2 to 4 business days.</li>
+                    <li><strong>Inside @settings.HubDistrict:</strong> Delivery charge is <span class="tabular-nums font-semibold">@hubFeeText</span> (typically within 24 hours).</li>
+                    <li><strong>Outside @settings.HubDistrict (All Districts):</strong> Delivery charge is <span class="tabular-nums font-semibold">@outsideFeeText</span> via express courier (typically 2 to 4 business days).</li>
+                    @if (settings.FreeDeliveryThreshold is > 0m)
+                    {
+                        <li><strong>Free Delivery:</strong> Orders of <span class="tabular-nums font-semibold">৳@settings.FreeDeliveryThreshold.Value.ToString("N0")</span> or above qualify for free standard shipping.</li>
+                    }
                 </ul>
             </div>
         </details>
@@ -55,10 +65,14 @@
         <details class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs group">
             <summary class="font-bold text-slate-900 text-base cursor-pointer flex items-center justify-between list-none">
                 <span>Do you offer Cash on Delivery (COD)?</span>
-                <span class="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+                <span class="text-slate-400 group-open:rotate-180 transition-transform motion-reduce:transition-none">⌄</span>
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                Yes! We offer 100% Cash on Delivery across Bangladesh. You can inspect the outer packaging and pay the courier agent upon delivery. For orders outside Khulna, a nominal advance courier booking deposit may be requested to confirm delivery commitment.
+                Yes, Cash on Delivery is available across Bangladesh. You pay the courier agent when your parcel arrives.
+                @if (settings.RequireAdvanceForCOD && settings.AdvanceAmount > 0m)
+                {
+                    <span>For orders outside @settings.HubDistrict, a booking confirmation advance of <span class="tabular-nums font-semibold">৳@settings.AdvanceAmount.ToString("N0")</span> may apply at checkout, with the rest payable on delivery.</span>
+                }
             </div>
         </details>
 
@@ -66,10 +80,10 @@
         <details class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs group">
             <summary class="font-bold text-slate-900 text-base cursor-pointer flex items-center justify-between list-none">
                 <span>Are all products brand new and authentic?</span>
-                <span class="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+                <span class="text-slate-400 group-open:rotate-180 transition-transform motion-reduce:transition-none">⌄</span>
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                Absolutely. Every gadget sold at JAS International is 100% authentic, brand-new, and sealed in manufacturer packaging. We never sell clones, replicas, or refurbished items unless explicitly labeled as pre-owned in a separate clearance category.
+                Yes. Every gadget sold at JAS International is authentic, brand-new, and factory-sealed. We do not sell clones or counterfeit accessories.
             </div>
         </details>
 
@@ -77,10 +91,10 @@
         <details class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs group">
             <summary class="font-bold text-slate-900 text-base cursor-pointer flex items-center justify-between list-none">
                 <span>How does the 7-day replacement warranty work?</span>
-                <span class="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+                <span class="text-slate-400 group-open:rotate-180 transition-transform motion-reduce:transition-none">⌄</span>
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                If your device exhibits an inherent manufacturer hardware defect within 7 days of delivery, you can bring it to our Khulna showroom or ship it back to us for verification. Upon diagnosis of a factory defect (without physical or liquid damage), we issue an immediate replacement unit.
+                If a device develops a factory hardware defect within 7 days of delivery, bring it to our Khulna showroom or coordinate courier inspection with us. Once verified (without physical or liquid damage), we issue a replacement unit. See full details on our <a href="/warranty-returns" class="text-blue-600 font-semibold underline">Warranty &amp; Returns</a> page.
             </div>
         </details>
 
@@ -88,10 +102,10 @@
         <details class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs group">
             <summary class="font-bold text-slate-900 text-base cursor-pointer flex items-center justify-between list-none">
                 <span>Can I pick up my order directly from the Khulna showroom?</span>
-                <span class="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+                <span class="text-slate-400 group-open:rotate-180 transition-transform motion-reduce:transition-none">⌄</span>
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                Yes! You are always welcome to pick up your order directly from our store located at <strong>Khulna Shopping Complex, 3rd Floor</strong>, Dakbangla, Khulna. You can test the gadget in person and complete payment at the counter.
+                Yes. Visit our physical store at <strong>3rd Floor, Khulna Shopping Complex</strong>, Dakbangla, Khulna to inspect products and complete your purchase in person.
             </div>
         </details>
 
@@ -99,27 +113,36 @@
         <details class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs group">
             <summary class="font-bold text-slate-900 text-base cursor-pointer flex items-center justify-between list-none">
                 <span>How can I check the status of my order?</span>
-                <span class="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+                <span class="text-slate-400 group-open:rotate-180 transition-transform motion-reduce:transition-none">⌄</span>
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                Visit our <a href="/orders" class="text-blue-600 font-semibold underline">Your Orders</a> page. All previous orders placed on your device or linked to your customer account appear automatically with real-time fulfillment states.
+                Use <a href="/track-order" class="text-blue-600 font-semibold underline">Track Order</a> with your Order ID and phone number, or view saved order history in <a href="/orders" class="text-blue-600 font-semibold underline">Your Orders</a>.
             </div>
         </details>
     </div>
 
     <!-- Still Have Questions Banner -->
-    <div class="mt-12 rounded-3xl bg-slate-900 text-white p-8 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6">
+    <div class="mt-12 rounded-2xl bg-[#16181d] border border-slate-800 text-white p-7 sm:p-8 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6">
         <div>
-            <h3 class="text-lg font-bold">Have a specific question not covered here?</h3>
-            <p class="text-xs text-slate-400 mt-1">Our customer support specialists are ready to help you anytime.</p>
+            <h3 class="text-lg font-bold text-white">Still have a question?</h3>
+            <p class="text-xs text-slate-300 mt-1">Talk directly with our Khulna showroom support team.</p>
         </div>
         <div class="flex items-center gap-3 shrink-0">
-            <a href="tel:01711465078" class="btn-primary !bg-white !text-slate-950 hover:!bg-slate-100 !px-4 !py-2 text-xs font-semibold">
+            <a href="tel:01711465078" class="inline-flex items-center justify-center rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-slate-100 transition-colors motion-reduce:transition-none">
                 Call 01711465078
             </a>
-            <a href="/contact" class="btn-secondary !bg-white/10 !text-white !border-white/20 hover:!bg-white/20 !px-4 !py-2 text-xs">
-                Send Inquiry
+            <a href="/contact" class="inline-flex items-center justify-center rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/[0.08] transition-colors motion-reduce:transition-none">
+                Contact Form
             </a>
         </div>
     </div>
 </div>
+
+@code {
+    private DeliverySettings settings = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        settings = await DeliverySettingsSvc.GetSettingsAsync();
+    }
+}

@@ -222,6 +222,11 @@ internal static class ServiceCollectionExtensions
     private static void AddCommerce(WebApplicationBuilder builder)
     {
         builder.Services.AddHttpClient();
+        builder.Services.AddHttpClient("GeoIP", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(2);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("JASIntWeb-Analytics/1.0");
+        }).RemoveAllLoggers();
         builder.Services.AddHttpClient("MetaCAPI", client => client.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
         builder.Services.AddHttpClient("Brevo", client => client.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
         builder.Services.AddHttpContextAccessor();
@@ -229,6 +234,7 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddSingleton<IMetaCapiQueue, MetaCapiQueue>();
         builder.Services.AddHostedService<MetaCapiBackgroundWorker>();
         builder.Services.AddScoped<IMetaConversionsApiService, MetaConversionsApiService>();
+        builder.Services.AddSingleton<IIpGeolocationService, IpGeolocationService>();
         builder.Services.AddSingleton<IVisitorAnalyticsQueue, VisitorAnalyticsQueue>();
         builder.Services.AddHostedService<VisitorAnalyticsBackgroundWorker>();
         builder.Services.AddHostedService<CartCleanupBackgroundService>();
