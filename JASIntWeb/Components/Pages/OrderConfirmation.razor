@@ -33,20 +33,21 @@
 
         var awaitingPayment = OrderPaymentState.IsAwaitingVerification(order);
         var isPaymentVerified = OrderPaymentState.IsVerified(order);
-        var headline = order.Status == OrderStatus.Cancelled ? "Order cancelled"
-            : awaitingPayment ? "Awaiting payment verification"
-            : order.Status switch
+        var codBalance = OrderPaymentState.BalanceAfterBkash(order);
+        var headline = order.Status switch
             {
+                OrderStatus.Cancelled => "Order cancelled",
                 OrderStatus.Delivered => "Order delivered",
                 OrderStatus.InTransit => "On the way",
                 OrderStatus.Processing => "Preparing your order",
-                _ => "Order placed"
+                _ => awaitingPayment ? "Awaiting payment verification" : "Order placed"
             };
 
         <div id="live-order-tracker"
              data-order-id="@order.PublicToken"
              data-current-status="@order.Status"
              data-payment-verified="@(isPaymentVerified ? "true" : "false")"
+             data-order-updated-at="@((order.UpdatedAt ?? order.CreatedAt).ToString("O"))"
              data-clear-cart="true"
              data-record-order-id="@order.Id"
              data-record-order-token="@order.PublicToken"
@@ -57,48 +58,27 @@
                 <h1 class="text-2xl font-bold text-slate-900">@headline</h1>
                 @if (awaitingPayment)
                 {
-                    <p class="mt-1 text-sm text-slate-600">We’re checking your payment details. Keep this link to check again later.</p>
+                    <p class="mt-1 text-sm text-slate-600">We’re checking your bKash payment. The payment status will update here.</p>
                 }
-                <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
+                <dl class="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
                     <div><dt class="text-slate-600">Order total</dt><dd class="font-semibold">৳@order.Total.ToString("N2")</dd></div>
-                    <div><dt class="text-slate-600">Verified payment</dt><dd class="font-semibold">৳@order.PaidAmount.ToString("N2")</dd></div>
+                    <div><dt class="text-slate-600">Payment</dt><dd class="font-semibold">@OrderPaymentState.Label(order)</dd></div>
+                    @if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled)
+                        && !OrderPaymentState.RequiresPaymentBeforeDispatch(order) && codBalance > 0m)
+                    {
+                        <div><dt class="text-slate-600">Pay on delivery</dt><dd class="font-semibold">৳@codBalance.ToString("N2")</dd></div>
+                    }
                 </dl>
             </header>
             <div class="p-4 sm:p-6">
-                <OrderProgress Status="order.Status" AwaitingPayment="awaitingPayment" />
+                <OrderProgress Status="order.Status" DeliveredAt="order.DeliveredAt" />
+                <OrderShipment Order="order" />
             </div>
             <details class="border-t border-slate-200 p-4 sm:p-6">
                 <summary class="cursor-pointer text-sm font-semibold">Order and delivery details</summary>
                 <div class="mt-4 space-y-4">
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                     <p class="text-xs text-slate-500">Placed @order.CreatedAt.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt") · Bangladesh time</p>
-                    <!-- Courier Tracking Banner if Available -->
-                    @if (!string.IsNullOrEmpty(order.CourierTrackingId) || !string.IsNullOrEmpty(order.CourierName))
-                    {
-                        <div class="mt-4 pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
-                            <div class="flex items-center gap-2">
-                                <Icon Name="truck" Class="size-4 text-blue-600 shrink-0" />
-                                <div>
-                                    <span class="text-slate-500">Courier Provider:</span>
-                                    <strong class="text-slate-900 ml-1">@(order.CourierName ?? "Standard Delivery")</strong>
-                                    @if (!string.IsNullOrEmpty(order.CourierTrackingId))
-                                    {
-                                        <span class="ml-2 font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 font-bold">
-                                            @order.CourierTrackingId
-                                        </span>
-                                    }
-                                </div>
-                            </div>
-
-                            @if (!string.IsNullOrEmpty(order.CourierTrackingUrl))
-                            {
-                                <a href="@order.CourierTrackingUrl" target="_blank" rel="noopener noreferrer" class="btn-secondary !py-1 !px-3 text-xs inline-flex items-center gap-1.5 shrink-0">
-                                    <span>Track Courier Parcel</span>
-                                    <span class="text-[10px]">↗</span>
-                                </a>
-                            }
-                        </div>
-                    }
                 </div>
 
                 <!-- Delivery Info Card -->
@@ -117,8 +97,8 @@
 
                     <div class="sm:text-right border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
                         <span class="text-slate-600 block">Payment</span>
-                        <strong>@(awaitingPayment ? "Awaiting verification" : isPaymentVerified ? "Verified" : order.Payments.Any(payment => payment.Method == PaymentMethod.Bkash) ? "Review payment" : "Cash on Delivery")</strong>
-                        @if (!string.IsNullOrEmpty(order.PaymentReferenceCode))
+                        <strong>@OrderPaymentState.Label(order)</strong>
+                        @if ((awaitingPayment || isPaymentVerified) && !string.IsNullOrEmpty(order.PaymentReferenceCode))
                         {
                             <p>Reference @order.PaymentReferenceCode</p>
                         }
@@ -165,15 +145,11 @@
                             <span>Total Amount</span>
                             <span class="text-blue-600 tabular-nums">৳@order.Total.ToString("N0")</span>
                         </div>
-                        @if (order.PaidAmount > 0)
+                        @if (isPaymentVerified)
                         {
                             <div class="flex justify-between text-xs font-semibold text-emerald-700">
-                                <span>Paid (Advance bKash)</span>
-                                <span class="tabular-nums">৳@order.PaidAmount.ToString("N0")</span>
-                            </div>
-                            <div class="flex justify-between text-xs font-semibold text-slate-700">
-                                <span>Balance Payable on Delivery</span>
-                                <span class="tabular-nums">৳@Math.Max(0, order.Total - order.PaidAmount).ToString("N0")</span>
+                                <span>Received by bKash</span>
+                                <span class="tabular-nums">৳@order.PaidAmount.ToString("N2")</span>
                             </div>
                         }
                     </div>

@@ -96,7 +96,7 @@
                             </div>
 
                             <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                                <span class="text-[11px] text-slate-400">@(o.PaidAmount > 0 ? $"bKash Paid (৳{o.PaidAmount:N0})" : "Payment Pending")</span>
+                                <span class="text-[11px] text-slate-400">@OrderPaymentState.Label(o)</span>
                                 @{
                                     var isVerified = o.PaidAmount > 0;
                                     var isCancelled = o.Status == OrderStatus.Cancelled;
@@ -163,6 +163,7 @@
                 accountOrders = await db.Orders.AsNoTracking()
                     .Where(o => o.UserId == userId.Value)
                     .Include(o => o.Items)
+                    .Include(o => o.Payments)
                     .OrderByDescending(o => o.CreatedAt)
                     .ToListAsync();
             }

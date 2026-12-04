@@ -553,16 +553,25 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
             .Include(o => o.DeliveryAddress)
             .Include(o => o.User)
             .SingleOrDefaultAsync(o => o.Id == id)) ?? throw new InvalidOperationException("Order not found.");
+        await db.Entry(order).ReloadAsync();
+        foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync();
         if (!Enum.TryParse<OrderStatus>(input.Status, out var status) || !Enum.IsDefined(status))
         {
             throw new InvalidOperationException("Invalid order status.");
         }
 
+        var trackingChanged = order.CourierName != input.CourierName
+            || order.CourierTrackingId != input.CourierTrackingId
+            || order.CourierTrackingUrl != input.CourierTrackingUrl
+            || order.ConsignmentId != input.ConsignmentId;
+        var codBalance = OrderPaymentState.BalanceAfterBkash(order);
+        if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled))
+            order.CodAmountToCollect = codBalance;
+
         order.CourierName = input.CourierName;
         order.CourierTrackingId = input.CourierTrackingId;
         order.CourierTrackingUrl = input.CourierTrackingUrl;
         order.ConsignmentId = input.ConsignmentId;
-        order.CodAmountToCollect = input.CodAmountToCollect;
         order.AdminNotes = input.AdminNotes;
 
         var statusChanged = status != order.Status;
@@ -580,6 +589,9 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
             {
                 throw new InvalidOperationException($"Invalid status transition from {order.Status} to {status}. Delivered or cancelled orders cannot be reopened.");
             }
+            if ((status is OrderStatus.InTransit or OrderStatus.Delivered) && OrderPaymentState.RequiresPaymentBeforeDispatch(order))
+                throw new InvalidOperationException("Resolve the bKash payment before dispatching or completing delivery.");
+
             if (status is OrderStatus.Delivered or OrderStatus.Cancelled)
             {
                 foreach (var item in order.Items.OrderBy(i => i.ProductVariantId))
@@ -605,10 +617,21 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
                         });
                     }
                 }
-                foreach (var payment in order.Payments.Where(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Pending))
+                var codPayment = status == OrderStatus.Delivered && codBalance > 0m
+                    ? order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Pending)
+                    : null;
+                if (status == OrderStatus.Delivered && codBalance > 0m)
                 {
-                    payment.Status = status == OrderStatus.Delivered ? PaymentStatus.Completed : PaymentStatus.Failed;
+                    if (codPayment is null)
+                    {
+                        codPayment = new Payment { OrderId = order.Id, Method = PaymentMethod.CashOnDelivery, Status = PaymentStatus.Completed };
+                        order.Payments.Add(codPayment);
+                    }
+                    codPayment.Amount = codBalance;
+                    codPayment.Status = PaymentStatus.Completed;
                 }
+                foreach (var payment in order.Payments.Where(p => p.Status == PaymentStatus.Pending))
+                    payment.Status = PaymentStatus.Failed;
             }
             order.Status = status;
             order.UpdatedAt = DateTimeOffset.UtcNow;
@@ -616,14 +639,22 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
             {
                 order.DeliveredAt = order.UpdatedAt;
             }
+            else if (status == OrderStatus.Cancelled)
+            {
+                order.CodAmountToCollect = 0m;
+            }
 
             db.OrderTimelineEvents.Add(new OrderTimelineEvent
             {
                 OrderId = order.Id,
                 Title = $"Status Updated: {status}",
-                Description = !string.IsNullOrWhiteSpace(order.CourierName)
-                    ? $"Fulfilled via {order.CourierName} (Tracking: {order.CourierTrackingId ?? "None"})."
-                    : "Order status updated by admin.",
+                Description = status switch
+                {
+                    OrderStatus.Delivered when codBalance > 0m => $"Delivery confirmed with ৳{codBalance:N2} collected from the customer.",
+                    OrderStatus.Cancelled when OrderPaymentState.IsVerified(order) => "Order cancelled and reserved stock released. Review the received payment for refund.",
+                    OrderStatus.Cancelled => "Order cancelled and reserved stock released.",
+                    _ => "Order status updated by admin."
+                },
                 Actor = "Admin Staff",
                 BadgeColor = status == OrderStatus.Delivered ? "emerald" : (status == OrderStatus.Cancelled ? "rose" : "blue")
             });
@@ -631,6 +662,20 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
         else
         {
             order.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        if (trackingChanged)
+        {
+            db.OrderTimelineEvents.Add(new OrderTimelineEvent
+            {
+                OrderId = order.Id,
+                Title = "Courier tracking updated",
+                Description = string.IsNullOrWhiteSpace(order.CourierTrackingId) && string.IsNullOrWhiteSpace(order.ConsignmentId)
+                    ? "Courier details updated."
+                    : $"{order.CourierName ?? "Courier"} · {order.CourierTrackingId ?? order.ConsignmentId}",
+                Actor = "Admin Staff",
+                BadgeColor = "blue"
+            });
         }
 
         await db.SaveChangesAsync();

@@ -36,47 +36,53 @@ export function initLiveOrderTracker() {
         return;
     }
 
-    const orderId = trackerEl.dataset.orderId;
-    const currentStatus = trackerEl.dataset.currentStatus;
-    const paymentVerified = trackerEl.dataset.paymentVerified;
-    if (!orderId || !currentStatus) return;
-
     cleanupOrderTracker();
 
-    try {
-        orderTrackerSse = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/sse`);
-        orderTrackerSse.onmessage = event => {
+    const { orderId, currentStatus, paymentVerified, orderUpdatedAt } = trackerEl.dataset;
+    if (!orderId || !currentStatus || currentStatus === 'Delivered' || currentStatus === 'Cancelled') return;
+
+    const endpoint = `/api/orders/${encodeURIComponent(orderId)}/`;
+    const updateIfChanged = data => {
+        if (!data?.status || data.status === 'heartbeat') return;
+        const revisionChanged = orderUpdatedAt && data.updatedAt && Date.parse(orderUpdatedAt) !== Date.parse(data.updatedAt);
+        if (data.status !== currentStatus || String(data.isPaymentVerified) !== paymentVerified || revisionChanged) {
+            cleanupOrderTracker();
+            window.location.reload();
+        }
+    };
+
+    const pollForUpdates = () => {
+        if (orderTrackerTimer !== null) return;
+        orderTrackerTimer = setInterval(async () => {
             try {
-                const data = JSON.parse(event.data);
-                if (data?.status && data.status !== "heartbeat" && (data.status !== currentStatus || (paymentVerified !== undefined && String(data.isPaymentVerified) !== paymentVerified))) {
-                    cleanupOrderTracker();
-                    window.location.reload();
+                const response = await fetch(endpoint + 'status', {
+                    signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(3000)])
+                });
+                if (response.ok && document.getElementById('live-order-tracker') === trackerEl) {
+                    updateIfChanged(await response.json());
                 }
             } catch {
-                // Ignore non-JSON heartbeat signals
+                // Ignore transient network errors.
+            }
+        }, 5000);
+    };
+
+    try {
+        orderTrackerSse = new EventSource(endpoint + 'sse');
+        orderTrackerSse.onmessage = event => {
+            try {
+                updateIfChanged(JSON.parse(event.data));
+            } catch {
+                // Ignore a malformed event.
             }
         };
-    } catch (err) {
-        console.debug('[OrderTracking] SSE unavailable, falling back to polling:', err);
+        orderTrackerSse.onerror = () => {
+            cleanupOrderTracker();
+            pollForUpdates();
+        };
+    } catch {
+        pollForUpdates();
     }
-
-    orderTrackerTimer = setInterval(async () => {
-        try {
-            const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
-                signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(3000)])
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                if (data?.status && data.status !== "heartbeat" && (data.status !== currentStatus || (paymentVerified !== undefined && String(data.isPaymentVerified) !== paymentVerified))) {
-                    cleanupOrderTracker();
-                    window.location.reload();
-                }
-            }
-        } catch {
-            // Ignore transient network errors during background polling
-        }
-    }, 2000);
 }
 
 export function initPaymentVerificationStream() {

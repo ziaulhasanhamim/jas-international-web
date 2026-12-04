@@ -703,6 +703,7 @@ public sealed class ShoppingService(
             PaidAmount = 0m,
             RequiresProductAdvanceForCOD = summary.Items.Any(item => item.RequireAdvanceForCOD),
             RequiredAdvanceAmount = requiredAdvance,
+            CodAmountToCollect = calculatedTotal,
             Fbclid = fbclid,
             Fbp = fbp,
             Fbc = fbc,
@@ -864,6 +865,7 @@ public sealed class ShoppingService(
             // Preserve fulfillment progress.
         }
 
+        order.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
@@ -891,6 +893,12 @@ public sealed class ShoppingService(
         await db.Entry(order).ReloadAsync();
         foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync();
         if (order.Status == OrderStatus.Cancelled) return Error.Conflict("Cancelled orders cannot accept payment.");
+        if (verifiedAmount is null && string.IsNullOrWhiteSpace(verifiedTrxId)
+            && !OrderPaymentState.IsAwaitingVerification(order) && !OrderPaymentState.IsVerified(order))
+        {
+            return Error.Conflict("There is no submitted bKash payment to verify.");
+        }
+
         var dSettings = await deliverySettings.GetSettingsAsync();
         var submittedAmount = order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash)?.Amount;
         var amount = verifiedAmount ?? (submittedAmount is > 0m ? submittedAmount.Value
@@ -902,7 +910,7 @@ public sealed class ShoppingService(
         if ((dSettings.RequireTransactionId && string.IsNullOrWhiteSpace(transactionId))
             || (!string.IsNullOrWhiteSpace(transactionId) && transactionId.Length < 6))
             return Error.Validation("A valid transaction ID is required for verification.");
-        var completed = order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed);
+        var completed = OrderPaymentState.VerifiedBkash(order);
         if (completed != null)
         {
             if (string.Equals(completed.ExternalReference, transactionId, StringComparison.Ordinal) && completed.Amount == amount)
@@ -912,11 +920,14 @@ public sealed class ShoppingService(
             }
             return Error.Conflict("This order already has a verified payment. Review it manually.");
         }
+        if (order.Status == OrderStatus.Delivered)
+            return Error.Conflict("The order has already been delivered. Review the payment separately.");
         if (!string.IsNullOrWhiteSpace(transactionId) && await db.Payments.AnyAsync(p => p.OrderId != orderId && p.Method == PaymentMethod.Bkash
             && p.Status == PaymentStatus.Completed && p.ExternalReference == transactionId))
             return Error.Conflict("This transaction has already been verified against another order.");
         order.TransactionId = transactionId;
         order.PaidAmount = amount;
+        order.CodAmountToCollect = Math.Max(0m, order.Total - amount);
         order.UpdatedAt = DateTimeOffset.UtcNow;
 
         db.OrderTimelineEvents.Add(new OrderTimelineEvent
@@ -993,101 +1004,37 @@ public sealed class ShoppingService(
 
     public async Task<Result<Order>> UnverifyPaymentAsync(int orderId)
     {
-        var order = await db.Orders
-            .Include(o => o.DeliveryAddress)
-            .Include(o => o.Items)
-            .Include(o => o.Payments)
-            .Include(o => o.User)
-            .FirstOrDefaultAsync(o => o.Id == orderId);
-        if (order is null)
-        {
-            return new NotFoundError("Order not found.");
-        }
-
-        order.PaidAmount = 0m;
-        foreach (var p in order.Payments.Where(p => p.Method == PaymentMethod.Bkash))
-        {
-            p.Status = PaymentStatus.Pending;
-        }
-
-        db.OrderTimelineEvents.Add(new OrderTimelineEvent
-        {
-            OrderId = order.Id,
-            Title = "Payment Marked Unverified",
-            Description = "Payment status was reset to unverified by admin.",
-            Actor = "Admin",
-            BadgeColor = "amber"
-        });
-
-        await db.SaveChangesAsync();
-        return order;
-    }
-
-    public async Task<Result<Order>> RejectPaymentAndCancelOrderAsync(int orderId, string? reason = null)
-    {
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {orderId} FOR UPDATE");
-        var order = await db.Orders
-            .Include(o => o.DeliveryAddress)
-            .Include(o => o.Items)
-            .Include(o => o.Payments)
-            .Include(o => o.User)
-            .FirstOrDefaultAsync(o => o.Id == orderId);
+        var order = await db.Orders.Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null)
-        {
-            return new NotFoundError("Order not found.");
-        }
+            return Error.NotFound("Order not found.");
 
         await db.Entry(order).ReloadAsync();
+        foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync();
         if (order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
-        {
-            return new ConflictError($"Order #{orderId} is already {order.Status}.");
-        }
+            return Error.Conflict("Payment verification cannot be reversed after delivery or cancellation.");
 
+        var verified = OrderPaymentState.VerifiedBkash(order);
+        if (verified is null || order.PaidAmount <= 0m)
+            return Error.Conflict("There is no verified bKash payment to reverse.");
 
-        // Release reserved inventory back to stock
-        foreach (var item in order.Items.OrderBy(i => i.ProductVariantId))
-        {
-            await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"InventoryItems\" WHERE \"ProductVariantId\" = {item.ProductVariantId} FOR UPDATE");
-            var stock = await db.InventoryItems.SingleOrDefaultAsync(i => i.ProductVariantId == item.ProductVariantId);
-            if (stock != null && stock.QuantityReserved >= item.Quantity)
-            {
-                stock.QuantityReserved -= item.Quantity;
-            }
-        }
-
+        verified.Status = PaymentStatus.Pending;
         order.PaidAmount = 0m;
-        order.Status = OrderStatus.Cancelled;
+        order.CodAmountToCollect = order.Total;
         order.UpdatedAt = DateTimeOffset.UtcNow;
 
         db.OrderTimelineEvents.Add(new OrderTimelineEvent
         {
             OrderId = order.Id,
-            Title = "Order Cancelled (Payment Not Received)",
-            Description = reason ?? "Payment was rejected and reserved inventory released back to stock.",
-            Actor = "Admin Staff",
-            BadgeColor = "rose"
+            Title = "Payment Marked Unverified",
+            Description = $"bKash receipt for ৳{verified.Amount:N2} returned to verification.",
+            Actor = "Admin",
+            BadgeColor = "amber"
         });
-
-        foreach (var p in order.Payments)
-        {
-            p.Status = PaymentStatus.Failed;
-        }
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        if (catalog != null) await catalog.InvalidateProductCacheAsync();
-
-        // Dispatch cancellation email to customer
-        try
-        {
-            await mailService.SendOrderStatusUpdateEmailAsync(order, OrderStatus.Cancelled);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[Email] Failed to send cancellation email: {ex.Message}");
-        }
-
         return order;
     }
 }

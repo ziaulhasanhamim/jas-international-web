@@ -1,4 +1,8 @@
-using System.Net.Http.Json;
+using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using JASIntWeb.Endpoints;
+using JASIntWeb.Helpers;
 using JASIntWeb.Client.Dtos;
 using JASIntWeb.Persistence;
 using JASIntWeb.Persistence.Entities;
@@ -81,5 +85,173 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await updated.TimelineEvents.Any(e => e.Title.Contains("Processing")).Should().BeTrue();
     }
 
-    private sealed record OrderStatusDto(int Id, Guid PublicToken, string Status, decimal PaidAmount, bool IsPaymentVerified, bool IsCancelled);
+    [Test]
+    public async Task AdminPaymentForm_WithRealAntiforgery_ReturnsVerifiedReceiptToReview()
+    {
+        var order = await PlaceOrderAsync("BkashAdvance");
+        using var factory = new RealAntiforgeryFactory();
+        using var client = factory.CreateAdminClient();
+        var path = $"/admin/orders/{order.OrderId}";
+
+        await SubmitPaymentAction("verify", "bKash receipt verified.");
+        await SubmitPaymentAction("unverify", "bKash receipt returned to verification.");
+
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var updated = await db.Orders.AsNoTracking().Include(o => o.Payments).Include(o => o.TimelineEvents)
+            .SingleAsync(o => o.Id == order.OrderId);
+        await updated.Status.Should().BeEqualTo(OrderStatus.Pending);
+        await updated.PaidAmount.Should().BeEqualTo(0m);
+        await updated.CodAmountToCollect.Should().BeEqualTo(updated.Total);
+        var payment = updated.Payments.Single();
+        await payment.Status.Should().BeEqualTo(PaymentStatus.Pending);
+        await (payment.Amount > 0m).Should().BeTrue();
+        await payment.ExternalReference.Should().BeEqualTo("VERIFY12345");
+        await updated.TimelineEvents.Count(e => e.Title == "Payment Marked Unverified").Should().BeEqualTo(1);
+
+        async Task SubmitPaymentAction(string action, string notice)
+        {
+            var html = await client.GetStringAsync(path);
+            var form = Regex.Matches(html, @"<form\b[\s\S]*?</form>")
+                .Single(match => match.Value.Contains("value=\"order-payment-action\"")).Value;
+            var fields = Regex.Matches(form, @"<input\b[^>]*>")
+                .Select(input => (
+                    Name: Regex.Match(input.Value, "name=\"([^\"]+)\"").Groups[1].Value,
+                    Value: WebUtility.HtmlDecode(Regex.Match(input.Value, "value=\"([^\"]*)\"").Groups[1].Value)))
+                .Where(field => field.Name.Length > 0)
+                .ToDictionary(field => field.Name, field => field.Value);
+            fields["PaymentAction"] = action;
+            using var response = await client.PostAsync(path, new FormUrlEncodedContent(fields));
+            await response.IsSuccessStatusCode.Should().BeTrue();
+            await (await response.Content.ReadAsStringAsync()).Should().Contain(notice);
+        }
+    }
+
+    [Test]
+    public async Task FullCod_SkipsVerificationAndRecordsCashWhenDelivered()
+    {
+        var order = await PlaceOrderAsync("COD");
+        using var client = AdminClient;
+        var html = await client.GetStringAsync($"/admin/orders/{order.OrderId}");
+        await html.Should().Contain("Collect on delivery");
+        await html.Contains("Verify bKash receipt").Should().BeFalse();
+        await html.Contains("Mark as Unverified").Should().BeFalse();
+
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        await (await shop.VerifyPaymentAsync(order.OrderId)).IsFailure.Should().BeTrue();
+        var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = order.OrderId, Status = "InTransit" });
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = order.OrderId, Status = "Delivered" });
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var delivered = await db.Orders.AsNoTracking().Include(o => o.Payments).SingleAsync(o => o.Id == order.OrderId);
+        await delivered.PaidAmount.Should().BeEqualTo(0m);
+        var collection = delivered.Payments.Single();
+        await collection.Method.Should().BeEqualTo(PaymentMethod.CashOnDelivery);
+        await collection.Status.Should().BeEqualTo(PaymentStatus.Completed);
+        await collection.Amount.Should().BeEqualTo(delivered.Total);
+        using var customer = AnonymousClient;
+        await (await customer.GetStringAsync($"/order/{order.PublicToken}")).Should().Contain("COD collected at delivery");
+    }
+
+    [Test]
+    public async Task VerifiedAdvance_TrackingStreamsDispatchAndDeliveryAndRecordsRemainingCash()
+    {
+        var order = await PlaceOrderAsync("BkashAdvance");
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var verified = (await shop.VerifyPaymentAsync(order.OrderId)).Unwrap();
+        var advance = verified.PaidAmount;
+
+        using var client = AnonymousClient;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var response = await client.GetAsync($"/api/orders/{order.PublicToken}/sse", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        async Task<OrderPaymentSseDto> NextUpdate()
+        {
+            while (await reader.ReadLineAsync(timeout.Token) is { } line)
+            {
+                if (line.StartsWith("data: ", StringComparison.Ordinal))
+                    return JsonSerializer.Deserialize<OrderPaymentSseDto>(line[6..], jsonOptions)!;
+            }
+            throw new InvalidOperationException("The order stream closed before the update arrived.");
+        }
+
+        var initial = await NextUpdate();
+        await initial.IsPaymentVerified.Should().BeTrue();
+        await initial.Status.Should().BeEqualTo("Pending");
+
+        var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+        var dispatch = new OrderEditForm
+        {
+            Id = order.OrderId, Status = "InTransit", CourierName = "Steadfast Courier",
+            CourierTrackingId = "ST-12345", CourierTrackingUrl = "https://steadfast.com.bd/t/ST-12345"
+        };
+        await admin.ChangeOrderAsync(dispatch);
+        await (await NextUpdate()).Status.Should().BeEqualTo("InTransit");
+        await (await client.GetStringAsync($"/order/{order.PublicToken}")).Should().Contain("Track with courier");
+
+        dispatch.Status = "Delivered";
+        await admin.ChangeOrderAsync(dispatch);
+        await (await NextUpdate()).Status.Should().BeEqualTo("Delivered");
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var delivered = await db.Orders.AsNoTracking().Include(o => o.Payments).SingleAsync(o => o.Id == order.OrderId);
+        await delivered.PaidAmount.Should().BeEqualTo(advance);
+        await OrderPaymentState.RecordedCodCollection(delivered).Should().BeEqualTo(delivered.Total - advance);
+        await (await shop.UnverifyPaymentAsync(order.OrderId)).IsFailure.Should().BeTrue();
+    }
+
+    [Test]
+    [Arguments(OrderStatus.Delivered)]
+    [Arguments(OrderStatus.Cancelled)]
+    public async Task VerifiedFullPayment_KeepsBkashReceiptAndHasNoCashToCollect(OrderStatus finalStatus)
+    {
+        var order = await PlaceOrderAsync("FullPayment");
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var verified = (await shop.VerifyPaymentAsync(order.OrderId)).Unwrap();
+        await verified.PaidAmount.Should().BeEqualTo(order.Total);
+
+        var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = order.OrderId, Status = "Processing" });
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = order.OrderId, Status = finalStatus.ToString() });
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var closed = await db.Orders.AsNoTracking().Include(o => o.Payments).SingleAsync(o => o.Id == order.OrderId);
+        await closed.Status.Should().BeEqualTo(finalStatus);
+        await closed.CodAmountToCollect.Should().BeEqualTo(0m);
+        await closed.PaidAmount.Should().BeEqualTo(order.Total);
+        var receipt = closed.Payments.Single();
+        await receipt.Method.Should().BeEqualTo(PaymentMethod.Bkash);
+        await receipt.Status.Should().BeEqualTo(PaymentStatus.Completed);
+    }
+
+    private async Task<CheckoutResult> PlaceOrderAsync(string paymentMethod)
+    {
+        var usesBkash = paymentMethod != "COD";
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        return (await shop.CheckoutAsync(null, new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(),
+            CustomerName = "Test Customer",
+            PhoneNumber = "01712345678",
+            District = "Khulna",
+            City = "Khulna",
+            Address = "Test address, Khulna",
+            PaymentMethod = paymentMethod,
+            SenderPhoneNumber = usesBkash ? "01712345678" : null,
+            TransactionId = usesBkash ? "VERIFY12345" : null,
+            Items = [new(1, 1)]
+        })).Unwrap();
+    }
+
+    private sealed class RealAntiforgeryFactory : JasWebApplicationFactory
+    {
+        protected override bool UseRealAntiforgery => true;
+    }
 }

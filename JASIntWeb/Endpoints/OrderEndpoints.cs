@@ -12,7 +12,8 @@ public sealed record OrderPaymentSseDto(
     Guid PublicToken,
     bool IsPaymentVerified,
     bool IsCancelled,
-    string Status);
+    string Status,
+    DateTimeOffset? UpdatedAt = null);
 
 public static class OrderEndpoints
 {
@@ -45,7 +46,7 @@ public static class OrderEndpoints
                     o.Items.Count,
                     o.Items.Select(i => i.ProductName + (string.IsNullOrEmpty(i.VariantName) ? "" : $" ({i.VariantName})")).ToList(),
                     o.DeliveryAddress != null ? o.DeliveryAddress.CustomerName : "Customer",
-                    o.PaidAmount > 0 && o.Payments.Any(p => p.Status == PaymentStatus.Completed)
+                    o.PaidAmount > 0 && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed)
                 ))
                 .ToListAsync();
 
@@ -74,7 +75,8 @@ public static class OrderEndpoints
                 o.PublicToken,
                 Status = o.Status.ToString(),
                 PaidAmount = o.PaidAmount,
-                IsPaymentVerified = o.PaidAmount > 0 && o.Payments.Any(p => p.Status == PaymentStatus.Completed),
+                UpdatedAt = o.UpdatedAt ?? o.CreatedAt,
+                IsPaymentVerified = o.PaidAmount > 0 && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed),
                 IsCancelled = o.Status == OrderStatus.Cancelled,
                 HasSubmittedTrx = !string.IsNullOrEmpty(o.TransactionId),
                 TransactionId = o.TransactionId
@@ -86,14 +88,14 @@ public static class OrderEndpoints
 
         group.MapGet("/{ref}/sse", (string @ref, IServiceScopeFactory scopeFactory, CancellationToken ct) =>
         {
-            return TypedResults.ServerSentEvents(StreamOrderPaymentEvents(@ref, scopeFactory, ct));
+            return TypedResults.ServerSentEvents(StreamOrderEvents(@ref, scopeFactory, stopAfterPayment: false, ct));
         });
 
         group.MapGet("/payment-sse", (HttpContext context, IServiceScopeFactory scopeFactory, CancellationToken ct) =>
         {
             var @ref = context.Request.Query["orderid"].ToString();
             if (string.IsNullOrWhiteSpace(@ref)) @ref = context.Request.Query["token"].ToString();
-            return TypedResults.ServerSentEvents(StreamOrderPaymentEvents(@ref, scopeFactory, ct));
+            return TypedResults.ServerSentEvents(StreamOrderEvents(@ref, scopeFactory, stopAfterPayment: true, ct));
         });
 
         return endpoints;
@@ -108,101 +110,65 @@ public static class OrderEndpoints
         {
             id = order.Id,
             status = order.Status.ToString(),
-            isPaid = order.PaidAmount > 0 && await db.Payments.AnyAsync(p => p.OrderId == id && p.Status == PaymentStatus.Completed),
+            isPaid = order.PaidAmount > 0 && await db.Payments.AnyAsync(p => p.OrderId == id && p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed),
             paidAmount = order.PaidAmount,
             trxId = order.TransactionId
         });
     }
 
-    private static async Task<OrderPaymentSseDto?> FetchStatusAsync(int id, IServiceScopeFactory factory, CancellationToken token)
+    private static async Task<OrderPaymentSseDto?> FetchStatusAsync(
+        string reference, IServiceScopeFactory scopes, CancellationToken ct)
     {
-        try
-        {
-            await using var scope = factory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            return await db.Orders.AsNoTracking()
-                .Where(o => o.Id == id)
-                .Select(o => new OrderPaymentSseDto(
-                    o.Id,
-                    o.PublicToken,
-                    o.PaidAmount > 0 && o.Payments.Any(p => p.Status == PaymentStatus.Completed),
-                    o.Status == OrderStatus.Cancelled,
-                    o.Status.ToString()))
-                .FirstOrDefaultAsync(token);
-        }
-        catch
-        {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orders = db.Orders.AsNoTracking();
+        if (int.TryParse(reference, out var id))
+            orders = orders.Where(o => o.Id == id);
+        else if (Guid.TryParse(reference, out var token))
+            orders = orders.Where(o => o.PublicToken == token);
+        else
             return null;
-        }
+
+        return await orders.Select(o => new OrderPaymentSseDto(
+            o.Id,
+            o.PublicToken,
+            o.PaidAmount > 0 && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed),
+            o.Status == OrderStatus.Cancelled,
+            o.Status.ToString(),
+            o.UpdatedAt ?? o.CreatedAt))
+            .FirstOrDefaultAsync(ct);
     }
 
-    private static async IAsyncEnumerable<SseItem<OrderPaymentSseDto>> StreamOrderPaymentEvents(
+    private static async IAsyncEnumerable<SseItem<OrderPaymentSseDto>> StreamOrderEvents(
         string? orderRef,
         IServiceScopeFactory scopeFactory,
+        bool stopAfterPayment,
         [EnumeratorCancellation] CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(orderRef)) yield break;
 
-        int targetId = 0;
-        Guid targetToken = Guid.Empty;
-        bool isInitialVerified = false;
-        bool isInitialCancelled = false;
-        string initialStatus = "";
+        var previous = await FetchStatusAsync(orderRef, scopeFactory, ct);
+        if (previous is null) yield break;
+        yield return new SseItem<OrderPaymentSseDto>(previous);
 
-        try
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        var tick = 0;
+        while (!IsComplete(previous) && await timer.WaitForNextTickAsync(ct))
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            Order? order = null;
-            if (int.TryParse(orderRef, out int orderId))
+            var current = await FetchStatusAsync(orderRef, scopeFactory, ct);
+            if (current is null) yield break;
+            if (current != previous)
             {
-                order = await db.Orders.AsNoTracking().Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == orderId, ct);
+                previous = current;
+                yield return new SseItem<OrderPaymentSseDto>(current);
             }
-            else if (Guid.TryParse(orderRef, out Guid token))
+            else if (++tick % 5 == 0)
             {
-                order = await db.Orders.AsNoTracking().Include(o => o.Payments).FirstOrDefaultAsync(o => o.PublicToken == token, ct);
+                yield return new SseItem<OrderPaymentSseDto>(current, eventType: "ping");
             }
-
-            if (order == null) yield break;
-
-            targetId = order.Id;
-            targetToken = order.PublicToken;
-            isInitialVerified = order.PaidAmount > 0 && order.Payments.Any(p => p.Status == PaymentStatus.Completed);
-            isInitialCancelled = order.Status == OrderStatus.Cancelled;
-            initialStatus = order.Status.ToString();
-        }
-        catch (OperationCanceledException)
-        {
-            yield break;
         }
 
-        // Yield initial state immediately
-        yield return new SseItem<OrderPaymentSseDto>(
-            new OrderPaymentSseDto(targetId, targetToken, isInitialVerified, isInitialCancelled, initialStatus));
-
-        if (isInitialVerified || isInitialCancelled) yield break;
-
-        // Stream updates every 1 second
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        int tickCount = 0;
-        while (!ct.IsCancellationRequested && await timer.WaitForNextTickAsync(ct))
-        {
-            tickCount++;
-            var cur = await FetchStatusAsync(targetId, scopeFactory, ct);
-            if (cur != null && (cur.IsPaymentVerified || cur.IsCancelled))
-            {
-                yield return new SseItem<OrderPaymentSseDto>(cur);
-                yield break;
-            }
-
-            if (tickCount % 5 == 0)
-            {
-                // Heartbeat ping so browser/reverse proxies keep connection open
-                yield return new SseItem<OrderPaymentSseDto>(
-                    new OrderPaymentSseDto(targetId, targetToken, false, false, "heartbeat"),
-                    eventType: "ping");
-            }
-        }
+        bool IsComplete(OrderPaymentSseDto status) =>
+            status.IsCancelled || status.Status == nameof(OrderStatus.Delivered) || (stopAfterPayment && status.IsPaymentVerified);
     }
 }

@@ -1,0 +1,31 @@
+@if (Order.Status is OrderStatus.InTransit or OrderStatus.Delivered)
+{
+    var trackingId = Order.CourierTrackingId ?? Order.ConsignmentId;
+    var trackingUrl = Uri.TryCreate(Order.CourierTrackingUrl, UriKind.Absolute, out var url)
+        && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp) ? url : null;
+
+    @if (!string.IsNullOrWhiteSpace(Order.CourierName) || !string.IsNullOrWhiteSpace(trackingId) || trackingUrl is not null)
+    {
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
+            <div>
+                <p class="font-semibold text-blue-950">@(Order.CourierName ?? "Courier tracking")</p>
+                @if (!string.IsNullOrWhiteSpace(trackingId))
+                {
+                    <p class="text-xs text-blue-900">Tracking number <span class="font-mono font-semibold">@trackingId</span></p>
+                }
+            </div>
+            @if (trackingUrl is not null)
+            {
+                <a class="btn-secondary text-xs" href="@trackingUrl" target="_blank" rel="noopener noreferrer">Track with courier</a>
+            }
+        </div>
+    }
+    else if (Order.Status == OrderStatus.InTransit)
+    {
+        <p class="mt-2 text-xs text-slate-600">Courier tracking details will appear here when available.</p>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public Order Order { get; set; } = default!;
+}

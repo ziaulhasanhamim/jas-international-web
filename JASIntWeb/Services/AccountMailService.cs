@@ -355,14 +355,7 @@ public sealed class AccountMailService(
         sb.Append("<div style='font-size:13px;color:#1e40af;'>");
         sb.Append($"<div><strong>Order Reference:</strong> <span style='font-family:monospace;font-weight:700;'>{WebUtility.HtmlEncode(order.PaymentReferenceCode ?? "N/A")}</span></div>");
         sb.Append($"<div style='margin-top:4px;'><strong>Total Order Amount:</strong> <strong>৳{order.Total:N0}</strong></div>");
-        if (order.PaidAmount > 0)
-        {
-            sb.Append($"<div style='margin-top:4px;'><strong>bKash Paid:</strong> <strong style='color:#059669;'>৳{order.PaidAmount:N0}</strong> (TrxID: {WebUtility.HtmlEncode(order.TransactionId ?? "Pending")})</div>");
-        }
-        else
-        {
-            sb.Append("<div style='margin-top:4px;color:#d97706;'><strong>Payment Status:</strong> Pending Verification</div>");
-        }
+        sb.Append($"<div style='margin-top:4px;'><strong>Payment status</strong> {WebUtility.HtmlEncode(OrderPaymentState.Label(order))}</div>");
         sb.Append("</div></div>");
 
         AppendOrderSummaryAndFooter(sb, order, baseUrl);
@@ -389,7 +382,7 @@ public sealed class AccountMailService(
         // Header
         sb.Append("<div style='background:linear-gradient(135deg,#059669,#0d9488);padding:32px 24px;text-align:center;color:#ffffff;'>");
         sb.Append("<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>JAS International</h1>");
-        sb.Append("<p style='margin:8px 0 0;font-size:14px;color:#d1fae5;font-weight:600;text-transform:uppercase;letter-spacing:1px;'>Payment Verified &bull; Order In Review</p>");
+        sb.Append("<p style='margin:8px 0 0;font-size:14px;color:#d1fae5;font-weight:600;text-transform:uppercase;letter-spacing:1px;'>bKash Payment Verified</p>");
         sb.Append("</div>");
 
         // Body
@@ -403,7 +396,7 @@ public sealed class AccountMailService(
         sb.Append($"<div><strong>bKash Transaction ID (TrxID):</strong> <span style='font-family:monospace;font-weight:700;'>{WebUtility.HtmlEncode(order.TransactionId ?? "N/A")}</span></div>");
         sb.Append($"<div style='margin-top:4px;'><strong>Order Reference:</strong> <span style='font-family:monospace;font-weight:700;'>{WebUtility.HtmlEncode(order.PaymentReferenceCode ?? "N/A")}</span></div>");
         sb.Append($"<div style='margin-top:4px;'><strong>Amount Verified:</strong> <strong style='color:#059669;'>৳{order.PaidAmount:N0}</strong></div>");
-        sb.Append("<div style='margin-top:8px;font-size:12px;color:#15803d;'>Your order is currently <strong>Pending Admin Confirmation</strong>. Our fulfillment team is reviewing your item specs and packing details. You will receive further updates as soon as your parcel is handed over to the courier.</div>");
+        sb.Append("<div style='margin-top:8px;font-size:12px;color:#15803d;'>Use the order link below to check your current fulfillment status.</div>");
         sb.Append("</div></div>");
 
         AppendOrderSummaryAndFooter(sb, order, baseUrl);
@@ -506,9 +499,14 @@ public sealed class AccountMailService(
             sb.Append($"<div style='display:flex;justify-content:space-between;margin-bottom:4px;color:#059669;'><span>Coupon Discount ({WebUtility.HtmlEncode(order.CouponCode)}):</span><strong>-৳{order.DiscountAmount:N0}</strong></div>");
         }
         sb.Append($"<div style='display:flex;justify-content:space-between;font-size:15px;font-weight:800;color:#2563eb;border-top:1px solid #e2e8f0;padding-top:6px;margin-top:6px;'><span>Total Order Amount:</span><span>৳{order.Total:N0}</span></div>");
-        sb.Append($"<div style='display:flex;justify-content:space-between;font-size:12px;color:#059669;margin-top:6px;'><span>Paid via bKash:</span><strong>৳{order.PaidAmount:N0}</strong></div>");
-        var due = Math.Max(0, order.Total - order.PaidAmount);
-        sb.Append($"<div style='display:flex;justify-content:space-between;font-size:12px;color:#64748b;'><span>Due on Delivery:</span><strong>৳{due:N0}</strong></div>");
+        if (OrderPaymentState.IsVerified(order))
+            sb.Append($"<div style='display:flex;justify-content:space-between;font-size:12px;color:#059669;margin-top:6px;'><span>Received by bKash</span><strong>৳{order.PaidAmount:N2}</strong></div>");
+        var codCollected = OrderPaymentState.RecordedCodCollection(order);
+        if (order.Status == OrderStatus.Delivered && codCollected > 0m)
+            sb.Append($"<div style='display:flex;justify-content:space-between;font-size:12px;color:#059669;'><span>Collected at delivery</span><strong>৳{codCollected:N2}</strong></div>");
+        else if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled)
+            && !OrderPaymentState.IsAwaitingVerification(order) && OrderPaymentState.BalanceAfterBkash(order) > 0m)
+            sb.Append($"<div style='display:flex;justify-content:space-between;font-size:12px;color:#64748b;'><span>Pay on delivery</span><strong>৳{OrderPaymentState.BalanceAfterBkash(order):N2}</strong></div>");
         sb.Append("</div>");
 
         // Delivery Info
@@ -518,7 +516,7 @@ public sealed class AccountMailService(
         sb.Append("</div>");
 
         // CTA Button
-        var orderUrl = order.PaidAmount > 0 || order.Status == OrderStatus.Cancelled ? $"{baseUrl}/order/{order.PublicToken}" : $"{baseUrl}/payment-verification?token={order.PublicToken}";
+        var orderUrl = $"{baseUrl}/order/{order.PublicToken}";
         sb.Append($"<div style='text-align:center;margin:28px 0;'><a href='{orderUrl}' style='display:inline-block;background:#2563eb;color:#ffffff;font-size:14px;font-weight:700;padding:12px 28px;border-radius:10px;text-decoration:none;'>View Live Order Status &rarr;</a></div>");
 
         sb.Append("</div>"); // Body

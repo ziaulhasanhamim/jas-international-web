@@ -1,5 +1,4 @@
 @page "/admin/orders/{Id:int}"
-@inject AppDbContext Db
 @inject IServiceScopeFactory ScopeFactory
 @inject AdminSession Session
 @inject ShoppingService Shop
@@ -28,10 +27,10 @@
                         <span class="badge badge-purple text-xs font-bold">Dispatched / In Transit</span>
                         break;
                     case OrderStatus.Delivered:
-                        <span class="badge badge-emerald text-xs font-bold">Delivered &amp; Collected</span>
+                        <span class="badge badge-emerald text-xs font-bold">Delivered</span>
                         break;
                     case OrderStatus.Cancelled:
-                        <span class="badge badge-rose text-xs font-bold">Cancelled &amp; Restocked</span>
+                        <span class="badge badge-rose text-xs font-bold">Cancelled</span>
                         break;
                     default:
                         <span class="badge badge-slate text-xs">@order.Status</span>
@@ -118,7 +117,7 @@
                             <!-- Financial Breakdown -->
                             <div class="flex justify-between items-center bg-slate-100 p-2.5 rounded-lg text-xs font-semibold">
                                 <div>
-                                    <p class="text-slate-600">Payment Status: <span class="font-bold text-slate-900">@(order.PaidAmount > 0 ? "Advance Verified" : "Cash on Delivery")</span></p>
+                                    <p class="text-slate-600">Payment Status: <span class="font-bold text-slate-900">@OrderPaymentState.Label(order)</span></p>
                                     @if (!string.IsNullOrEmpty(order.CourierName))
                                     {
                                         <p class="text-slate-600">Courier: <span class="font-bold text-slate-900">@order.CourierName</span></p>
@@ -126,7 +125,14 @@
                                 </div>
                                 <div class="text-right">
                                     <p class="text-slate-500">Order Total: ৳@order.Total.ToString("N0")</p>
-                                    <p class="text-sm font-extrabold text-rose-700">C.O.D. TO COLLECT: ৳@Courier.CalculateCodAmountToCollect(order.Total, order.PaidAmount).ToString("N0")</p>
+                                    @if (OrderPaymentState.RequiresPaymentBeforeDispatch(order))
+                                    {
+                                        <p class="text-amber-800">COD amount pending bKash payment</p>
+                                    }
+                                    else if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled))
+                                    {
+                                        <p class="text-sm font-extrabold text-slate-900">COD to collect ৳@OrderPaymentState.BalanceAfterBkash(order).ToString("N2")</p>
+                                    }
                                 </div>
                             </div>
 
@@ -193,79 +199,10 @@ else
         </div>
     }
 
-    <!-- Visual Order Progress Stepper -->
-    <div class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs mb-6">
-        <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-            <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Order Fulfillment Lifecycle</span>
-            @if (order.DeliveredAt.HasValue)
-            {
-                <span class="text-xs text-emerald-700 font-bold flex items-center gap-1.5">
-                    <span class="size-2 rounded-full bg-emerald-500"></span>
-                    Delivered on @order.DeliveredAt.Value.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt")
-                </span>
-            }
-            else if (order.Status == OrderStatus.Cancelled)
-            {
-                <span class="text-xs text-rose-600 font-bold flex items-center gap-1.5">
-                    <span class="size-2 rounded-full bg-rose-500"></span>
-                    Cancelled &amp; Inventory Restocked
-                </span>
-            }
-        </div>
-
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <!-- Step 1: Placed -->
-            <div class="rounded-xl border p-3.5 @(order.Status != OrderStatus.Cancelled ? "border-emerald-200 bg-emerald-50/60 text-emerald-950" : "border-slate-200 bg-slate-50 text-slate-500")">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="flex size-5 items-center justify-center rounded-full bg-emerald-600 text-white text-[10px] font-bold">✓</span>
-                    <span class="text-xs font-bold">1. Order Placed</span>
-                </div>
-                <p class="text-[11px] text-slate-500">@(order.CreatedAt.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM, hh:mm tt"))</p>
-            </div>
-
-            <!-- Step 2: Confirmed / Processing -->
-            @{
-                var isStep2Active = order.Status is OrderStatus.Processing or OrderStatus.InTransit or OrderStatus.Delivered;
-            }
-            <div class="rounded-xl border p-3.5 @(isStep2Active ? "border-emerald-200 bg-emerald-50/60 text-emerald-950" : (order.Status == OrderStatus.Cancelled ? "border-slate-200 bg-slate-50 text-slate-400" : "border-blue-200 bg-blue-50/60 text-blue-950"))">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="flex size-5 items-center justify-center rounded-full @(isStep2Active ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700") text-[10px] font-bold">
-                        @(isStep2Active ? "✓" : "2")
-                    </span>
-                    <span class="text-xs font-bold">2. Packing &amp; Ready</span>
-                </div>
-                <p class="text-[11px] text-slate-500">@(order.PaidAmount > 0 ? "Advance verified" : "Awaiting confirmation")</p>
-            </div>
-
-            <!-- Step 3: In Transit -->
-            @{
-                var isStep3Active = order.Status is OrderStatus.InTransit or OrderStatus.Delivered;
-            }
-            <div class="rounded-xl border p-3.5 @(isStep3Active ? "border-emerald-200 bg-emerald-50/60 text-emerald-950" : (order.Status == OrderStatus.Processing ? "border-blue-200 bg-blue-50/60 text-blue-950" : "border-slate-200 bg-slate-50 text-slate-400"))">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="flex size-5 items-center justify-center rounded-full @(isStep3Active ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700") text-[10px] font-bold">
-                        @(isStep3Active ? "✓" : "3")
-                    </span>
-                    <span class="text-xs font-bold">3. Dispatched / Courier</span>
-                </div>
-                <p class="text-[11px] text-slate-500">@(string.IsNullOrEmpty(order.CourierName) ? "Pending dispatch" : order.CourierName)</p>
-            </div>
-
-            <!-- Step 4: Delivered -->
-            @{
-                var isStep4Active = order.Status == OrderStatus.Delivered;
-            }
-            <div class="rounded-xl border p-3.5 @(isStep4Active ? "border-emerald-300 bg-emerald-100 text-emerald-950 font-bold" : "border-slate-200 bg-slate-50 text-slate-400")">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="flex size-5 items-center justify-center rounded-full @(isStep4Active ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700") text-[10px] font-bold">
-                        @(isStep4Active ? "✓" : "4")
-                    </span>
-                    <span class="text-xs font-bold">4. Delivered &amp; Paid</span>
-                </div>
-                <p class="text-[11px] text-slate-500">@(isStep4Active ? "Completed" : "Pending delivery")</p>
-            </div>
-        </div>
-    </div>
+    <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs mb-6">
+        <h2 class="mb-3 font-semibold text-slate-900">Order progress</h2>
+        <OrderProgress Status="order.Status" DeliveredAt="order.DeliveredAt" />
+    </section>
 
     <div class="grid gap-6 lg:grid-cols-3 mb-7">
         <!-- Customer & Delivery Card -->
@@ -328,143 +265,102 @@ else
                         <span class="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                             <Icon Name="receipt" Class="size-4" />
                         </span>
-                        <span>Fulfillment &amp; Verification</span>
+                        <span>Fulfillment &amp; Payment</span>
                     </div>
                     <span class="text-xs text-slate-400">Order Token: <code class="font-mono text-slate-600 font-bold">@order.PublicToken.ToString()[..8]...</code></span>
                 </div>
 
-                <!-- Payment Verification Panel (Forms b, c, d) -->
-                <div class="rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 text-xs space-y-3 mb-6">
-                    <div class="flex items-center justify-between pb-2.5 border-b border-slate-200/70">
-                        <div class="flex items-center gap-2">
-                            <span class="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-700">
-                                <Icon Name="wallet" Class="size-3.5" />
-                            </span>
-                            <span class="font-bold text-slate-800 text-xs">MFS / bKash Verification</span>
-                        </div>
-                        <div>
-                            @if (order.Status == OrderStatus.Cancelled)
-                            {
-                                <span class="badge badge-rose font-bold">Order Cancelled</span>
-                            }
-                            else if (order.PaidAmount > 0)
-                            {
-                                <span class="badge badge-emerald font-bold inline-flex items-center gap-1">
-                                    <Icon Name="check" Class="size-3" />
-                                    <span>Verified (৳@order.PaidAmount.ToString("N0"))</span>
-                                </span>
-                            }
-                            else if (!string.IsNullOrEmpty(order.TransactionId) || !string.IsNullOrEmpty(order.SenderPhoneNumber))
-                            {
-                                <span class="badge badge-amber font-bold animate-pulse">
-                                    Needs Confirmation
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="badge badge-slate font-medium">Cash On Delivery (Unpaid)</span>
-                            }
-                        </div>
+                @{
+                    var awaitingVerification = OrderPaymentState.IsAwaitingVerification(order);
+                    var verified = OrderPaymentState.IsVerified(order);
+                    var paymentHold = OrderPaymentState.RequiresPaymentBeforeDispatch(order);
+                    var codBalance = OrderPaymentState.BalanceAfterBkash(order);
+                    var codCollected = OrderPaymentState.RecordedCodCollection(order);
+                    var pendingPayment = order.Payments.FirstOrDefault(payment => payment.Method == PaymentMethod.Bkash && payment.Status == PaymentStatus.Pending);
+                    var openOrder = order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled);
+                }
+
+                <section class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm space-y-3 mb-6" aria-label="Payment">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="font-bold text-slate-900">Payment</h2>
+                        <span class="badge @(awaitingVerification ? "badge-amber" : verified || codCollected > 0m ? "badge-emerald" : "badge-slate")">@OrderPaymentState.Label(order)</span>
                     </div>
+                    <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 border-y border-slate-200 py-3 text-xs">
+                        <div><dt class="text-slate-500">Order total</dt><dd class="font-semibold tabular-nums">৳@order.Total.ToString("N2")</dd></div>
+                        <div><dt class="text-slate-500">bKash received</dt><dd class="font-semibold tabular-nums">৳@((verified ? order.PaidAmount : 0m).ToString("N2"))</dd></div>
+                        @if (openOrder)
+                        {
+                            <div><dt class="text-slate-500">@(paymentHold ? "COD after payment review" : "Collect on delivery")</dt>
+                                <dd class="font-semibold tabular-nums">@(paymentHold ? "Pending payment" : $"৳{codBalance:N2}")</dd></div>
+                        }
+                        else if (order.Status == OrderStatus.Delivered)
+                        {
+                            <div><dt class="text-slate-500">COD collected</dt><dd class="font-semibold tabular-nums">@(codCollected == 0m && codBalance > 0m ? "Amount not recorded" : $"৳{codCollected:N2}")</dd></div>
+                        }
+                    </dl>
 
-                    <!-- Payment Details Grid -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1">
-                        <div>
-                            <span class="text-[11px] text-slate-400 block mb-0.5">Claimed TrxID</span>
-                            @if (!string.IsNullOrEmpty(order.TransactionId))
+                    @if (awaitingVerification || verified)
+                    {
+                        <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                            @if (awaitingVerification)
                             {
-                                <strong class="font-mono text-xs text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200 inline-block font-bold">
-                                    @order.TransactionId
-                                </strong>
+                                <div><dt class="text-slate-500">Expected bKash</dt><dd class="font-semibold tabular-nums">@(pendingPayment?.Amount is > 0m and var expected ? $"৳{expected:N2}" : "Check payment record")</dd></div>
                             }
-                            else
-                            {
-                                <span class="font-mono text-slate-400 italic text-[11px]">None Submitted</span>
-                            }
-                        </div>
+                            <div><dt class="text-slate-500">TrxID</dt><dd class="font-mono">@(order.TransactionId ?? "—")</dd></div>
+                            <div><dt class="text-slate-500">Sender</dt><dd class="font-mono">@(order.SenderPhoneNumber ?? "—")</dd></div>
+                            <div><dt class="text-slate-500">Reference</dt><dd class="font-mono">@(order.PaymentReferenceCode ?? "—")</dd></div>
+                        </dl>
+                    }
 
-                        <div>
-                            <span class="text-[11px] text-slate-400 block mb-0.5">Sender Phone</span>
-                            @if (!string.IsNullOrEmpty(order.SenderPhoneNumber))
-                            {
-                                <a href="tel:@order.SenderPhoneNumber" class="font-mono text-xs text-blue-600 hover:underline font-semibold">
-                                    @order.SenderPhoneNumber
-                                </a>
-                            }
-                            else
-                            {
-                                <span class="text-slate-400">-</span>
-                            }
-                        </div>
-
-                        <div>
-                            <span class="text-[11px] text-slate-400 block mb-0.5">Payment Reference</span>
-                            @if (!string.IsNullOrEmpty(order.PaymentReferenceCode))
-                            {
-                                <span class="font-mono text-xs text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-bold border border-blue-100">
-                                    @order.PaymentReferenceCode
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="text-slate-400">-</span>
-                            }
-                        </div>
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="pt-2.5 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
-                        <div class="text-slate-600 text-xs">
-                            Order Total: <strong class="text-slate-900 font-bold text-sm">৳@order.Total.ToString("N0")</strong>
-                            @if (order.PaidAmount > 0)
-                            {
-                                <span class="ml-1 text-emerald-700 font-semibold">(Paid: ৳@order.PaidAmount.ToString("N0"))</span>
-                            }
-                            <span class="ml-2 font-bold text-amber-700">COD Due: ৳@Courier.CalculateCodAmountToCollect(order.Total, order.PaidAmount).ToString("N0")</span>
-                        </div>
-
-                        <form method="post" @formname="order-payment-action" data-enhance class="inline-flex items-center gap-2">
+                    @if (awaitingVerification || (verified && openOrder))
+                    {
+                        <form method="post" @formname="order-payment-action" @onsubmit="HandlePaymentActionAsync" data-enhance class="space-y-2">
                             <AntiforgeryToken />
-                            @if (order.Status != OrderStatus.Cancelled && order.Status != OrderStatus.Delivered)
+                            @if (awaitingVerification)
                             {
-                                @if (order.PaidAmount == 0)
-                                {
-                                    <button type="submit" name="PaymentAction" value="verify" class="btn-primary bg-emerald-600! hover:bg-emerald-700! text-white! text-xs font-bold py-1.5 px-3 rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
-                                        <Icon Name="check" Class="size-3.5" />
-                                        <span>Verify Payment</span>
-                                    </button>                                    <button type="submit" name="PaymentAction" value="reject" class="btn-secondary text-rose-700! bg-white! hover:bg-rose-50! border-rose-300! text-xs font-bold py-1.5 px-3 rounded-xl shadow-2xs inline-flex items-center gap-1.5 cursor-pointer">
-                                        <Icon Name="close" Class="size-3.5" />
-                                        <span>Payment Not Received (Cancel Order)</span>
-                                    </button>
-                                }
-                                else
-                                {
-                                    <button type="submit" name="PaymentAction" value="unverify" class="btn-secondary text-slate-700! bg-white! hover:bg-slate-100! border-slate-300! text-xs font-medium py-1.5 px-3 rounded-xl cursor-pointer">
-                                        Mark as Unverified
-                                    </button>
-
-                                    <button type="submit" name="PaymentAction" value="reject" class="btn-secondary text-rose-700! bg-white! hover:bg-rose-50! border-rose-300! text-xs font-medium py-1.5 px-3 rounded-xl inline-flex items-center gap-1 cursor-pointer">
-                                        <Icon Name="close" Class="size-3.5" />
-                                        <span>Cancel Order</span>
-                                    </button>
-                                }
+                                <p class="text-xs text-slate-600">Match the amount and reference or TrxID against the bKash statement before verifying. If payment wasn’t received, cancel from the fulfillment controls.</p>
+                                <button type="submit" name="PaymentAction" value="verify" class="btn-primary text-xs">Verify bKash receipt</button>
+                            }
+                            else
+                            {
+                                <details>
+                                    <summary class="text-xs font-semibold text-slate-700 cursor-pointer">Correct verification</summary>
+                                    <p class="my-2 text-xs text-slate-600">Reversing verification sends this receipt back to review. Handle any refund separately. If already dispatched, confirm the revised collection amount with the courier.</p>
+                                    <button type="submit" name="PaymentAction" value="unverify" class="btn-secondary text-xs">Mark as Unverified</button>
+                                </details>
                             }
                         </form>
-                    </div>
-                </div>
+                    }
+                    else if (openOrder && paymentHold)
+                    {
+                        <p class="text-xs text-slate-600">Resolve the required bKash payment before dispatch.</p>
+                    }
+                    else if (openOrder && codBalance > 0m)
+                    {
+                        <p class="text-xs text-slate-600">The courier collects the balance from the customer. Confirm the collection when marking the order delivered.</p>
+                    }
+                    else if (order.Status == OrderStatus.Delivered && codCollected > 0m)
+                    {
+                        <p class="text-xs text-slate-600">This records cash collected from the customer. Reconcile the courier’s payout separately.</p>
+                    }
+                    else if (order.Status == OrderStatus.Cancelled && verified)
+                    {
+                        <p class="text-xs text-slate-600">Review the bKash receipt and handle any refund separately.</p>
+                    }
+                </section>
 
                 <!-- Form a: Change Status Form -->
                 <form method="post" @formname="change-status" @onsubmit="ChangeStatusAsync" data-enhance class="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 text-xs space-y-3 mb-5">
                     <AntiforgeryToken />
                     <div class="flex items-center justify-between pb-2 border-b border-slate-200/70">
-                        <label class="field-label font-bold text-slate-800 mb-0!">Fulfillment Lifecycle Status</label>
-                        <span class="text-[11px] text-slate-500">Current: <span class="font-bold text-slate-800">@order.Status</span></span>
+                        <label for="fulfillment-status" class="field-label font-bold text-slate-800 mb-0!">Fulfillment status</label>
+                        <span class="text-[11px] text-slate-500">Current <span class="font-bold text-slate-800">@StatusOption(order.Status, 0m)</span></span>
                     </div>
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                        <select name="Status" class="field font-semibold text-slate-900 flex-1" disabled="@(order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)">
+                        <select id="fulfillment-status" name="Status" class="field font-semibold text-slate-900 flex-1" disabled="@(order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)">
                             @foreach (var status in AllowedStatuses().Distinct())
                             {
-                                <option value="@status" selected="@(status == order.Status)">@status</option>
+                                <option value="@status" selected="@(status == order.Status)">@StatusOption(status, openOrder ? codBalance : 0m)</option>
                             }
                         </select>
                         <button type="submit" class="btn-primary text-xs px-4 py-2 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs" disabled="@(order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)">
@@ -710,7 +606,7 @@ else
                         </tr>
                     }
                     <tr>
-                        <td colspan="4" class="text-right text-xs text-slate-500">Delivery Fee (@(order.DeliveryCharge == 80 ? "Khulna City" : "Outside Khulna"))</td>
+                        <td colspan="4" class="text-right text-xs text-slate-500">Delivery fee</td>
                         <td class="text-right font-medium text-slate-800 tabular-nums">
                             ৳@order.DeliveryCharge.ToString("N0")
                         </td>
@@ -814,25 +710,6 @@ else
             alertType = string.IsNullOrWhiteSpace(NoticeTypeQuery) ? "emerald" : NoticeTypeQuery;
         }
 
-        if (!string.IsNullOrWhiteSpace(PaymentAction))
-        {
-            if (PaymentAction == "verify")
-            {
-                await VerifyPaymentAsync();
-                return;
-            }
-            else if (PaymentAction == "unverify")
-            {
-                await UnverifyPaymentAsync();
-                return;
-            }
-            else if (PaymentAction == "reject")
-            {
-                await RejectPaymentAndCancelAsync();
-                return;
-            }
-        }
-
         await ReloadOrderAsync();
     }
 
@@ -851,16 +728,12 @@ else
         if (order.Status == OrderStatus.Pending)
         {
             yield return OrderStatus.Processing;
-            yield return OrderStatus.InTransit;
+            if (!OrderPaymentState.RequiresPaymentBeforeDispatch(order)) yield return OrderStatus.InTransit;
         }
-        else if (order.Status == OrderStatus.Processing)
+        else if (!OrderPaymentState.RequiresPaymentBeforeDispatch(order))
         {
-            yield return OrderStatus.InTransit;
-            yield return OrderStatus.Delivered;
-        }
-        else if (order.Status == OrderStatus.InTransit)
-        {
-            yield return OrderStatus.Delivered;
+            if (order.Status == OrderStatus.Processing) yield return OrderStatus.InTransit;
+            if (order.Status is OrderStatus.Processing or OrderStatus.InTransit) yield return OrderStatus.Delivered;
         }
 
         if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled))
@@ -888,7 +761,6 @@ else
                 CourierTrackingId = order.CourierTrackingId,
                 CourierTrackingUrl = order.CourierTrackingUrl,
                 ConsignmentId = order.ConsignmentId,
-                CodAmountToCollect = order.CodAmountToCollect > 0 ? order.CodAmountToCollect : Courier.CalculateCodAmountToCollect(order.Total, order.PaidAmount),
                 AdminNotes = order.AdminNotes
             };
 
@@ -905,58 +777,34 @@ else
         await ReloadOrderAsync();
     }
 
-    private async Task VerifyPaymentAsync()
+    private static string StatusOption(OrderStatus status, decimal codBalance) => status switch
     {
-        try
-        {
-            error = null;
-            await Shop.VerifyPaymentAsync(Id);
-            alertType = "emerald";
-            alertMessage = "Payment verified successfully! Customer notified.";
-            Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
-            return;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-        }
-        await ReloadOrderAsync();
-    }
+        OrderStatus.Pending => "Received",
+        OrderStatus.Processing => "Preparing",
+        OrderStatus.InTransit => "Dispatched",
+        OrderStatus.Delivered when codBalance > 0m => $"Delivered · ৳{codBalance:N2} collected",
+        OrderStatus.Delivered => "Delivered",
+        _ => "Cancelled"
+    };
 
-    private async Task UnverifyPaymentAsync()
+    private async Task HandlePaymentActionAsync()
     {
-        try
+        if (PaymentAction is not ("verify" or "unverify"))
         {
-            error = null;
-            await Shop.UnverifyPaymentAsync(Id);
-            alertType = "amber";
-            alertMessage = "Payment marked as unverified.";
-            Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
+            error = "Choose a valid payment action.";
             return;
         }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-        }
-        await ReloadOrderAsync();
-    }
 
-    private async Task RejectPaymentAndCancelAsync()
-    {
-        try
+        var verify = PaymentAction == "verify";
+        var result = verify ? await Shop.VerifyPaymentAsync(Id) : await Shop.UnverifyPaymentAsync(Id);
+        if (result.TryGetError(out var failure))
         {
-            error = null;
-            await Shop.RejectPaymentAndCancelOrderAsync(Id, "Payment not received");
-            alertType = "rose";
-            alertMessage = "Payment marked as not received. Order has been cancelled and reserved inventory released.";
-            Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
+            error = failure.Message;
             return;
         }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-        }
-        await ReloadOrderAsync();
+
+        var notice = verify ? "bKash receipt verified." : "bKash receipt returned to verification.";
+        Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(notice)}&type={(verify ? "emerald" : "amber")}");
     }
 
     private async Task UpdateTrackingAsync()
@@ -992,7 +840,6 @@ else
                 CourierTrackingId = trackingId,
                 CourierTrackingUrl = trackingUrl,
                 ConsignmentId = consignmentId ?? order.ConsignmentId,
-                CodAmountToCollect = order.CodAmountToCollect > 0 ? order.CodAmountToCollect : Courier.CalculateCodAmountToCollect(order.Total, order.PaidAmount),
                 AdminNotes = order.AdminNotes
             };
 
@@ -1027,7 +874,6 @@ else
                 CourierTrackingId = order.CourierTrackingId,
                 CourierTrackingUrl = order.CourierTrackingUrl,
                 ConsignmentId = order.ConsignmentId,
-                CodAmountToCollect = order.CodAmountToCollect > 0 ? order.CodAmountToCollect : Courier.CalculateCodAmountToCollect(order.Total, order.PaidAmount),
                 AdminNotes = AdminNotes?.Trim()
             };
 
