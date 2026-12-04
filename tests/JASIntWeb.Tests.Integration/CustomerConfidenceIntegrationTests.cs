@@ -334,12 +334,18 @@ public class CustomerConfidenceIntegrationTests : JasIntegrationTestBase
     public async Task PaymentPage_RendersTwoOptionsBasedOnAdvanceSettingAndHidesTrxIdWhenNotRequired()
     {
         var order = await CreateOrderAsync();
+        await using (var legacyScope = CreateScope())
+        {
+            var db = legacyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Orders.Where(row => row.Id == order.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.RequiredAdvanceAmount, (decimal?)null));
+        }
         using var client = AnonymousClient;
 
         var codHtml = await client.GetStringAsync($"/payment/{order.PublicToken}");
         await codHtml.Contains("Full Cash on Delivery (COD)").Should().BeTrue();
         await codHtml.Contains("Pay Full Amount").Should().BeTrue();
-        await codHtml.Contains("Pay Advance Delivery Fee").Should().BeFalse();
+        await codHtml.Contains("Pay advance").Should().BeFalse();
 
         await using (var scope = CreateScope())
         {
@@ -351,7 +357,7 @@ public class CustomerConfidenceIntegrationTests : JasIntegrationTestBase
         }
 
         var advWithTrxHtml = await client.GetStringAsync($"/payment/{order.PublicToken}");
-        await advWithTrxHtml.Contains("Pay Advance Delivery Fee").Should().BeTrue();
+        await advWithTrxHtml.Contains("Pay advance").Should().BeTrue();
         await advWithTrxHtml.Contains("Pay Full Amount").Should().BeTrue();
         await advWithTrxHtml.Contains("Full Cash on Delivery (COD)").Should().BeFalse();
         await advWithTrxHtml.Contains("bKash Transaction ID (TrxID)").Should().BeTrue();
@@ -364,7 +370,7 @@ public class CustomerConfidenceIntegrationTests : JasIntegrationTestBase
         }
 
         var advWithoutTrxHtml = await client.GetStringAsync($"/payment/{order.PublicToken}");
-        await advWithoutTrxHtml.Contains("Pay Advance Delivery Fee").Should().BeTrue();
+        await advWithoutTrxHtml.Contains("Pay advance").Should().BeTrue();
         await advWithoutTrxHtml.Contains("Pay Full Amount").Should().BeTrue();
         await advWithoutTrxHtml.Contains("bKash Transaction ID (TrxID)").Should().BeFalse();
     }

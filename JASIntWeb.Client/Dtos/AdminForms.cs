@@ -24,6 +24,7 @@ public sealed class ProductEditForm
     public bool IsFeatured { get; set; }
     public bool IsNewArrival { get; set; } = true;
     public bool? RequireAdvanceForCOD { get; set; }
+    public decimal? CodAdvanceAmount { get; set; }
     public decimal? CompareAtPrice { get; set; }
 
     // SEO & Rich Search Fields

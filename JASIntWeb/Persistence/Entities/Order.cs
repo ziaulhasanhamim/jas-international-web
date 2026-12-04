@@ -28,6 +28,7 @@ public class Order : AuditableEntity
     public string? SenderPhoneNumber { get; set; }
     public string? TransactionId { get; set; }
     public decimal PaidAmount { get; set; }
+    public decimal? RequiredAdvanceAmount { get; set; }
     public bool RequiresProductAdvanceForCOD { get; set; }
     public string? CourierName { get; set; }
     public string? CourierTrackingId { get; set; }

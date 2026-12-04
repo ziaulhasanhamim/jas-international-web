@@ -38,8 +38,10 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
         using var admin = AdminClient;
         var product = await Read(admin, 2);
         product.Information.RequireAdvanceForCOD = true;
+        product.Information.CodAdvanceAmount = 480m;
         product = await Save(admin, product);
         await product.Information.RequireAdvanceForCOD.Should().BeEqualTo(true);
+        await product.Information.CodAdvanceAmount.Should().BeEqualTo(480m);
 
         using var customer = AnonymousClient;
         List<CartLineRequest> mixedCart = [new(1, 1), new(2, 1)];
@@ -57,10 +59,23 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
         product.Information.RequireAdvanceForCOD = false;
         await (await Save(admin, product)).Information.RequireAdvanceForCOD.Should().BeEqualTo(false);
         await (await shop.CheckoutAsync(null, Request("COD", mixedCart))).IsSuccess.Should().BeTrue();
+        var persisted = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Orders.AsNoTracking()
+            .Include(row => row.Payments).SingleAsync(row => row.Id == order.OrderId);
+        await persisted.RequiredAdvanceAmount.Should().BeEqualTo(480m);
+        await persisted.PaidAmount.Should().BeEqualTo(0m);
+        await persisted.Payments.Single().Amount.Should().BeEqualTo(480m);
+        await persisted.Payments.Single().Status.Should().BeEqualTo(PaymentStatus.Pending);
+        await (await customer.GetStringAsync($"/order/{order.PublicToken}")).Should().Contain("Awaiting payment verification");
+        await (await customer.GetStringAsync($"/payment-verification?token={order.PublicToken}")).Should().Contain("Awaiting payment verification");
         var paymentPage = await customer.GetStringAsync($"/payment/{order.PublicToken}");
-        await paymentPage.Should().Contain("Pay Advance Delivery Fee");
+        await paymentPage.Should().Contain("Pay advance");
         await paymentPage.Contains("Full Cash on Delivery (COD)").Should().BeFalse();
         await (await shop.ConfirmPaymentAsync(order.PublicToken, new("COD", null, null, null))).IsFailure.Should().BeTrue();
+
+        await (await shop.TryVerifyPaymentAsync(order.OrderId, 130m, "ADVANCE123")).IsFailure.Should().BeTrue();
+        await (await shop.TryVerifyPaymentAsync(order.OrderId, 480m, "ADVANCE123")).IsSuccess.Should().BeTrue();
+        var verifiedPage = await customer.GetStringAsync($"/order/{order.PublicToken}");
+        await verifiedPage.Contains("Awaiting payment verification").Should().BeFalse();
 
         static CheckoutRequest Request(string method, List<CartLineRequest> items) => new()
         {

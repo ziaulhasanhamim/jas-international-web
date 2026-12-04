@@ -70,6 +70,7 @@ public sealed class ProductInformation
     public bool NewArrival { get; set; } = true;
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? RequireAdvanceForCOD { get; set; }
+    public decimal? CodAdvanceAmount { get; set; }
     public string? MetaTitle { get; set; }
     public string? MetaDescription { get; set; }
     public string? OgImageUrl { get; set; }

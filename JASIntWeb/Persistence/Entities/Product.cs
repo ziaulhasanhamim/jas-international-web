@@ -14,6 +14,7 @@ public sealed class Product : SoftDeletableEntity
     public bool IsFeatured { get; set; }
     public bool IsNewArrival { get; set; } = true;
     public bool RequireAdvanceForCOD { get; set; }
+    public decimal? CodAdvanceAmount { get; set; }
     public long CatalogRevision { get; set; }
     // Legacy column retained only for historical seed/migration fixtures; runtime pricing reads ProductVariant.
     public decimal? CompareAtPrice { get; set; }

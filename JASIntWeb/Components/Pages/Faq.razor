@@ -69,14 +69,7 @@
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
                 Yes, Cash on Delivery is available across Bangladesh. You pay the courier agent when your parcel arrives.
-                @if (settings.RequireAdvanceForCOD && settings.AdvanceAmount > 0m)
-                {
-                    <span>Cash on Delivery orders require a <span class="tabular-nums font-semibold">৳@settings.AdvanceAmount.ToString("N0")</span> advance at checkout, with the rest payable on delivery.</span>
-                }
-                else
-                {
-                    <span>Some products require an advance for Cash on Delivery. Checkout shows the payment options for your cart.</span>
-                }
+                <span>Checkout shows any advance required for your products and delivery address. The remaining balance is payable upon delivery.</span>
             </div>
         </details>
 

@@ -130,7 +130,12 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
 
         p.IsFeatured = input.IsFeatured;
         p.IsNewArrival = input.IsNewArrival;
+        if (input.CodAdvanceAmount is < 0 or > 1000000m
+            || (input.CodAdvanceAmount is { } advance && decimal.Round(advance, 2) != advance))
+            throw new InvalidOperationException("Use a product advance from ৳0 to ৳1,000,000 with up to two decimal places.");
         p.RequireAdvanceForCOD = input.RequireAdvanceForCOD ?? p.RequireAdvanceForCOD;
+        if (input.RequireAdvanceForCOD.HasValue || input.CodAdvanceAmount.HasValue)
+            p.CodAdvanceAmount = input.CodAdvanceAmount;
 
         p.UpdatedAt = DateTimeOffset.UtcNow;
         if (!await db.Categories.AnyAsync(c => c.Id == p.CategoryId && !c.IsDeleted && (c.ParentCategory == null || !c.ParentCategory.IsDeleted)))

@@ -1,3 +1,4 @@
+@using JASIntWeb.Services
 @page "/track-order"
 @attribute [StreamRendering]
 @inject AppDbContext Db
@@ -5,68 +6,75 @@
 
 <PageTitle>Track Your Order · JAS International</PageTitle>
 
-<div class="shop-container tracking-journey py-8 sm:py-12 max-w-4xl mx-auto">
-    <!-- Header -->
-    <div class="text-center mb-8 sm:mb-10">
-        <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600 block mb-2">
-            ORDER &amp; SHIPMENT TRACKING
-        </span>
-        <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">Track Your Shipment</h1>
-        <p class="text-slate-500 text-sm mt-2 max-w-md mx-auto">
-            Enter your Order ID and the phone number used at checkout to check instant delivery updates.
-        </p>
-    </div>
+<div class="shop-container tracking-journey py-4 sm:py-8 max-w-4xl mx-auto">
+    @if (foundOrder is null)
+    {
+        <!-- Header -->
+        <div class="text-center mb-8 sm:mb-10">
+            <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600 block mb-2">
+                ORDER &amp; SHIPMENT TRACKING
+            </span>
+            <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">Track Your Shipment</h1>
+            <p class="text-slate-500 text-sm mt-2 max-w-md mx-auto">
+                Enter your Order ID and the phone number used at checkout to check instant delivery updates.
+            </p>
+        </div>
 
-    <!-- Search Form -->
-    <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm mb-8">
-        <form method="get" action="/track-order" class="grid gap-4 sm:grid-cols-5 items-end">
-            <div class="sm:col-span-2">
-                <label for="order-id" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Order ID #
-                </label>
-                <input 
-                    type="number" 
-                    id="order-id" 
-                    name="id" 
-                    value="@OrderId" 
-                    required 
-                    placeholder="e.g. 104" 
-                    class="field font-mono font-bold text-base" 
-                />
-            </div>
+        <!-- Search Form -->
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm mb-8">
+            <form method="get" action="/track-order" class="grid gap-4 sm:grid-cols-5 items-end">
+                <div class="sm:col-span-2">
+                    <label for="order-id" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Order ID #
+                    </label>
+                    <input
+                        type="number"
+                        id="order-id"
+                        name="id"
+                        value="@OrderId"
+                        required
+                        placeholder="e.g. 104"
+                        class="field font-mono font-bold text-base"
+                    />
+                </div>
 
-            <div class="sm:col-span-2">
-                <label for="phone-no" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Contact Phone Number
-                </label>
-                <input 
-                    type="tel" 
-                    id="phone-no" 
-                    name="phone" 
-                    value="@PhoneNumber" 
-                    required 
-                    placeholder="e.g. 01711465078" 
-                    class="field font-mono text-base" 
-                />
-            </div>
+                <div class="sm:col-span-2">
+                    <label for="phone-no" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Contact Phone Number
+                    </label>
+                    <input
+                        type="tel"
+                        id="phone-no"
+                        name="phone"
+                        value="@PhoneNumber"
+                        required
+                        placeholder="e.g. 01711465078"
+                        class="field font-mono text-base"
+                    />
+                </div>
 
-            <div class="sm:col-span-1">
-                <button type="submit" class="btn-primary w-full py-2.5 text-sm font-bold flex items-center justify-center gap-2 shadow-xs">
-                    <span>Track</span>
-                    <Icon Name="arrow" Class="size-4" />
-                </button>
-            </div>
-        </form>
-    </div>
+                <div class="sm:col-span-1">
+                    <button type="submit" class="btn-primary w-full py-2.5 text-sm font-bold flex items-center justify-center gap-2 shadow-xs">
+                        <span>Track</span>
+                        <Icon Name="arrow" Class="size-4" />
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
 
     @if (hasSearched)
     {
         @if (foundOrder is not null)
         {
+            <div class="mb-3 flex justify-between gap-3">
+                <h1 class="text-lg font-semibold">Order tracking</h1>
+                <a href="/track-order" class="text-sm font-medium text-blue-700">Track another order</a>
+            </div>
             <!-- Order Tracking Summary -->
             <div class="space-y-6">
                 <!-- Status Banner Card -->
-                <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
                         <div>
                             <span class="text-xs font-mono font-bold text-blue-600 uppercase tracking-wider">Order Reference</span>
@@ -79,7 +87,7 @@
                             @switch (foundOrder.Status)
                             {
                                 case OrderStatus.Pending:
-                                    <span class="badge badge-amber text-sm px-3.5 py-1.5 font-bold">Pending Review</span>
+                                    <span class="badge badge-amber text-sm px-3.5 py-1.5 font-bold">@(OrderPaymentState.IsAwaitingVerification(foundOrder) ? "Awaiting payment verification" : "Pending review")</span>
                                     break;
                                 case OrderStatus.Processing:
                                     <span class="badge badge-blue text-sm px-3.5 py-1.5 font-bold">Processing &amp; Packing</span>
@@ -105,47 +113,14 @@
                                 }
                                 else
                                 {
-                                    <span class="text-slate-500 ml-1">(Cash on Delivery)</span>
+                                    <span class="text-slate-500 ml-1">@(OrderPaymentState.IsAwaitingVerification(foundOrder) ? "(Payment under review)" : "(Unpaid)")</span>
                                 }
                             </p>
                         </div>
                     </div>
 
-                    <!-- Progress Stepper -->
-                    <div class="pt-6 sm:pt-8">
-                        <div class="grid grid-cols-4 gap-2 text-center text-xs font-semibold relative">
-                            <!-- Step 1: Placed -->
-                            <div class="flex flex-col items-center gap-2">
-                                <div class="size-9 rounded-full flex items-center justify-center font-bold text-white shadow-xs @(GetStepColor(1))">
-                                    ✓
-                                </div>
-                                <span class="text-slate-800 font-bold">Order Placed</span>
-                            </div>
-
-                            <!-- Step 2: Processing -->
-                            <div class="flex flex-col items-center gap-2">
-                                <div class="size-9 rounded-full flex items-center justify-center font-bold text-white shadow-xs @(GetStepColor(2))">
-                                    @(GetStepNumberOrCheck(2))
-                                </div>
-                                <span class="@(GetStepTextColor(2))">Packaging</span>
-                            </div>
-
-                            <!-- Step 3: In Transit -->
-                            <div class="flex flex-col items-center gap-2">
-                                <div class="size-9 rounded-full flex items-center justify-center font-bold text-white shadow-xs @(GetStepColor(3))">
-                                    @(GetStepNumberOrCheck(3))
-                                </div>
-                                <span class="@(GetStepTextColor(3))">In Transit</span>
-                            </div>
-
-                            <!-- Step 4: Delivered -->
-                            <div class="flex flex-col items-center gap-2">
-                                <div class="size-9 rounded-full flex items-center justify-center font-bold text-white shadow-xs @(GetStepColor(4))">
-                                    @(GetStepNumberOrCheck(4))
-                                </div>
-                                <span class="@(GetStepTextColor(4))">Delivered</span>
-                            </div>
-                        </div>
+                    <div class="pt-4">
+                        <OrderProgress Status="foundOrder.Status" AwaitingPayment="@OrderPaymentState.IsAwaitingVerification(foundOrder)" />
                     </div>
 
                     <!-- Courier Live Tracking Button -->
@@ -265,7 +240,7 @@
             if (cleanPhone is not null)
             {
                 var candidate = await Db.Orders.AsNoTracking()
-                    .Include(o => o.DeliveryAddress).Include(o => o.Items).Include(o => o.TimelineEvents)
+                    .Include(o => o.DeliveryAddress).Include(o => o.Items).Include(o => o.TimelineEvents).Include(o => o.Payments)
                     .SingleOrDefaultAsync(o => o.Id == OrderId.Value);
                 if (JASIntWeb.Services.BangladeshPhone.Normalize(candidate?.DeliveryAddress?.PhoneNumber) == cleanPhone)
                     foundOrder = candidate;
@@ -276,56 +251,5 @@
             hasSearched = false;
             foundOrder = null;
         }
-    }
-
-    private string GetStepColor(int step)
-    {
-        if (foundOrder == null) return "bg-slate-200 text-slate-400";
-        var currentStep = foundOrder.Status switch
-        {
-            OrderStatus.Pending => 1,
-            OrderStatus.Processing => 2,
-            OrderStatus.InTransit => 3,
-            OrderStatus.Delivered => 4,
-            OrderStatus.Cancelled => 0,
-            _ => 1
-        };
-
-        if (currentStep >= step) return "bg-blue-600 text-white";
-        return "bg-slate-100 text-slate-400 border border-slate-200";
-    }
-
-    private string GetStepTextColor(int step)
-    {
-        if (foundOrder == null) return "text-slate-400";
-        var currentStep = foundOrder.Status switch
-        {
-            OrderStatus.Pending => 1,
-            OrderStatus.Processing => 2,
-            OrderStatus.InTransit => 3,
-            OrderStatus.Delivered => 4,
-            OrderStatus.Cancelled => 0,
-            _ => 1
-        };
-
-        if (currentStep >= step) return "text-slate-900 font-bold";
-        return "text-slate-400 font-medium";
-    }
-
-    private string GetStepNumberOrCheck(int step)
-    {
-        if (foundOrder == null) return step.ToString();
-        var currentStep = foundOrder.Status switch
-        {
-            OrderStatus.Pending => 1,
-            OrderStatus.Processing => 2,
-            OrderStatus.InTransit => 3,
-            OrderStatus.Delivered => 4,
-            OrderStatus.Cancelled => 0,
-            _ => 1
-        };
-
-        if (currentStep > step) return "✓";
-        return step.ToString();
     }
 }

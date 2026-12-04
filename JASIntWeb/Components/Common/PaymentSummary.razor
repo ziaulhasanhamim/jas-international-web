@@ -1,4 +1,5 @@
 @using JASIntWeb.Persistence.Entities
+@using JASIntWeb.Services
 <section class="confidence-panel payment-summary" aria-labelledby="payment-summary-title">
     <div class="confidence-heading">
         <div><span class="section-eyebrow">Payment</span><h2 id="payment-summary-title">@StatusLabel</h2></div>
@@ -10,16 +11,16 @@
         <div><dt>Verified payment</dt><dd>৳@Order.PaidAmount.ToString("N0")</dd></div>
         <div><dt>Remaining balance</dt><dd>৳@Math.Max(0, Order.Total - Order.PaidAmount).ToString("N0")</dd></div>
     </dl>
-    @if (Order.PaidAmount <= 0 && Order.Status != OrderStatus.Cancelled)
+    @if (Order.PaidAmount <= 0 && Order.Status != OrderStatus.Cancelled && !Submitted && !Rejected)
     {
         <a href="@($"/payment/{Order.PublicToken}")" class="confidence-return">Review payment instructions →</a>
     }
 </section>
 @code {
     [Parameter, EditorRequired] public Order Order { get; set; } = null!;
-    private bool Verified => Order.Payments.Any(p => p.Status == PaymentStatus.Completed && p.Method == PaymentMethod.Bkash) && Order.PaidAmount > 0;
+    private bool Verified => OrderPaymentState.IsVerified(Order);
     private bool Rejected => Order.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Failed);
-    private bool Submitted => !string.IsNullOrEmpty(Order.TransactionId) || !string.IsNullOrEmpty(Order.SenderPhoneNumber);
+    private bool Submitted => OrderPaymentState.IsAwaitingVerification(Order);
     private string State => Verified ? "Verified" : Rejected ? "Rejected" : !Submitted ? "Awaiting payment" : "Awaiting verification";
     private string StatusLabel => Verified ? "Payment received" : Rejected ? "Payment needs attention" : !Submitted ? "Choose how to pay" : "Payment details submitted";
     private string Description => Verified ? "Your verified amount is recorded below. Fulfillment progress is shown separately."

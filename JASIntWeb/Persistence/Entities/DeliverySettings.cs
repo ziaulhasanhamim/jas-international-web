@@ -1,5 +1,8 @@
 namespace JASIntWeb.Persistence.Entities;
 
+public enum AdvanceBasis { FixedAmount, DeliveryCharge }
+public enum ProductAdvanceStrategy { Maximum, Sum }
+
 public class DeliverySettings : Entity
 {
     public string HubDistrict { get; set; } = "Khulna";
@@ -9,6 +12,10 @@ public class DeliverySettings : Entity
     public decimal? FreeDeliveryThreshold { get; set; }
     public bool RequireAdvanceForCOD { get; set; } = true;
     public bool RequireTransactionId { get; set; } = true;
+    public AdvanceBasis AdvanceBasis { get; set; }
+    public ProductAdvanceStrategy ProductAdvanceStrategy { get; set; }
+    public bool WaiveHubCityAdvance { get; set; }
+    public bool LimitHubRateToCity { get; set; }
     public decimal AdvanceAmount { get; set; } = 150m;
     public string BkashNumber { get; set; } = "01711465078";
     public string NagadNumber { get; set; } = "01711465078";

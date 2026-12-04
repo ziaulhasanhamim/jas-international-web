@@ -2,6 +2,7 @@
 @page "/order/{Token:guid}"
 @attribute [StreamRendering]
 @using JASIntWeb.Persistence
+@using JASIntWeb.Services
 @using JASIntWeb.Persistence.Entities
 @using Microsoft.EntityFrameworkCore
 @inject IServiceScopeFactory ScopeFactory
@@ -9,7 +10,7 @@
 
 <PageTitle>@(order is null ? "Order Details" : $"Order #{order.Id} · {order.Status}") · JAS International</PageTitle>
 
-<div class="shop-container py-12 max-w-3xl mx-auto">
+<div class="shop-container py-4 sm:py-8 max-w-3xl mx-auto">
     @if (isLoading)
     {
         <div class="rounded-3xl border border-slate-200/90 bg-white p-12 text-center shadow-xs">
@@ -28,118 +29,47 @@
     }
     else
     {
-        <PaymentSummary Order="order" />
-        <OrderProgress Status="order.Status" />
         <MetaPurchaseEvent Order="order" />
 
-        var isPaymentVerified = order.PaidAmount > 0 && order.Payments.Any(p => p.Status == PaymentStatus.Completed);
-        var isCancelled = order.Status == OrderStatus.Cancelled;
-        var isDelivered = order.Status == OrderStatus.Delivered;
-        var isInTransit = order.Status == OrderStatus.InTransit;
-        var isProcessing = order.Status == OrderStatus.Processing;
+        var awaitingPayment = OrderPaymentState.IsAwaitingVerification(order);
+        var isPaymentVerified = OrderPaymentState.IsVerified(order);
+        var headline = order.Status == OrderStatus.Cancelled ? "Order cancelled"
+            : awaitingPayment ? "Awaiting payment verification"
+            : order.Status switch
+            {
+                OrderStatus.Delivered => "Order delivered",
+                OrderStatus.InTransit => "On the way",
+                OrderStatus.Processing => "Preparing your order",
+                _ => "Order placed"
+            };
 
         <div id="live-order-tracker"
              data-order-id="@order.PublicToken"
              data-current-status="@order.Status"
+             data-payment-verified="@(isPaymentVerified ? "true" : "false")"
              data-clear-cart="true"
              data-record-order-id="@order.Id"
              data-record-order-token="@order.PublicToken"
              data-record-order-total="@((double)order.Total)"
              class="rounded-3xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
-            <!-- Header Banner -->
-            <div class="bg-gradient-to-r @(isCancelled ? "from-rose-600 via-rose-700 to-rose-800" : (isDelivered ? "from-emerald-600 via-teal-600 to-emerald-700" : (isInTransit ? "from-purple-600 via-indigo-600 to-blue-700" : "from-blue-600 via-indigo-600 to-blue-700"))) p-8 text-white text-center">
-                <span class="flex size-14 items-center justify-center rounded-full bg-white @(isCancelled ? "text-rose-600" : (isDelivered ? "text-emerald-600" : (isInTransit ? "text-purple-600" : "text-blue-600"))) mx-auto mb-4 shadow-md">
-                    @if (isCancelled)
-                    {
-                        <Icon Name="close" Class="size-8" />
-                    }
-                    else if (isDelivered)
-                    {
-                        <Icon Name="check" Class="size-8" />
-                    }
-                    else if (isInTransit)
-                    {
-                        <Icon Name="truck" Class="size-8" />
-                    }
-                    else
-                    {
-                        <Icon Name="box" Class="size-8" />
-                    }
-                </span>
-
-                <span class="text-xs font-bold uppercase tracking-widest text-white/90 block mb-1">
-                    @if (isCancelled)
-                    {
-                        <span>ORDER CANCELLED</span>
-                    }
-                    else if (isDelivered)
-                    {
-                        <span>ORDER DELIVERED &amp; COMPLETED</span>
-                    }
-                    else if (isInTransit)
-                    {
-                        <span>DISPATCHED · OUT FOR DELIVERY</span>
-                    }
-                    else if (isProcessing)
-                    {
-                        <span>CONFIRMED · PACKAGING IN PROGRESS</span>
-                    }
-                    else
-                    {
-                        <span>ORDER PLACED · PENDING DISPATCH</span>
-                    }
-                </span>
-
-                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                    @if (isCancelled)
-                    {
-                        <span>Order #@order.Id Cancelled</span>
-                    }
-                    else if (isDelivered)
-                    {
-                        <span>Delivered Successfully!</span>
-                    }
-                    else if (isInTransit)
-                    {
-                        <span>Order #@order.Id Is On The Way!</span>
-                    }
-                    else if (isProcessing)
-                    {
-                        <span>Order #@order.Id Confirmed!</span>
-                    }
-                    else
-                    {
-                        <span>Thank You! Order #@order.Id Placed</span>
-                    }
-                </h1>
-
-                <p class="text-xs text-white/90 mt-2 max-w-lg mx-auto">
-                    @if (isCancelled)
-                    {
-                        <span>This order was cancelled. Any reserved stock has been released. If you have questions, please contact our showroom support team.</span>
-                    }
-                    else if (isDelivered)
-                    {
-                        <span>Your order has been delivered and fulfilled. Thank you for choosing JAS International for your authentic tech upgrades!</span>
-                    }
-                    else if (isInTransit)
-                    {
-                        <span>Your parcel has been handed over to @(order.CourierName ?? "our delivery courier"). It is currently on the way to your shipping address.</span>
-                    }
-                    else if (isProcessing)
-                    {
-                        <span>Our inventory team is currently packing your items with warranty inspection. Check the separate payment summary for verified amounts.</span>
-                    }
-                    else
-                    {
-                        <span>Order #@order.Id has been registered in our system and is queued for fulfillment confirmation.</span>
-                    }
-                </p>
+            <header class="border-b border-slate-200 p-4 sm:p-6">
+                <p class="text-sm font-semibold text-slate-600">Order #@order.Id</p>
+                <h1 class="text-2xl font-bold text-slate-900">@headline</h1>
+                @if (awaitingPayment)
+                {
+                    <p class="mt-1 text-sm text-slate-600">We’re checking your payment details. Keep this link to check again later.</p>
+                }
+                <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
+                    <div><dt class="text-slate-600">Order total</dt><dd class="font-semibold">৳@order.Total.ToString("N2")</dd></div>
+                    <div><dt class="text-slate-600">Verified payment</dt><dd class="font-semibold">৳@order.PaidAmount.ToString("N2")</dd></div>
+                </dl>
+            </header>
+            <div class="p-4 sm:p-6">
+                <OrderProgress Status="order.Status" AwaitingPayment="awaitingPayment" />
             </div>
-
-            <!-- Receipt & Tracking Stepper Body -->
-            <div class="p-6 sm:p-8 space-y-6">
-
+            <details class="border-t border-slate-200 p-4 sm:p-6">
+                <summary class="cursor-pointer text-sm font-semibold">Order and delivery details</summary>
+                <div class="mt-4 space-y-4">
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                     <p class="text-xs text-slate-500">Placed @order.CreatedAt.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt") · Bangladesh time</p>
                     <!-- Courier Tracking Banner if Available -->
@@ -186,44 +116,12 @@
                     </div>
 
                     <div class="sm:text-right border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
-                        <span class="text-slate-400 block font-medium">Payment Mode:</span>
-                        <strong class="text-slate-900 text-sm">
-                            @(order.PaidAmount > 0 ? "Advance Paid (bKash)" : "Cash on Delivery / Showroom")
-                        </strong>
+                        <span class="text-slate-600 block">Payment</span>
+                        <strong>@(awaitingPayment ? "Awaiting verification" : isPaymentVerified ? "Verified" : order.Payments.Any(payment => payment.Method == PaymentMethod.Bkash) ? "Review payment" : "Cash on Delivery")</strong>
                         @if (!string.IsNullOrEmpty(order.PaymentReferenceCode))
                         {
-                            <span class="block text-[11px] font-mono text-blue-600 mt-0.5">Ref: @order.PaymentReferenceCode</span>
+                            <p>Reference @order.PaymentReferenceCode</p>
                         }
-                        @if (!string.IsNullOrEmpty(order.TransactionId))
-                        {
-                            <span class="block text-[11px] font-mono text-slate-500">TrxID: @order.TransactionId</span>
-                        }
-                        <div class="mt-2">
-                            @if (isPaymentVerified)
-                            {
-                                <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-600/20">
-                                    <span class="size-1.5 rounded-full bg-emerald-500"></span> Payment Verified (৳@order.PaidAmount.ToString("N0"))
-                                </span>
-                            }
-                            else if (isCancelled)
-                            {
-                                <span class="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-600/20">
-                                    Order Cancelled
-                                </span>
-                            }
-                            else if (!string.IsNullOrEmpty(order.TransactionId) || !string.IsNullOrEmpty(order.SenderPhoneNumber))
-                            {
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-600/30">
-                                    <span class="size-1.5 rounded-full bg-amber-500 animate-pulse"></span> Awaiting Verification
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 ring-1 ring-blue-600/20">
-                                    Cash on Delivery
-                                </span>
-                            }
-                        </div>
                     </div>
                 </div>
 
@@ -291,7 +189,8 @@
                         Continue Shopping
                     </a>
                 </div>
-            </div>
+                </div>
+            </details>
         </div>
     }
 </div>

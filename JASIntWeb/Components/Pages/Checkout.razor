@@ -244,7 +244,7 @@
                             <div>
                                 <strong class="font-bold text-slate-900 block mb-0.5">Next: Payment Details</strong>
                                 <p class="text-slate-600 text-[11px]">
-                                    On the next step, you will choose between <strong>Advance Delivery Fee (৳@deliverySettings.AdvanceAmount:N0)</strong> or <strong>Full Payment</strong> via bKash, and enter your bKash Transaction ID.
+                                    On the next step, you will choose between <strong>Advance payment (৳@RequiredAdvance:N2)</strong> or <strong>Full Payment</strong> via bKash, and enter your bKash Transaction ID.
                                 </p>
                             </div>
                         </div>
@@ -301,14 +301,14 @@
                             </span>
                             <div>
                                 <h2 class="font-bold text-slate-900 text-lg">How would you like to pay?</h2>
-                                <span class="text-xs text-slate-500">@(RequiresAdvanceForCOD ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
+                                <span class="text-xs text-slate-500">@(RequiresAdvanceForCOD ? "Pay an advance now or pay in full." : "Pay on delivery or pay in full now.")</span>
                             </div>
                         </div>
 
                         <div class="space-y-3">
                             @if (RequiresAdvanceForCOD)
                             {
-                                <!-- Option A: Advance Delivery Fee -->
+                                <!-- Option A: Advance payment -->
                                 <label class="payment-option block cursor-pointer">
                                     <div class="rounded-2xl border-2 p-4 transition @(selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? "border-blue-600 bg-blue-50/30" : "border-slate-200 hover:border-slate-300 bg-white")">
                                         <div class="flex items-center justify-between">
@@ -321,15 +321,15 @@
                                                     class="size-4 text-blue-600"
                                                 />
                                                 <div>
-                                                    <strong class="text-sm font-bold text-slate-900 block">Pay Advance Delivery Fee (৳@deliverySettings.AdvanceAmount.ToString("N0"))</strong>
-                                                    <span class="text-xs text-slate-500">Remaining product price (৳@Math.Max(0, total - deliverySettings.AdvanceAmount).ToString("N0")) will be paid on delivery to courier.</span>
+                                                    <strong class="text-sm font-bold text-slate-900 block">Pay advance (৳@RequiredAdvance.ToString("N2"))</strong>
+                                                    <span class="text-xs text-slate-500">Remaining order balance (৳@Math.Max(0, total - RequiredAdvance).ToString("N0")) will be paid on delivery to courier.</span>
                                                     @if (!string.IsNullOrEmpty(appliedCouponCode) && appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
                                                     {
                                                         <span class="block text-[11px] font-semibold text-amber-700 mt-1">Note: Coupon @appliedCouponCode requires Full Online Payment and will be removed if switched.</span>
                                                     }
                                                 </div>
                                             </div>
-                                            <span class="font-extrabold text-blue-600 text-sm">৳@deliverySettings.AdvanceAmount.ToString("N0")</span>
+                                            <span class="font-extrabold text-blue-600 text-sm">৳@RequiredAdvance.ToString("N2")</span>
                                         </div>
                                     </div>
                                 </label>
@@ -401,7 +401,7 @@
                                         <span class="font-bold text-slate-900 text-sm">Send money with bKash</span>
                                     </div>
                                     <span class="text-xs font-mono font-bold text-[#E2136E] bg-white px-2.5 py-1 rounded-lg border border-pink-200 shadow-2xs">
-                                        Amount to send: ৳@PayableAmount.ToString("N0")
+                                        Amount to send: ৳@PayableAmount.ToString("N2")
                                     </span>
                                 </div>
 
@@ -445,7 +445,7 @@
                                     <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
                                         <li>Open your bKash app and tap <strong>Send Money</strong>.</li>
                                         <li>Enter receiver number: <strong class="font-mono text-slate-900">@deliverySettings.BkashNumber</strong>.</li>
-                                        <li>Enter amount: <strong class="font-bold text-[#E2136E]">৳@PayableAmount.ToString("N0")</strong>.</li>
+                                        <li>Enter amount: <strong class="font-bold text-[#E2136E]">৳@PayableAmount.ToString("N2")</strong>.</li>
                                         <li>In the <strong>Reference</strong> field, enter: <strong class="font-mono text-blue-700">@paymentReferenceCode</strong>.</li>
                                         <li>Enter your bKash PIN to complete the transaction.</li>
                                         @if (deliverySettings.RequireTransactionId)
@@ -523,7 +523,7 @@
                                 }
                                 else if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
                                 {
-                                    <span>Confirm Payment &amp; Place Order · ৳@PayableAmount.ToString("N0")</span>
+                                    <span>Submit Payment Details &amp; Place Order · ৳@PayableAmount.ToString("N2")</span>
                                 }
                                 else
                                 {
@@ -695,7 +695,7 @@
                                 {
                                     <div class="flex justify-between font-bold text-slate-900">
                                         <span>Pay Now via bKash:</span>
-                                        <span class="text-blue-600 text-xs">৳@PayableAmount.ToString("N0")</span>
+                                        <span class="text-blue-600 text-xs">৳@PayableAmount.ToString("N2")</span>
                                     </div>
                                     <div class="flex justify-between text-slate-600">
                                         <span>Due on Delivery (Courier COD):</span>
@@ -768,8 +768,8 @@
     private bool hasValidated;
     private bool hasPaymentValidated;
 
-    private bool RequiresAdvanceForCOD => deliverySettings?.RequireAdvanceForCOD == true
-        || Cart.Items.Any(i => i.RequireAdvanceForCOD);
+    private decimal RequiredAdvance;
+    private bool RequiresAdvanceForCOD => RequiredAdvance > 0m;
     private PaymentModeOption CodPaymentMode => RequiresAdvanceForCOD
         ? PaymentModeOption.AdvanceDeliveryFee
         : PaymentModeOption.CashOnDelivery;
@@ -860,7 +860,7 @@
         get
         {
             if (selectedPaymentMode == PaymentModeOption.FullPayment) return total;
-            if (selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee) return deliverySettings?.AdvanceAmount ?? 150m;
+            if (selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee) return RequiredAdvance;
             return 0m;
         }
     }
@@ -983,7 +983,18 @@
                 UpdateDeliveryAndTotal();
                 PersistedState = new CheckoutPersistedState
                 {
-                    DeliverySettings = deliverySettings,
+                    DeliverySettings = deliverySettings is null ? null : new DeliverySettings
+                    {
+                        HubDistrict = deliverySettings.HubDistrict, HubCity = deliverySettings.HubCity,
+                        HubCityFee = deliverySettings.HubCityFee, OutsideFee = deliverySettings.OutsideFee,
+                        FreeDeliveryThreshold = deliverySettings.FreeDeliveryThreshold,
+                        RequireAdvanceForCOD = deliverySettings.RequireAdvanceForCOD,
+                        RequireTransactionId = deliverySettings.RequireTransactionId, AdvanceAmount = deliverySettings.AdvanceAmount,
+                        AdvanceBasis = deliverySettings.AdvanceBasis, ProductAdvanceStrategy = deliverySettings.ProductAdvanceStrategy,
+                        WaiveHubCityAdvance = deliverySettings.WaiveHubCityAdvance, LimitHubRateToCity = deliverySettings.LimitHubRateToCity,
+                        BkashNumber = deliverySettings.BkashNumber, BanglaQrImageUrl = deliverySettings.BanglaQrImageUrl,
+                        NagadNumber = deliverySettings.NagadNumber, PaymentInstructions = deliverySettings.PaymentInstructions
+                    },
                     CartState = Cart.State,
                     CustomerName = customerName,
                     PhoneNumber = phoneNumber,
@@ -1169,25 +1180,8 @@
     private void UpdateDeliveryAndTotal()
     {
         if (deliverySettings == null) return;
-        if (selectedPaymentMode != PaymentModeOption.FullPayment)
-        {
-            selectedPaymentMode = CodPaymentMode;
-        }
-
-        isHubDistrict = string.Equals(selectedDistrict.Trim(), deliverySettings.HubDistrict.Trim(), StringComparison.OrdinalIgnoreCase);
-
-        if (deliverySettings.FreeDeliveryThreshold.HasValue && deliverySettings.FreeDeliveryThreshold.Value > 0 && Cart.Total >= deliverySettings.FreeDeliveryThreshold.Value)
-        {
-            deliveryFee = 0m;
-        }
-        else if (isHubDistrict)
-        {
-            deliveryFee = deliverySettings.HubCityFee;
-        }
-        else
-        {
-            deliveryFee = deliverySettings.OutsideFee;
-        }
+        isHubDistrict = OrderAdvancePolicy.IsHubRate(deliverySettings, selectedDistrict, selectedThana);
+        deliveryFee = OrderAdvancePolicy.DeliveryCharge(deliverySettings, selectedDistrict, selectedThana, Cart.Total);
 
         var deliveryDiscount = !string.IsNullOrWhiteSpace(appliedCouponCode)
             && (appliedCouponType == CouponDiscountType.FreeDelivery || appliedCouponIncludesFreeDelivery)
@@ -1196,6 +1190,10 @@
         couponDiscount = appliedCouponItemDiscount + deliveryDiscount;
 
         total = Math.Max(0, Cart.Total + deliveryFee - couponDiscount);
+        RequiredAdvance = OrderAdvancePolicy.Required(deliverySettings, Cart.Items, selectedDistrict,
+            selectedThana, deliveryFee - deliveryDiscount, total);
+        if (selectedPaymentMode != PaymentModeOption.FullPayment)
+            selectedPaymentMode = CodPaymentMode;
         EnsureInitiateCheckoutTracked();
     }
 
@@ -1400,6 +1398,7 @@
             SenderPhoneNumber = paysWithBkash ? senderPhoneNumber.Trim() : null,
             TransactionId = paysWithBkash && deliverySettings?.RequireTransactionId != false ? transactionId.Trim().ToUpperInvariant() : null,
             Items = Cart.Items.Select(i => new CartLineRequest(i.VariantId, i.Quantity)).ToList(),
+            ExpectedAdvanceAmount = selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? RequiredAdvance : null,
             ExpectedTotal = total
         };
     }
@@ -1521,7 +1520,7 @@
                 // ignore
             }
 
-            if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
+            if (checkoutRequest.PaymentMethod is "BkashAdvance" or "FullPayment")
             {
                 Nav.NavigateTo($"/payment-verification?token={result.PublicToken}");
             }

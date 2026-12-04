@@ -1,21 +1,30 @@
 @using JASIntWeb.Persistence.Entities
-<section class="confidence-panel" aria-labelledby="fulfillment-title">
-    <div class="confidence-heading"><div><span class="section-eyebrow">Fulfillment</span><h2 id="fulfillment-title">@Status</h2></div><span class="confidence-status">Order progress</span></div>
-    @if (Status == OrderStatus.Cancelled)
-    {
-        <p>This order has been cancelled. Contact support about any payment already made.</p>
-    }
-    else
-    {
-        <ol class="order-progress" aria-label="Fulfillment steps">
-            @foreach (var step in Steps)
-            {
-                <li class="@((int)Status >= (int)step ? "is-complete" : "")" aria-current="@(Status == step ? "step" : null)"><span aria-hidden="true">@((int)step + 1)</span>@step</li>
-            }
-        </ol>
-    }
-</section>
+@if (Status == OrderStatus.Cancelled)
+{
+    <p class="text-sm text-slate-600">Contact support about any payment already made.</p>
+}
+else
+{
+    <ol class="grid grid-cols-4 gap-2 text-center text-xs" aria-label="Order progress">
+        @foreach (var step in Steps)
+        {
+            var active = Status == step.Status;
+            var reached = Status >= step.Status;
+            <li class="rounded-lg px-1 py-2 @(reached ? "bg-blue-50 text-blue-900" : "bg-slate-50 text-slate-600")"
+                aria-current="@(active ? "step" : null)">
+                <span class="block font-semibold">@(step.Status == OrderStatus.Pending && AwaitingPayment ? "Verification" : step.Label)</span>
+            </li>
+        }
+    </ol>
+}
+
 @code {
     [Parameter] public OrderStatus Status { get; set; }
-    private static readonly OrderStatus[] Steps = [OrderStatus.Pending, OrderStatus.Processing, OrderStatus.InTransit, OrderStatus.Delivered];
+    [Parameter] public bool AwaitingPayment { get; set; }
+
+    private static readonly (OrderStatus Status, string Label)[] Steps =
+    [
+        (OrderStatus.Pending, "Received"), (OrderStatus.Processing, "Preparing"),
+        (OrderStatus.InTransit, "Shipped"), (OrderStatus.Delivered, "Delivered")
+    ];
 }

@@ -38,6 +38,7 @@ export function initLiveOrderTracker() {
 
     const orderId = trackerEl.dataset.orderId;
     const currentStatus = trackerEl.dataset.currentStatus;
+    const paymentVerified = trackerEl.dataset.paymentVerified;
     if (!orderId || !currentStatus) return;
 
     cleanupOrderTracker();
@@ -47,7 +48,7 @@ export function initLiveOrderTracker() {
         orderTrackerSse.onmessage = event => {
             try {
                 const data = JSON.parse(event.data);
-                if (data?.status && data.status !== currentStatus) {
+                if (data?.status && data.status !== "heartbeat" && (data.status !== currentStatus || (paymentVerified !== undefined && String(data.isPaymentVerified) !== paymentVerified))) {
                     cleanupOrderTracker();
                     window.location.reload();
                 }
@@ -67,7 +68,7 @@ export function initLiveOrderTracker() {
 
             if (response.ok) {
                 const data = await response.json();
-                if (data?.status && data.status !== currentStatus) {
+                if (data?.status && data.status !== "heartbeat" && (data.status !== currentStatus || (paymentVerified !== undefined && String(data.isPaymentVerified) !== paymentVerified))) {
                     cleanupOrderTracker();
                     window.location.reload();
                 }
@@ -96,10 +97,6 @@ export function initPaymentVerificationStream() {
         isPaymentRedirecting = true;
         cleanupPaymentVerification();
 
-        const label = document.getElementById('sse-status-label');
-        if (label) {
-            label.textContent = 'Payment Verified! Redirecting to receipt...';
-        }
         window.location.replace(`/order/${encodeURIComponent(targetId || orderId)}`);
     };
 

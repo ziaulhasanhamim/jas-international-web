@@ -115,6 +115,7 @@ public sealed class ShoppingService(
                 v.Product.Slug,
                 v.Product.MainImageUrl,
                 v.Product.RequireAdvanceForCOD,
+                v.Product.CodAdvanceAmount,
                 Available = v.IsActive && !v.IsDeleted && !v.Product.IsDeleted && !v.Product.Category!.IsDeleted
                 &&
                 (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted),
@@ -150,7 +151,8 @@ public sealed class ShoppingService(
                         unitPrice, l.Quantity, available ? v!.Stock : 0, available, sku,
                         regularPrice, offer?.CampaignName, offer?.CampaignSlug)
                     {
-                        RequireAdvanceForCOD = v?.RequireAdvanceForCOD == true
+                        RequireAdvanceForCOD = v?.RequireAdvanceForCOD == true,
+                        CodAdvanceAmount = v?.CodAdvanceAmount
                     };
                 })]);
     }
@@ -526,11 +528,6 @@ public sealed class ShoppingService(
         {
             return new ShopError("One or more cart items are unavailable. Update your cart before checking out.");
         }
-        var requiresProductAdvance = summary.Items.Any(i => i.RequireAdvanceForCOD);
-        if (request.PaymentMethod == "COD" && (dSettings.RequireAdvanceForCOD || requiresProductAdvance))
-        {
-            return new ShopError("Advance delivery fee is required for cash on delivery orders.");
-        }
         var unitCosts = new Dictionary<int, decimal>();
         var lockedVariantList = new List<(int ProductId, int VariantId, decimal SellingPrice, decimal? CompareAtPrice)>();
         foreach (var item in summary.Items.OrderBy(i => i.VariantId))
@@ -538,7 +535,7 @@ public sealed class ShoppingService(
             // Lock inventory in a stable order. The available quantity is checked again after acquiring the lock.
             await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"InventoryItems\" WHERE \"ProductVariantId\" = {item.VariantId} FOR UPDATE");
             var inventory = await db.InventoryItems.SingleOrDefaultAsync(i => i.ProductVariantId == item.VariantId);
-            var variant = await db.ProductVariants.Include(v => v.Product).ThenInclude(p => p!.Category)
+            var variant = await db.ProductVariants.AsNoTracking().Include(v => v.Product).ThenInclude(p => p!.Category)
                 .ThenInclude(c => c!.ParentCategory)
                 .SingleAsync(v => v.Id == item.VariantId);
             if (!item.IsAvailable
@@ -558,7 +555,9 @@ public sealed class ShoppingService(
             lockedVariantList.Add((variant.ProductId, variant.Id, variant.SellingPrice, variant.CompareAtPrice));
             summary.Items[summary.Items.IndexOf(item)] = item with
             {
-                Price = variant.SellingPrice
+                Price = variant.SellingPrice,
+                RequireAdvanceForCOD = variant.Product!.RequireAdvanceForCOD,
+                CodAdvanceAmount = variant.Product.CodAdvanceAmount
             };
         }
 
@@ -583,7 +582,9 @@ public sealed class ShoppingService(
                 }
             }
         }
-        var delivery = await deliverySettings.CalculateDeliveryChargeAsync(request.District, summary.Subtotal);
+        var city = request.Thana ?? request.City;
+        var delivery = OrderAdvancePolicy.DeliveryCharge(dSettings, request.District, city, summary.Subtotal);
+        var netDelivery = delivery;
 
         decimal discount = 0;
         string? appliedCoupon = null;
@@ -597,6 +598,8 @@ public sealed class ShoppingService(
             {
                 discount = couponVal.DiscountAmount;
                 appliedCoupon = couponVal.Code;
+                if (couponVal.DiscountType == CouponDiscountType.FreeDelivery || couponVal.IncludesFreeDelivery)
+                    netDelivery = 0m;
                 await couponService.RecordCouponUseAsync(appliedCoupon);
             }
         }
@@ -606,6 +609,15 @@ public sealed class ShoppingService(
         {
             return new ConflictError("Your cart, delivery charge, or coupon changed. Review your order again before placing it.");
         }
+        var requiredAdvance = OrderAdvancePolicy.Required(dSettings, summary.Items, request.District, city, netDelivery, calculatedTotal);
+        if (request.PaymentMethod == "COD" && requiredAdvance > 0m)
+            return new ShopError("An advance is required for this Cash on Delivery order.");
+        var submittedAdvance = requiredAdvance > 0m ? requiredAdvance : Math.Clamp(dSettings.AdvanceAmount, 0m, calculatedTotal);
+        if (request.PaymentMethod == "BkashAdvance" && submittedAdvance == 0m)
+            return new ShopError("This order has no advance payable. Choose Cash on Delivery or full payment.");
+        if (request.ExpectedAdvanceAmount is { } expected && request.PaymentMethod == "BkashAdvance" && expected != requiredAdvance)
+            return new ConflictError("Your required advance changed. Refresh checkout before submitting payment details.");
+        var submittedPayment = request.PaymentMethod is "BkashAdvance" or "FullPayment";
         var address = new DeliveryAddress
         {
             CustomerName = request.CustomerName.Trim(),
@@ -686,10 +698,11 @@ public sealed class ShoppingService(
             CouponCode = appliedCoupon,
             Total = calculatedTotal,
             PaymentReferenceCode = refCode,
-            SenderPhoneNumber = request.SenderPhoneNumber?.Trim(),
-            TransactionId = NormalizeTrxId(request.TransactionId),
+            SenderPhoneNumber = submittedPayment ? request.SenderPhoneNumber?.Trim() : null,
+            TransactionId = submittedPayment ? NormalizeTrxId(request.TransactionId) : null,
             PaidAmount = 0m,
-            RequiresProductAdvanceForCOD = requiresProductAdvance,
+            RequiresProductAdvanceForCOD = summary.Items.Any(item => item.RequireAdvanceForCOD),
+            RequiredAdvanceAmount = requiredAdvance,
             Fbclid = fbclid,
             Fbp = fbp,
             Fbc = fbc,
@@ -726,15 +739,16 @@ public sealed class ShoppingService(
             OrderId = 0,
             Method = request.PaymentMethod == "BkashAdvance" || request.PaymentMethod == "FullPayment" ? PaymentMethod.Bkash : PaymentMethod.CashOnDelivery,
             Status = PaymentStatus.Pending,
-            Amount = 0m,
-            ExternalReference = NormalizeTrxId(request.TransactionId)
+            Amount = request.PaymentMethod == "FullPayment" ? calculatedTotal : submittedPayment ? submittedAdvance : 0m,
+            ExternalReference = submittedPayment ? NormalizeTrxId(request.TransactionId) : null
         });
         db.Orders.Add(order);
         db.OrderTimelineEvents.Add(new OrderTimelineEvent
         {
             Order = order,
-            Title = "Order Placed",
-            Description = $"Order placed for ৳{order.Total:N0} via {request.PaymentMethod}. Awaiting review & fulfillment.",
+            Title = submittedPayment ? "Awaiting verification" : "Order Placed",
+            Description = submittedPayment ? "Payment details submitted for verification."
+                : $"Cash on Delivery order received for ৳{order.Total:N2}.",
             Actor = "Customer",
             BadgeColor = "blue"
         });
@@ -806,7 +820,11 @@ public sealed class ShoppingService(
             }
 
             var isFull = request.PaymentMethod == "FullPayment";
-            var payableAmt = isFull ? order.Total : dSettings.AdvanceAmount;
+            var payableAmt = isFull ? order.Total : OrderAdvancePolicy.ForExistingOrder(dSettings, order);
+            if (!isFull && payableAmt == 0m)
+                payableAmt = Math.Clamp(dSettings.AdvanceAmount, 0m, Math.Max(0m, order.Total));
+            if (payableAmt <= 0m)
+                return new ShopError("There is no payment due for this order.");
 
             if (!string.IsNullOrWhiteSpace(request.ReferenceCode))
             {
@@ -838,7 +856,7 @@ public sealed class ShoppingService(
         }
         else if (request.PaymentMethod == "COD")
         {
-            if (dSettings.RequireAdvanceForCOD || order.RequiresProductAdvanceForCOD)
+            if (OrderAdvancePolicy.ForExistingOrder(dSettings, order) > 0m)
             {
                 return new ShopError("Advance delivery fee is required for cash on delivery orders.");
             }
@@ -874,10 +892,13 @@ public sealed class ShoppingService(
         foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync();
         if (order.Status == OrderStatus.Cancelled) return Error.Conflict("Cancelled orders cannot accept payment.");
         var dSettings = await deliverySettings.GetSettingsAsync();
-        var amount = verifiedAmount ?? order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash)?.Amount ?? dSettings.AdvanceAmount;
-        if (amount <= 0) amount = verifiedAmount ?? dSettings.AdvanceAmount;
+        var submittedAmount = order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash)?.Amount;
+        var amount = verifiedAmount ?? (submittedAmount is > 0m ? submittedAmount.Value
+            : order.RequiredAdvanceAmount ?? dSettings.AdvanceAmount);
         transactionId ??= NormalizeTrxId(order.TransactionId);
         if (amount <= 0 || amount > order.Total) return Error.Validation("Payment amount must be positive and cannot exceed the order total.");
+        if (order.RequiredAdvanceAmount is { } minimum && amount < minimum)
+            return Error.Validation("Payment is below the required advance for this order.");
         if ((dSettings.RequireTransactionId && string.IsNullOrWhiteSpace(transactionId))
             || (!string.IsNullOrWhiteSpace(transactionId) && transactionId.Length < 6))
             return Error.Validation("A valid transaction ID is required for verification.");

@@ -11,6 +11,7 @@ public sealed record CartItemDto(int VariantId, string Name, string Slug, string
 {
     public decimal LineTotal => Price * Quantity;
     public bool RequireAdvanceForCOD { get; init; }
+    public decimal? CodAdvanceAmount { get; init; }
 }
 
 public sealed record CartDto(bool IsAuthenticated, List<CartItemDto> Items, Guid? Token = null, string? MetaEventId = null, string? AddedSku = null)
@@ -23,6 +24,7 @@ public sealed class CheckoutRequest
 {
     public Guid RequestId { get; set; }
     public Guid? CartToken { get; set; }
+    public decimal? ExpectedAdvanceAmount { get; set; }
     public decimal? ExpectedTotal { get; set; }
     public List<CartLineRequest> Items { get; set; } = [];
     [Required, StringLength(100)]

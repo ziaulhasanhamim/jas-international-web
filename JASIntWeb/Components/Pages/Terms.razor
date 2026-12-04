@@ -48,14 +48,7 @@
             <h2 class="text-base font-bold text-slate-900 mb-2">4. Payment Terms</h2>
             <p>
                 We support Cash on Delivery (COD), direct showroom payments at Khulna Shopping Complex, and verified digital payment channels (bKash / Nagad).
-                @if (settings.RequireAdvanceForCOD && settings.AdvanceAmount > 0m)
-                {
-                    <span>Cash on Delivery orders require a <strong class="text-slate-900 tabular-nums">৳@settings.AdvanceAmount.ToString("N0")</strong> advance at checkout, with the remaining balance payable to the courier upon delivery.</span>
-                }
-                else
-                {
-                    <span>Cash on Delivery orders containing certain products require an advance at checkout. Any remaining order balance must be settled upon delivery.</span>
-                }
+                <span>Checkout shows any advance required for your products and delivery address. The remaining balance is payable upon delivery.</span>
             </p>
         </section>
 

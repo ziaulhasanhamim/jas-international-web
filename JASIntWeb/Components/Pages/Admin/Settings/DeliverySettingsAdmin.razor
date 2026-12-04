@@ -40,7 +40,7 @@ else
                 <label class="shop-label">
                     Central Hub District
                     <InputText @bind-Value="settings.HubDistrict" class="shop-input" />
-                    <small>Default: Khulna. Orders to this district will receive the Hub City rate.</small>
+                    <small>Default: Khulna. The hub rate applies throughout the district unless limited below.</small>
                 </label>
                 <label class="shop-label">
                     Hub City Delivery Fee (৳)
@@ -62,16 +62,25 @@ else
             </div>
         </div>
 
+        <div class="admin-form-grid">
+            <label class="shop-label">
+                Hub city / thana
+                <InputText @bind-Value="settings.HubCity" class="shop-input" />
+                <small>Use the thana name shown at checkout.</small>
+            </label>
+            <label class="check-label"><InputCheckbox @bind-Value="settings.LimitHubRateToCity" /> Apply the hub rate only in this city / thana</label>
+        </div>
+
         <!-- 2. Bangla QR & bKash Automation Section -->
         <div class="pt-4 border-t border-slate-200">
             <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">2. Bangla QR &amp; MFS Payment Configuration</h3>
             
             <label class="check-label flex items-center gap-2 mb-4">
                 <InputCheckbox @bind-Value="settings.RequireAdvanceForCOD" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-                <span class="font-bold text-slate-800">Require Advance Delivery Fee for Cash on Delivery (Recommended in BD)</span>
+                <span class="font-bold text-slate-800">Require an advance for Cash on Delivery by default</span>
             </label>
             <p class="text-xs text-slate-500 mb-4 -mt-2">
-                Prevents fraudulent orders and courier return loss by requiring customers to pay the delivery fee (e.g. ৳150) in advance via bKash/Nagad/Bangla QR. The gadget price remains Cash on Delivery upon parcel arrival.
+                A product can require its own advance. The greater of the store-wide amount and the combined product amount applies.
             </p>
 
             <label class="check-label flex items-center gap-2 mb-4">
@@ -82,11 +91,30 @@ else
                 When enabled, customers must enter a TrxID at checkout and MFS webhook requests must include a transaction ID. Disable to hide the TrxID field and verify MFS payments by order reference and amount.
             </p>
 
+            <div class="admin-form-grid mb-4">
+                <label class="shop-label">
+                    Advance basis
+                    <InputSelect @bind-Value="settings.AdvanceBasis" class="shop-input">
+                        <option value="@AdvanceBasis.FixedAmount">Fixed amount</option>
+                        <option value="@AdvanceBasis.DeliveryCharge">Delivery charge after discounts</option>
+                    </InputSelect>
+                </label>
+                <label class="shop-label">
+                    Combine product advances
+                    <InputSelect @bind-Value="settings.ProductAdvanceStrategy" class="shop-input">
+                        <option value="@ProductAdvanceStrategy.Maximum">Maximum (highest product amount)</option>
+                        <option value="@ProductAdvanceStrategy.Sum">Sum (add amounts for every unit)</option>
+                    </InputSelect>
+                </label>
+                <label class="check-label"><InputCheckbox @bind-Value="settings.WaiveHubCityAdvance" /> Waive the default advance in the hub city / thana</label>
+                <small>Product requirements still apply in the hub city. Set the hub delivery fee to ৳0 for free delivery there.</small>
+            </div>
+
             <div class="admin-form-grid">
                 <label class="shop-label">
-                    Required Advance Amount (৳)
+                    Fixed advance amount (৳)
                     <InputNumber @bind-Value="settings.AdvanceAmount" class="shop-input" />
-                    <small>Amount customer must send (usually ৳150).</small>
+                    <small>Used when the advance basis is Fixed amount.</small>
                 </label>
                 <label class="shop-label">
                     bKash Number
@@ -189,6 +217,16 @@ else
             error = "Use a webhook secret of at least 16 characters, or leave it blank to disable verification.";
             return;
         }
+        if (settings is null) return;
+        if (settings.AdvanceAmount is < 0m or > 1000000m || decimal.Round(settings.AdvanceAmount, 2) != settings.AdvanceAmount
+            || settings.HubCityFee < 0m || settings.OutsideFee < 0m
+            || !Enum.IsDefined(settings.AdvanceBasis) || !Enum.IsDefined(settings.ProductAdvanceStrategy)
+            || string.IsNullOrWhiteSpace(settings.HubDistrict)
+            || ((settings.LimitHubRateToCity || settings.WaiveHubCityAdvance) && string.IsNullOrWhiteSpace(settings.HubCity)))
+        {
+            error = "Check the advance amount, delivery rates, and hub location.";
+            return;
+        }
         var existing = await Db.DeliverySettings.FirstOrDefaultAsync();
         if (existing != null && settings != null)
         {
@@ -200,6 +238,10 @@ else
             existing.RequireAdvanceForCOD = settings.RequireAdvanceForCOD;
             existing.RequireTransactionId = settings.RequireTransactionId;
             existing.AdvanceAmount = settings.AdvanceAmount;
+            existing.AdvanceBasis = settings.AdvanceBasis;
+            existing.ProductAdvanceStrategy = settings.ProductAdvanceStrategy;
+            existing.WaiveHubCityAdvance = settings.WaiveHubCityAdvance;
+            existing.LimitHubRateToCity = settings.LimitHubRateToCity;
             existing.BkashNumber = settings.BkashNumber;
             existing.NagadNumber = settings.NagadNumber;
             existing.BanglaQrImageUrl = settings.BanglaQrImageUrl;
