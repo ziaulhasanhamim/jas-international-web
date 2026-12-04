@@ -1,10 +1,27 @@
 using System.Net;
+using System.Xml.Linq;
 using JASIntWeb.Tests.Integration.Infrastructure;
 
 namespace JASIntWeb.Tests.Integration;
 
 public class MetaFeedEndpointsIntegrationTests : JasIntegrationTestBase
 {
+    [Test]
+    [Arguments("/feeds/meta.xml")]
+    [Arguments("/api/feeds/meta-products.xml")]
+    [Arguments("/feeds/google.xml")]
+    public async Task CatalogXml_HttpBytesParseWithMatchingUtf8Declaration(string path)
+    {
+        var response = await Factory.CreateClient().GetAsync(path);
+        await ((int)response.StatusCode).Should().BeEqualTo(200);
+        await response.Content.Headers.ContentType!.CharSet.Should().BeEqualTo("utf-8");
+        // Parse raw bytes: decoding to a .NET string first conceals declaration mismatches.
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        var doc = XDocument.Load(stream);
+        await doc.Declaration!.Encoding.Should().BeEqualTo("utf-8");
+        await doc.Root!.Name.LocalName.Should().BeEqualTo("rss");
+        await doc.Descendants("title").Any(x => x.Value.Contains("JAS International ·")).Should().BeTrue();
+    }
 
     [Test]
     public async Task GetMetaProductsXml_ReturnsOkWithValidRssAndGoogleMerchantElements()

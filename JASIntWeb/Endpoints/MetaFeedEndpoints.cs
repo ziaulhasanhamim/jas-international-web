@@ -12,6 +12,12 @@ public static class MetaFeedEndpoints
 {
     private static readonly XNamespace G = "http://base.google.com/ns/1.0";
 
+    // StringWriter otherwise declares UTF-16, while the HTTP response sends UTF-8 bytes.
+    private sealed class Utf8StringWriter(StringBuilder builder) : StringWriter(builder)
+    {
+        public override Encoding Encoding => Encoding.UTF8;
+    }
+
     extension (IEndpointRouteBuilder endpoints)
     {
         public IEndpointRouteBuilder MapMetaFeedEndpoints()
@@ -181,7 +187,7 @@ public static class MetaFeedEndpoints
         );
 
         var sb = new StringBuilder();
-        using (var writer = new System.IO.StringWriter(sb))
+        using (var writer = new Utf8StringWriter(sb))
         {
             doc.Save(writer);
         }
@@ -396,7 +402,7 @@ public static class MetaFeedEndpoints
         );
 
         var sb = new StringBuilder();
-        using (var writer = new System.IO.StringWriter(sb))
+        using (var writer = new Utf8StringWriter(sb))
         {
             doc.Save(writer);
         }
