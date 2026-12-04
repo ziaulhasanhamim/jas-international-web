@@ -1,0 +1,97 @@
+using JASIntWeb.Client.Dtos;
+using JASIntWeb.Middleware;
+using JASIntWeb.Services.Meta;
+using Microsoft.AspNetCore.Http;
+
+namespace JASIntWeb.Tests.Unit;
+
+public class MetaClickIdTests
+{
+    private const string Click = "IwAR_MixedCASE-123.WithSuffix";
+    private const string Fbc = "fb.1.1796400451596." + Click;
+
+    [Test]
+    public async Task ClickIds_PreserveCaseSuffixAndOriginalTimestamp()
+    {
+        await MetaClickId.Extract(Fbc).Should().BeEqualTo(Click);
+        await MetaClickId.Resolve(Fbc, Click, DateTimeOffset.UtcNow).Should().BeEqualTo(Fbc);
+        var payload = MetaConversionsApiService.FormatUserDataInternal(new MetaUserData { Fbc = Fbc });
+        await payload["fbc"]!.ToString().Should().BeEqualTo(Fbc);
+    }
+
+    [Test]
+    [Arguments("fbclid")]
+    [Arguments("TEST_FBCLID_123")]
+    [Arguments("test_fbclid_123")]
+    [Arguments("{{fbclid}}")]
+    [Arguments(" IwAR_MixedCASE")]
+    [Arguments("IwAR_Mixed CASE")]
+    [Arguments("undefined")]
+    public async Task InvalidClickIds_AreNeverBuiltOrSent(string click)
+    {
+        await MetaClickId.Build(click).Should().BeNull();
+        var payload = MetaConversionsApiService.FormatUserDataInternal(new MetaUserData { Fbc = "fb.1.1796400451596." + click });
+        await payload.ContainsKey("fbc").Should().BeFalse();
+    }
+
+    [Test]
+    [Arguments("fb.1.1600000000.IwAR123")]
+    [Arguments("fb.1.invalid.IwAR123")]
+    [Arguments("fb.1.1796400451596.")]
+    public async Task InvalidFbc_IsOmitted(string fbc)
+    {
+        await MetaClickId.ValidateFbc(fbc).Should().BeNull();
+        await MetaConversionsApiService.FormatUserDataInternal(new MetaUserData { Fbc = fbc }).ContainsKey("fbc").Should().BeFalse();
+    }
+
+    [Test]
+    public async Task Middleware_SameClickDoesNotRewriteFbc()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fbclid=" + Click);
+        context.Request.Headers.Cookie = "_fbc=" + Fbc;
+        await new MetaAttributionMiddleware(_ => Task.CompletedTask).InvokeAsync(context);
+        var attr = (MetaAttributionDto)context.Items[MetaAttributionMiddleware.AttributionItemKey]!;
+        await attr.Fbc.Should().BeEqualTo(Fbc);
+        await attr.Fbclid.Should().BeEqualTo(Click);
+        await context.Response.Headers.SetCookie.Any(x => x!.StartsWith("_fbc=")).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task Middleware_NewClickReplacesCookieWithoutChangingId()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fbclid=" + Click);
+        context.Request.Headers.Cookie = "_fbc=fb.1.1796400451596.OldClick";
+        await new MetaAttributionMiddleware(_ => Task.CompletedTask).InvokeAsync(context);
+        var attr = (MetaAttributionDto)context.Items[MetaAttributionMiddleware.AttributionItemKey]!;
+        await MetaClickId.Extract(attr.Fbc).Should().BeEqualTo(Click);
+        await context.Response.Headers.SetCookie.Any(x => x!.StartsWith("_fbc=")).Should().BeTrue();
+    }
+
+    [Test]
+    public async Task Middleware_RejectsOldFakeCookieAndPreviewQuery()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fbclid=fbclid");
+        context.Request.Headers.Cookie = "_fbc=fb.1.1796400451596.TEST_FBCLID_123";
+        await new MetaAttributionMiddleware(_ => Task.CompletedTask).InvokeAsync(context);
+        var attr = (MetaAttributionDto)context.Items[MetaAttributionMiddleware.AttributionItemKey]!;
+        await attr.Fbc.Should().BeNull();
+        await attr.Fbclid.Should().BeNull();
+        await context.Response.Headers.SetCookie.Any(x => x!.StartsWith("_fbc=;")).Should().BeTrue();
+        var user = MetaConversionsApiService.ExtractUserDataInternal(context);
+        await user.Fbc.Should().BeNull();
+    }
+
+    [Test]
+    public async Task RequestResolver_NewQueryWinsOverOldCookie()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fbclid=" + Click);
+        context.Request.Headers.Cookie = "_fbc=fb.1.1796400451596.OldClick";
+        var (_, fbc, fbclid) = MetaConversionsApiService.ResolveAttributionIdentifiers(context);
+        await fbclid.Should().BeEqualTo(Click);
+        await MetaClickId.Extract(fbc).Should().BeEqualTo(Click);
+    }
+}

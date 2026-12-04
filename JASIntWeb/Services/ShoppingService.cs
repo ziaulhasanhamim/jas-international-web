@@ -650,10 +650,10 @@ public sealed class ShoppingService(
             ?? httpContext?.Request.Headers.UserAgent.ToString();
 
         var fbp = !string.IsNullOrWhiteSpace(request.Fbp) ? request.Fbp.Trim() : (attr?.Fbp ?? ctxFbp);
-        var fbc = !string.IsNullOrWhiteSpace(request.Fbc) ? request.Fbc.Trim() : (attr?.Fbc ?? ctxFbc);
-        var fbclid = !string.IsNullOrWhiteSpace(request.Fbclid) ? request.Fbclid.Trim() : (attr?.Fbclid ?? ctxFbclid);
+        var fbc = MetaClickId.ValidateFbc(request.Fbc) ?? MetaClickId.ValidateFbc(attr?.Fbc) ?? ctxFbc;
+        var fbclid = MetaClickId.Extract(fbc) ?? MetaClickId.Validate(request.Fbclid) ?? MetaClickId.Validate(attr?.Fbclid) ?? ctxFbclid;
         fbclid ??= MetaConversionsApiService.ExtractFbclidFromFbc(fbc);
-        fbc ??= MetaConversionsApiService.BuildFbc(fbclid);
+        fbc = MetaClickId.Resolve(fbc, fbclid);
 
         var utmSource = !string.IsNullOrWhiteSpace(request.UtmSource) ? request.UtmSource.Trim() : attr?.UtmSource;
         var utmMedium = !string.IsNullOrWhiteSpace(request.UtmMedium) ? request.UtmMedium.Trim() : attr?.UtmMedium;

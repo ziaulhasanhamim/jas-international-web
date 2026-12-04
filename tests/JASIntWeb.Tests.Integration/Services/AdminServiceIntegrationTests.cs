@@ -14,6 +14,29 @@ namespace JASIntWeb.Tests.Integration.Services;
 public class AdminServiceIntegrationTests : JasIntegrationTestBase
 {
     [Test]
+    [Arguments("TEST_FBCLID_123", null)]
+    [Arguments("fbclid", null)]
+    [Arguments("IwAR_MixedCASE.WithSuffix", "IwAR_MixedCASE.WithSuffix")]
+    public async Task Checkout_StoresOnlyValidUnmodifiedClickAttribution(string click, string? expected)
+    {
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var placed = (await shop.CheckoutAsync(null, new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(), Items = [new CartLineRequest(1, 1)],
+            CustomerName = "Attribution Regression", PhoneNumber = "01712345678",
+            Address = "Test address", Division = "Khulna", District = "Khulna",
+            Thana = "Khulna Sadar", City = "Khulna", PaymentMethod = "COD",
+            Fbclid = click, Fbc = "fb.1.1796400451596." + click
+        })).Unwrap();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == placed.OrderId);
+        await order.Fbclid.Should().BeEqualTo(expected);
+        await order.Fbc.Should().BeEqualTo(expected is null ? null : "fb.1.1796400451596." + expected);
+        await order.MetaPurchaseSent.Should().BeFalse();
+    }
+
+    [Test]
     [Arguments(OrderStatus.Delivered)]
     [Arguments(OrderStatus.Cancelled)]
     public async Task ProcessingTransition_SendsPurchaseOnceBeforeFinalStatus(OrderStatus finalStatus)

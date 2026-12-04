@@ -247,7 +247,7 @@ public class MetaAdsAndTrackingTests
             ClientIpAddress = "103.230.104.1",
             ClientUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X)",
             Fbp = "fb.1.1600000000.123456789",
-            Fbc = "fb.1.1600000000.IwAR123456"
+            Fbc = "fb.1.1600000000000.IwAR123456"
         };
 
         var formatted = MetaConversionsApiService.FormatUserDataInternal(userData);
@@ -271,7 +271,7 @@ public class MetaAdsAndTrackingTests
         await formatted["client_ip_address"]!.ToString().Should().BeEqualTo("103.230.104.1");
         await formatted["client_user_agent"]!.ToString().Should().BeEqualTo("Mozilla/5.0 (Macintosh; Intel Mac OS X)");
         await formatted["fbp"]!.ToString().Should().BeEqualTo("fb.1.1600000000.123456789");
-        await formatted["fbc"]!.ToString().Should().BeEqualTo("fb.1.1600000000.IwAR123456");
+        await formatted["fbc"]!.ToString().Should().BeEqualTo("fb.1.1600000000000.IwAR123456");
     }
 
     [Test]

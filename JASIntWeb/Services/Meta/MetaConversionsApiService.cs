@@ -80,19 +80,9 @@ public sealed partial class MetaConversionsApiService(
         return httpContext.Request.Cookies["jas_cookie_consent"] != "essential";
     }
 
-    public static string? ExtractFbclidFromFbc(string? fbc)
-    {
-        if (string.IsNullOrWhiteSpace(fbc)) return null;
-        var parts = fbc.Trim().Split('.', 4);
-        return parts.Length >= 4 && !string.IsNullOrWhiteSpace(parts[3]) ? parts[3].Trim() : null;
-    }
+    public static string? ExtractFbclidFromFbc(string? fbc) => MetaClickId.Extract(fbc);
 
-    public static string? BuildFbc(string? fbclid, DateTimeOffset? clickTime = null)
-    {
-        if (string.IsNullOrWhiteSpace(fbclid)) return null;
-        var ts = (clickTime ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds();
-        return $"fb.1.{ts}.{fbclid.Trim()}";
-    }
+    public static string? BuildFbc(string? fbclid, DateTimeOffset? clickTime = null) => MetaClickId.Build(fbclid, clickTime);
 
     public static (string? Fbp, string? Fbc, string? Fbclid) ResolveAttributionIdentifiers(HttpContext? httpContext)
     {
@@ -100,8 +90,8 @@ public sealed partial class MetaConversionsApiService(
 
         var attr = httpContext.Items[MetaAttributionMiddleware.AttributionItemKey] as MetaAttributionDto;
         var fbp = !string.IsNullOrWhiteSpace(attr?.Fbp) ? attr.Fbp : null;
-        var fbc = !string.IsNullOrWhiteSpace(attr?.Fbc) ? attr.Fbc : null;
-        var fbclid = !string.IsNullOrWhiteSpace(attr?.Fbclid) ? attr.Fbclid : null;
+        var fbc = MetaClickId.ValidateFbc(attr?.Fbc);
+        var fbclid = MetaClickId.Validate(attr?.Fbclid);
 
         if (string.IsNullOrWhiteSpace(fbp) &&
             httpContext.Request.Cookies.TryGetValue(MetaAttributionMiddleware.FbpCookieName, out var cookieFbp) &&
@@ -114,7 +104,7 @@ public sealed partial class MetaConversionsApiService(
             httpContext.Request.Cookies.TryGetValue(MetaAttributionMiddleware.FbcCookieName, out var cookieFbc) &&
             !string.IsNullOrWhiteSpace(cookieFbc))
         {
-            fbc = cookieFbc.Trim();
+            fbc = MetaClickId.ValidateFbc(cookieFbc);
         }
 
         if ((string.IsNullOrWhiteSpace(fbp) || string.IsNullOrWhiteSpace(fbc) || string.IsNullOrWhiteSpace(fbclid)) &&
@@ -125,8 +115,8 @@ public sealed partial class MetaConversionsApiService(
             {
                 var cookieAttr = JsonSerializer.Deserialize<MetaAttributionDto>(rawAttr, MetaAttributionMiddleware.CookieJsonOptions);
                 fbp ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbp) ? null : cookieAttr.Fbp.Trim();
-                fbc ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbc) ? null : cookieAttr.Fbc.Trim();
-                fbclid ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbclid) ? null : cookieAttr.Fbclid.Trim();
+                fbc ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbc) ? null : MetaClickId.ValidateFbc(cookieAttr.Fbc);
+                fbclid ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbclid) ? null : MetaClickId.Validate(cookieAttr.Fbclid);
             }
             catch
             {
@@ -138,11 +128,13 @@ public sealed partial class MetaConversionsApiService(
             httpContext.Request.Query.TryGetValue("fbclid", out var queryFbclid) &&
             !string.IsNullOrWhiteSpace(queryFbclid))
         {
-            fbclid = queryFbclid.ToString().Trim();
+            fbclid = MetaClickId.Validate(queryFbclid.ToString());
         }
 
-        fbclid ??= ExtractFbclidFromFbc(fbc);
-        fbc ??= BuildFbc(fbclid);
+        fbc = MetaClickId.ValidateFbc(fbc);
+        fbclid = MetaClickId.Validate(httpContext.Request.Query["fbclid"].FirstOrDefault())
+            ?? ExtractFbclidFromFbc(fbc) ?? MetaClickId.Validate(fbclid);
+        fbc = MetaClickId.Resolve(fbc, fbclid);
 
         return (fbp, fbc, fbclid);
     }
@@ -209,11 +201,11 @@ public sealed partial class MetaConversionsApiService(
         if (request != null)
         {
             if (string.IsNullOrWhiteSpace(fbp) && !string.IsNullOrWhiteSpace(request.Fbp)) fbp = request.Fbp.Trim();
-            if (string.IsNullOrWhiteSpace(fbc) && !string.IsNullOrWhiteSpace(request.Fbc)) fbc = request.Fbc.Trim();
-            if (string.IsNullOrWhiteSpace(fbclid) && !string.IsNullOrWhiteSpace(request.Fbclid)) fbclid = request.Fbclid.Trim();
+            if (string.IsNullOrWhiteSpace(fbc) && !string.IsNullOrWhiteSpace(request.Fbc)) fbc = MetaClickId.ValidateFbc(request.Fbc);
+            if (string.IsNullOrWhiteSpace(fbclid) && !string.IsNullOrWhiteSpace(request.Fbclid)) fbclid = MetaClickId.Validate(request.Fbclid);
         }
 
-        fbc ??= BuildFbc(fbclid);
+        fbc = MetaClickId.Resolve(fbc, fbclid);
 
         return new MetaUserData
         {
@@ -540,11 +532,10 @@ public sealed partial class MetaConversionsApiService(
             var ctxExternalId = ResolveExternalId(httpContext, request);
             var fbp = !string.IsNullOrWhiteSpace(order.Fbp) ? order.Fbp
                 : (!string.IsNullOrWhiteSpace(request?.Fbp) ? request.Fbp.Trim() : ctxFbp);
-            var fbc = !string.IsNullOrWhiteSpace(order.Fbc) ? order.Fbc
-                : (!string.IsNullOrWhiteSpace(request?.Fbc) ? request.Fbc.Trim() : ctxFbc);
-            var fbclid = !string.IsNullOrWhiteSpace(order.Fbclid) ? order.Fbclid
-                : (!string.IsNullOrWhiteSpace(request?.Fbclid) ? request.Fbclid.Trim() : ctxFbclid);
-            fbc ??= BuildFbc(fbclid, order.CreatedAt != default ? order.CreatedAt : null);
+            var fbc = MetaClickId.ValidateFbc(order.Fbc) ?? MetaClickId.ValidateFbc(request?.Fbc) ?? ctxFbc;
+            var fbclid = MetaClickId.Extract(fbc) ?? MetaClickId.Validate(order.Fbclid)
+                ?? MetaClickId.Validate(request?.Fbclid) ?? ctxFbclid;
+            fbc = MetaClickId.Resolve(fbc, fbclid, order.CreatedAt != default ? order.CreatedAt : null);
 
             var userData = new MetaUserData
             {
@@ -862,8 +853,8 @@ public sealed partial class MetaConversionsApiService(
         if (!string.IsNullOrWhiteSpace(user.Fbp))
             dict["fbp"] = user.Fbp.Trim();
 
-        if (!string.IsNullOrWhiteSpace(user.Fbc))
-            dict["fbc"] = user.Fbc.Trim();
+        if (MetaClickId.ValidateFbc(user.Fbc) is { } validFbc)
+            dict["fbc"] = validFbc;
 
         if (!string.IsNullOrWhiteSpace(user.ExternalId))
             dict["external_id"] = new[] { HashSha256(user.ExternalId.Trim()) };

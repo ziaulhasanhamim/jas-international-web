@@ -1,6 +1,29 @@
 // Read attribution and send consented browser events to Meta.
 // OrderPlaced is checkout submission; Purchase is confirmation from Pending to Processing.
 
+// Keep raw click IDs unchanged. Preview placeholders are not Meta click IDs.
+export function validateFbclid(value) {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(value)) return null;
+    if (/^(fbclid|test|demo|fake|sample|undefined|null)$/i.test(value) || /^TEST[_-]FBCLID/i.test(value)) return null;
+    return value;
+}
+
+export function validateFbc(value) {
+    if (typeof value !== 'string') return null;
+    const match = /^fb\.[0-9]+\.[0-9]{13}\.(.+)$/.exec(value);
+    return match && validateFbclid(match[1]) ? value : null;
+}
+
+export function extractFbclid(value) {
+    return validateFbc(value)?.split('.').slice(3).join('.') ?? null;
+}
+
+export function resolveFbc(existingFbc, fbclid, observedAt = Date.now()) {
+    const existing = validateFbc(existingFbc);
+    const click = validateFbclid(fbclid);
+    return !click || extractFbclid(existing) === click ? existing : `fb.1.${observedAt}.${click}`;
+}
+
 let lastTrackedUrl = null;
 
 function getCookie(name) {
@@ -193,11 +216,14 @@ export function initAttribution() {
         const urlParams = new URLSearchParams(window.location.search);
         const now = Date.now();
 
-        const fbclid = urlParams.get('fbclid');
-        if (fbclid) {
-            setCookie('_fbc', `fb.1.${now}.${fbclid}`, 90);
-            try { localStorage.setItem('jas_fbclid', fbclid); } catch {}
-        }
+        const fbclid = validateFbclid(urlParams.get('fbclid'));
+        const existingFbc = getCookie('_fbc');
+        const fbc = resolveFbc(existingFbc, fbclid, now);
+        if (fbc !== existingFbc) setCookie('_fbc', fbc ?? '', fbc ? 90 : -1);
+        try {
+            if (extractFbclid(fbc)) localStorage.setItem('jas_fbclid', extractFbclid(fbc));
+            else localStorage.removeItem('jas_fbclid');
+        } catch {}
 
         if (!getCookie('_fbp')) {
             const randomInt = Math.floor(Math.random() * 899_999_999 + 100_000_000);
@@ -215,9 +241,9 @@ export function initAttribution() {
 
         if (utmSource || utmMedium || utmCampaign || utmContent || utmTerm || campaignId || adSetId || adId || fbclid) {
             const attribution = Object.freeze({
-                fbclid: fbclid ?? (getCookie('_fbc') ? getCookie('_fbc').split('.')[3] ?? null : null),
+                fbclid: extractFbclid(fbc),
                 fbp: getCookie('_fbp'),
-                fbc: getCookie('_fbc'),
+                fbc,
                 utmSource: utmSource ?? (fbclid ? 'meta_ads' : null),
                 utmMedium: utmMedium ?? (fbclid ? 'paid_social' : null),
                 utmCampaign: utmCampaign ?? null,
@@ -316,13 +342,10 @@ export function getAttribution() {
         stored = null;
     }
 
-    const fbc = getCookie('_fbc') ?? readAttrField(stored, 'fbc', 'Fbc');
+    // A valid first-party cookie takes precedence over stale stored attribution.
+    const fbc = validateFbc(getCookie('_fbc')) ?? validateFbc(readAttrField(stored, 'fbc', 'Fbc'));
     const fbp = getCookie('_fbp') ?? readAttrField(stored, 'fbp', 'Fbp');
-    let fbclid = readAttrField(stored, 'fbclid', 'Fbclid');
-    if (!fbclid && fbc) {
-        const parts = fbc.split('.');
-        if (parts.length >= 4) fbclid = parts[3];
-    }
+    const fbclid = extractFbclid(fbc) ?? validateFbclid(readAttrField(stored, 'fbclid', 'Fbclid'));
 
     const utmSource = readAttrField(stored, 'utmSource', 'UtmSource') ?? (fbclid ? 'meta_ads' : null);
     const utmMedium = readAttrField(stored, 'utmMedium', 'UtmMedium') ?? (fbclid ? 'paid_social' : null);
@@ -355,6 +378,8 @@ export function initMetaTracking() {
         const fbq = window.fbq = function () {
             fbq.callMethod ? fbq.callMethod.apply(fbq, arguments) : fbq.queue.push(arguments);
         };
+        if (!window._fbq) window._fbq = fbq;
+        fbq.push = fbq;
         fbq.queue = [];
         fbq.loaded = true;
         fbq.version = '2.0';

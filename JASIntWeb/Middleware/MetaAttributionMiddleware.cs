@@ -95,13 +95,14 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
 
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        // 1. Handle fbclid -> _fbc cookie
-        string? fbclid = null;
-        if (query.TryGetValue("fbclid", out var fbclidVal) && !string.IsNullOrWhiteSpace(fbclidVal))
+        // Preserve the first observed timestamp for the same opaque click ID.
+        var existingFbc = request.Cookies[FbcCookieName];
+        var fbclid = MetaClickId.Validate(query["fbclid"].FirstOrDefault());
+        var fbc = MetaClickId.Resolve(existingFbc, fbclid);
+        fbclid = MetaClickId.Extract(fbc);
+        if (fbc is not null && fbc != existingFbc)
         {
-            fbclid = fbclidVal.ToString().Trim();
-            var fbcValue = $"fb.1.{nowMs}.{fbclid}";
-            response.Cookies.Append(FbcCookieName, fbcValue, new CookieOptions
+            response.Cookies.Append(FbcCookieName, fbc, new CookieOptions
             {
                 Expires = DateTimeOffset.UtcNow.AddDays(90),
                 Path = "/",
@@ -109,6 +110,10 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
                 SameSite = SameSiteMode.Lax,
                 Secure = request.IsHttps
             });
+        }
+        else if (existingFbc is not null && fbc is null)
+        {
+            response.Cookies.Delete(FbcCookieName, new CookieOptions { Path = "/" });
         }
 
         // 2. Handle _fbp cookie (ensure first-party browser ID exists)
@@ -129,22 +134,6 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
                 SameSite = SameSiteMode.Lax,
                 Secure = request.IsHttps
             });
-        }
-
-        // 3. Handle _fbc fallback from existing cookie if not in query
-        string? fbc = null;
-        if (!string.IsNullOrEmpty(fbclid))
-        {
-            fbc = $"fb.1.{nowMs}.{fbclid}";
-        }
-        else if (request.Cookies.TryGetValue(FbcCookieName, out var existingFbc) && !string.IsNullOrWhiteSpace(existingFbc))
-        {
-            fbc = existingFbc;
-            var parts = existingFbc.Split('.');
-            if (parts.Length >= 4)
-            {
-                fbclid = parts[3];
-            }
         }
 
         // 4. Handle UTM & Meta dynamic campaign parameters
@@ -261,9 +250,9 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
             }
 
             attribution = new MetaAttributionDto(
-                Fbclid: stored?.Fbclid ?? fbclid,
+                Fbclid: fbclid ?? MetaClickId.Extract(stored?.Fbc) ?? MetaClickId.Validate(stored?.Fbclid),
                 Fbp: fbp ?? stored?.Fbp,
-                Fbc: fbc ?? stored?.Fbc,
+                Fbc: fbc ?? MetaClickId.ValidateFbc(stored?.Fbc),
                 UtmSource: stored?.UtmSource,
                 UtmMedium: stored?.UtmMedium,
                 UtmCampaign: stored?.UtmCampaign,
