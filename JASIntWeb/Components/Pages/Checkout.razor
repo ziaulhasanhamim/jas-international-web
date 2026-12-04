@@ -1076,6 +1076,7 @@
                 var auth = AuthStateTask != null ? await AuthStateTask : null;
                 var uid = auth?.User != null ? ShoppingService.UserId(auth.User) : null;
                 await using var metaModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/meta-tracking.js");
+                await SyncPixelAdvancedMatchingAsync(metaModule, uid?.ToString());
                 var attr = await metaModule.InvokeAsync<MetaAttributionDto>("getAttribution");
                 await Shop.RecordLeadCartAsync(uid, phoneNumber, customerName, email, Cart.Items.ToList(), attr);
             }
@@ -1233,7 +1234,27 @@
         }
     }
 
-    private void ProceedToPayment()
+    private async Task SyncPixelAdvancedMatchingAsync(IJSObjectReference metaModule, string? userIdOverride = null)
+    {
+        try
+        {
+            await metaModule.InvokeVoidAsync("updateAdvancedMatching", new
+            {
+                customerName,
+                phone = phoneNumber,
+                email,
+                city = selectedDistrict,
+                state = selectedDivision,
+                externalId = userIdOverride
+            });
+        }
+        catch
+        {
+            // Ignore Pixel advanced matching errors when blocked
+        }
+    }
+
+    private async Task ProceedToPayment()
     {
         hasValidated = true;
 
@@ -1260,6 +1281,18 @@
                     ? PaymentModeOption.AdvanceDeliveryFee
                     : PaymentModeOption.CashOnDelivery;
             }
+        }
+
+        try
+        {
+            var auth = AuthStateTask != null ? await AuthStateTask : null;
+            var uid = auth?.User != null ? ShoppingService.UserId(auth.User) : null;
+            await using var metaModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/meta-tracking.js");
+            await SyncPixelAdvancedMatchingAsync(metaModule, uid?.ToString());
+        }
+        catch
+        {
+            // Non-blocking Pixel advanced matching update
         }
 
         // Save the order only after the customer confirms payment.
@@ -1438,6 +1471,8 @@
                     checkoutRequest.LandingPath = attr.LandingPath;
                     checkoutRequest.FirstTouchSource = attr.FirstTouchSource;
                     checkoutRequest.LastTouchSource = attr.LastTouchSource;
+                    checkoutRequest.ExternalId = attr.ExternalId;
+                    await SyncPixelAdvancedMatchingAsync(metaModule, userId?.ToString() ?? attr.ExternalId);
                 }
             }
             catch

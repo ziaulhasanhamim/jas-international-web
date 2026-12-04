@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using JASIntWeb.Client.Dtos;
 using JASIntWeb.Services.Meta;
@@ -11,9 +12,11 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
     public const string FirstTouchCookieName = "jas_first_touch";
     public const string FbcCookieName = "_fbc";
     public const string FbpCookieName = "_fbp";
+    public const string VisitorCookieName = "jas_vid";
     public const string AttributionItemKey = "MetaAttribution";
     public const string ClientIpItemKey = "ClientIpAddress";
     public const string ClientUserAgentItemKey = "ClientUserAgent";
+    public const string VisitorIdItemKey = "MetaVisitorId";
 
     internal static readonly JsonSerializerOptions CookieJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -57,11 +60,38 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
         var response = context.Response;
         var query = request.Query;
 
-        var clientIp = MetaConversionsApiService.ResolveClientIp(context);
         var userAgent = request.Headers.UserAgent.ToString();
+        if (MetaConversionsApiService.IsBotUserAgent(userAgent))
+        {
+            await next(context);
+            return;
+        }
+
+        var clientIp = MetaConversionsApiService.ResolveClientIp(context);
 
         context.Items[ClientIpItemKey] = clientIp;
         context.Items[ClientUserAgentItemKey] = userAgent;
+
+        // Ensure first-party External ID (visitor ID) for cross-event EMQ matching
+        string? visitorId = null;
+        if (request.Cookies.TryGetValue(VisitorCookieName, out var existingVid) && !string.IsNullOrWhiteSpace(existingVid))
+        {
+            visitorId = existingVid.Trim();
+        }
+        else
+        {
+            visitorId = $"vid_{Guid.NewGuid():N}";
+            response.Cookies.Append(VisitorCookieName, visitorId, new CookieOptions
+            {
+                Expires = DateTimeOffset.UtcNow.AddDays(365),
+                Path = "/",
+                HttpOnly = false,
+                SameSite = SameSiteMode.Lax,
+                Secure = request.IsHttps
+            });
+        }
+        var externalId = context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? visitorId;
+        context.Items[VisitorIdItemKey] = externalId;
 
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -192,7 +222,8 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
                 AdId: adId,
                 LandingPath: landingPath,
                 FirstTouchSource: firstTouchSource,
-                LastTouchSource: utmSource ?? "meta_ads"
+                LastTouchSource: utmSource ?? "meta_ads",
+                ExternalId: externalId
             );
 
             // Save attribution to cookie for 30 days
@@ -243,7 +274,8 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
                 AdId: stored?.AdId ?? adId,
                 LandingPath: stored?.LandingPath ?? landingPath,
                 FirstTouchSource: firstTouchSource ?? stored?.FirstTouchSource,
-                LastTouchSource: stored?.LastTouchSource ?? stored?.UtmSource
+                LastTouchSource: stored?.LastTouchSource ?? stored?.UtmSource,
+                ExternalId: externalId
             );
         }
 

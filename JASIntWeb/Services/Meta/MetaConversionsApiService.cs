@@ -5,10 +5,15 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using JASIntWeb.Client.Dtos;
+using JASIntWeb.Endpoints;
 using JASIntWeb.Middleware;
+using JASIntWeb.Persistence;
 using JASIntWeb.Persistence.Entities;
+using JASIntWeb.Services.Analytics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace JASIntWeb.Services.Meta;
@@ -18,7 +23,8 @@ public sealed partial class MetaConversionsApiService(
     IConfiguration config,
     DeliverySettingsService deliverySettingsService,
     IMetaCapiQueue queue,
-    ILogger<MetaConversionsApiService> logger) : IMetaConversionsApiService
+    ILogger<MetaConversionsApiService> logger,
+    IServiceScopeFactory? scopeFactory = null) : IMetaConversionsApiService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -141,16 +147,55 @@ public sealed partial class MetaConversionsApiService(
         return (fbp, fbc, fbclid);
     }
 
+    [GeneratedRegex(@"(HeadlessChrome|curl/|python-requests|Go-http-client|AdsBot-Google|Discordbot|Slackbot|Wget/|PostmanRuntime)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex ExtraBotRegex();
+
+    public static bool IsBotUserAgent(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent)) return false;
+        return UserAgentParser.IsBot(userAgent) || ExtraBotRegex().IsMatch(userAgent);
+    }
+
     public static MetaUserData ExtractUserDataInternal(HttpContext? httpContext, CheckoutRequest? request = null) =>
         ExtractUserData(httpContext, request);
+
+    private static string? ResolveExternalId(HttpContext? httpContext, CheckoutRequest? request = null)
+    {
+        var rawUserId = httpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(rawUserId))
+        {
+            return rawUserId.Trim();
+        }
+
+        if (httpContext?.Items[MetaAttributionMiddleware.VisitorIdItemKey] is string itemVid && !string.IsNullOrWhiteSpace(itemVid))
+        {
+            return itemVid.Trim();
+        }
+
+        if (httpContext != null &&
+            httpContext.Request.Cookies.TryGetValue(MetaAttributionMiddleware.VisitorCookieName, out var cookieVid) &&
+            !string.IsNullOrWhiteSpace(cookieVid))
+        {
+            return cookieVid.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(request?.ExternalId))
+        {
+            return request.ExternalId.Trim();
+        }
+
+        return null;
+    }
 
     private static MetaUserData ExtractUserData(HttpContext? httpContext, CheckoutRequest? request = null)
     {
         string? clientIp = null;
         string? userAgent = null;
-        string? externalId = null;
+        string? proxyCity = null;
+        string? proxyCountry = null;
 
         var (fbp, fbc, fbclid) = ResolveAttributionIdentifiers(httpContext);
+        var externalId = ResolveExternalId(httpContext, request);
 
         if (httpContext != null)
         {
@@ -158,11 +203,7 @@ public sealed partial class MetaConversionsApiService(
                 ?? ResolveClientIp(httpContext);
             userAgent = (httpContext.Items[MetaAttributionMiddleware.ClientUserAgentItemKey] as string)
                 ?? httpContext.Request.Headers.UserAgent.ToString();
-            var rawUserId = httpContext.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!string.IsNullOrWhiteSpace(rawUserId))
-            {
-                externalId = rawUserId;
-            }
+            (proxyCity, proxyCountry) = AnalyticsEndpoints.ResolveProxyGeo(httpContext.Request.Headers);
         }
 
         if (request != null)
@@ -176,13 +217,95 @@ public sealed partial class MetaConversionsApiService(
 
         return new MetaUserData
         {
+            City = proxyCity,
             ClientIpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp,
             ClientUserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent,
             Fbp = fbp,
             Fbc = fbc,
             ExternalId = externalId,
-            Country = "BD"
+            Country = proxyCountry ?? "BD"
         };
+    }
+
+    private async Task<MetaUserData> EnrichWithAuthenticatedUserAsync(MetaUserData baseData, int? authenticatedUserId)
+    {
+        if (!authenticatedUserId.HasValue || authenticatedUserId.Value <= 0 || scopeFactory is null)
+        {
+            return baseData;
+        }
+
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = await db.Users.AsNoTracking()
+                .Where(u => u.Id == authenticatedUserId.Value)
+                .Select(u => new { u.Email, u.PhoneNumber })
+                .FirstOrDefaultAsync();
+            var address = await db.DeliveryAddresses.AsNoTracking()
+                .Where(a => a.CustomerId == authenticatedUserId.Value)
+                .OrderByDescending(a => a.Id)
+                .Select(a => new { a.CustomerName, a.PhoneNumber, a.Email, a.City, a.District, a.Division })
+                .FirstOrDefaultAsync();
+
+            if (user is null && address is null) return baseData;
+
+            var (firstName, lastName) = SplitName(address?.CustomerName ?? "");
+            return new MetaUserData
+            {
+                Email = !string.IsNullOrWhiteSpace(user?.Email) ? user.Email : address?.Email,
+                Phone = !string.IsNullOrWhiteSpace(user?.PhoneNumber) ? user.PhoneNumber : address?.PhoneNumber,
+                FirstName = string.IsNullOrWhiteSpace(firstName) ? baseData.FirstName : firstName,
+                LastName = string.IsNullOrWhiteSpace(lastName) ? baseData.LastName : lastName,
+                City = !string.IsNullOrWhiteSpace(address?.City) ? address.City : (!string.IsNullOrWhiteSpace(address?.District) ? address.District : baseData.City),
+                State = !string.IsNullOrWhiteSpace(address?.Division) ? address.Division : baseData.State,
+                Country = baseData.Country ?? "BD",
+                ClientIpAddress = baseData.ClientIpAddress,
+                ClientUserAgent = baseData.ClientUserAgent,
+                Fbp = baseData.Fbp,
+                Fbc = baseData.Fbc,
+                ExternalId = baseData.ExternalId ?? authenticatedUserId.Value.ToString()
+            };
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Skipped authenticated user enrichment for Meta CAPI UserId {UserId}", authenticatedUserId);
+            return baseData;
+        }
+    }
+
+    private static bool TryCaptureBrowserContext(
+        HttpContext? httpContext,
+        bool includeQueryString,
+        string fallbackUrl,
+        out MetaUserData userData,
+        out int? authUserId,
+        out string eventSourceUrl)
+    {
+        if (!HasMarketingConsent(httpContext))
+        {
+            userData = default!;
+            authUserId = null;
+            eventSourceUrl = fallbackUrl;
+            return false;
+        }
+
+        // Snapshot HttpContext synchronously before any await so Kestrel request recycling cannot drop IP/cookies
+        userData = ExtractUserData(httpContext);
+        if (IsBotUserAgent(userData.ClientUserAgent))
+        {
+            authUserId = null;
+            eventSourceUrl = fallbackUrl;
+            return false;
+        }
+
+        authUserId = httpContext?.User is not null ? ShoppingService.UserId(httpContext.User) : null;
+        eventSourceUrl = httpContext != null
+            ? (includeQueryString
+                ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.Path}{httpContext.Request.QueryString}"
+                : $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.Path}")
+            : fallbackUrl;
+        return true;
     }
 
     public async Task<bool> EnqueueViewContentEventAsync(
@@ -193,18 +316,18 @@ public sealed partial class MetaConversionsApiService(
         string eventId,
         HttpContext? httpContext = null)
     {
-        if (!HasMarketingConsent(httpContext)) return false;
+        if (!TryCaptureBrowserContext(httpContext, includeQueryString: true, "https://www.jasinternational.com.bd", out var userData, out var authUserId, out var eventSourceUrl))
+        {
+            return false;
+        }
+
         try
         {
             var config = await GetEffectiveConfigAsync();
             if (!config.Enabled || !config.IsConfigured) return false;
 
+            userData = await EnrichWithAuthenticatedUserAsync(userData, authUserId);
             var normalizedSku = sku.Trim().ToUpperInvariant();
-            var userData = ExtractUserData(httpContext);
-
-            var eventSourceUrl = httpContext != null
-                ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.Path}{httpContext.Request.QueryString}"
-                : "https://www.jasinternational.com.bd";
 
             var customData = new MetaCustomData
             {
@@ -256,19 +379,19 @@ public sealed partial class MetaConversionsApiService(
         string eventId,
         HttpContext? httpContext = null)
     {
-        if (!HasMarketingConsent(httpContext)) return false;
+        if (!TryCaptureBrowserContext(httpContext, includeQueryString: false, "https://www.jasinternational.com.bd", out var userData, out var authUserId, out var eventSourceUrl))
+        {
+            return false;
+        }
+
         try
         {
             var config = await GetEffectiveConfigAsync();
             if (!config.Enabled || !config.IsConfigured) return false;
 
+            userData = await EnrichWithAuthenticatedUserAsync(userData, authUserId);
             var normalizedSku = sku.Trim().ToUpperInvariant();
             var qty = Math.Max(1, quantity);
-            var userData = ExtractUserData(httpContext);
-
-            var eventSourceUrl = httpContext != null
-                ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.Path}"
-                : "https://www.jasinternational.com.bd";
 
             var customData = new MetaCustomData
             {
@@ -317,17 +440,20 @@ public sealed partial class MetaConversionsApiService(
         string eventId,
         HttpContext? httpContext = null)
     {
-        if (!HasMarketingConsent(httpContext)) return false;
+        if (!TryCaptureBrowserContext(httpContext, includeQueryString: false, "https://www.jasinternational.com.bd/checkout", out var userData, out var authUserId, out var eventSourceUrl))
+        {
+            return false;
+        }
+        eventSourceUrl = httpContext != null
+            ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/checkout"
+            : "https://www.jasinternational.com.bd/checkout";
+
         try
         {
             var config = await GetEffectiveConfigAsync();
             if (!config.Enabled || !config.IsConfigured) return false;
 
-            var userData = ExtractUserData(httpContext);
-
-            var eventSourceUrl = httpContext != null
-                ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/checkout"
-                : "https://www.jasinternational.com.bd/checkout";
+            userData = await EnrichWithAuthenticatedUserAsync(userData, authUserId);
 
             var items = cart.Items.Select(i => new MetaContentItem
             {
@@ -400,6 +526,7 @@ public sealed partial class MetaConversionsApiService(
             }
 
             var (ctxFbp, ctxFbc, ctxFbclid) = ResolveAttributionIdentifiers(httpContext);
+            var ctxExternalId = ResolveExternalId(httpContext, request);
             var fbp = !string.IsNullOrWhiteSpace(order.Fbp) ? order.Fbp
                 : (!string.IsNullOrWhiteSpace(request?.Fbp) ? request.Fbp.Trim() : ctxFbp);
             var fbc = !string.IsNullOrWhiteSpace(order.Fbc) ? order.Fbc
@@ -421,7 +548,7 @@ public sealed partial class MetaConversionsApiService(
                 ClientUserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent,
                 Fbp = fbp,
                 Fbc = fbc,
-                ExternalId = order.UserId.HasValue ? order.UserId.Value.ToString() : null
+                ExternalId = order.UserId.HasValue ? order.UserId.Value.ToString() : ctxExternalId
             };
 
             var items = order.Items?.Select(i => new MetaContentItem
@@ -818,7 +945,9 @@ public sealed partial class MetaConversionsApiService(
 
     public static string? ResolveClientIp(HttpContext context)
     {
-        return context.Connection.RemoteIpAddress?.ToString();
+        var ip = context.Connection.RemoteIpAddress;
+        if (ip is null) return null;
+        return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
     }
 
     [GeneratedRegex(@"\D")]

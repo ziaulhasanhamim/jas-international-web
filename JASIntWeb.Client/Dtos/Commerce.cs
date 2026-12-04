@@ -57,6 +57,7 @@ public sealed class CheckoutRequest
     public string? LandingPath { get; set; }
     public string? FirstTouchSource { get; set; }
     public string? LastTouchSource { get; set; }
+    public string? ExternalId { get; set; }
 }
 
 public sealed record MetaAttributionDto(
@@ -73,7 +74,8 @@ public sealed record MetaAttributionDto(
     string? AdId = null,
     string? LandingPath = null,
     string? FirstTouchSource = null,
-    string? LastTouchSource = null
+    string? LastTouchSource = null,
+    string? ExternalId = null
 );
 
 public sealed record CheckoutResult(int OrderId, Guid PublicToken, decimal Total, string? PaymentReferenceCode = null, decimal DeliveryCharge = 0, decimal DiscountAmount = 0);

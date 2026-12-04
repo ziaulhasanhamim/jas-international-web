@@ -13,12 +13,18 @@ let startTime = Date.now();
 let initialized = false;
 
 function readStorage(key) {
+    let val = null;
     try {
-        return localStorage.getItem(key);
-    } catch {
+        val = localStorage.getItem(key);
+    } catch {}
+    if (!val) {
         const match = document.cookie.match(new RegExp(`(?:^|; )${key}=([^;]*)`));
-        return match ? decodeURIComponent(match[1]) : null;
+        val = match ? decodeURIComponent(match[1]) : null;
+        if (val) {
+            try { localStorage.setItem(key, val); } catch {}
+        }
     }
+    return val;
 }
 
 function writeStorage(key, value, days = 365) {

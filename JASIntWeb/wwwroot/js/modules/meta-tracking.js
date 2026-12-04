@@ -244,6 +244,62 @@ function readAttrField(stored, camelKey, pascalKey) {
     return val !== undefined && val !== null && val !== '' ? val : null;
 }
 
+function getOrCreateVisitorId() {
+    if (!hasMarketingConsent()) return null;
+    let vid = getCookie('jas_vid');
+    if (!vid) {
+        try { vid = localStorage.getItem('jas_vid'); } catch {}
+    }
+    if (!vid) {
+        vid = typeof crypto?.randomUUID === 'function'
+            ? `vid_${crypto.randomUUID().replaceAll('-', '')}`
+            : `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    setCookie('jas_vid', vid, 365);
+    try { localStorage.setItem('jas_vid', vid); } catch {}
+    return vid;
+}
+
+function normalizePhone(phone) {
+    if (!phone) return '';
+    let digits = String(phone).replaceAll(/\D/g, '');
+    while (digits.startsWith('00')) digits = digits.slice(2);
+    if (digits.startsWith('880') && digits.length >= 13) return digits;
+    if (digits.startsWith('01') && digits.length === 11) return `88${digits}`;
+    if (digits.startsWith('1') && digits.length === 10) return `880${digits}`;
+    return digits;
+}
+
+function buildAdvancedMatchingPayload(data = {}) {
+    const out = { country: 'bd' };
+    const extId = data.externalId || data.external_id || getOrCreateVisitorId();
+    if (extId) out.external_id = String(extId).trim();
+    if (data.email || data.em) out.em = String(data.email ?? data.em).trim().toLowerCase();
+    const phone = normalizePhone(data.phone ?? data.ph);
+    if (phone) out.ph = phone;
+    const fullName = String(data.customerName ?? data.name ?? '').trim();
+    if (fullName) {
+        const parts = fullName.split(/\s+/);
+        if (parts[0]) out.fn = parts[0].toLowerCase();
+        if (parts.length > 1) out.ln = parts.slice(1).join(' ').toLowerCase();
+    } else {
+        if (data.fn) out.fn = String(data.fn).trim().toLowerCase();
+        if (data.ln) out.ln = String(data.ln).trim().toLowerCase();
+    }
+    if (data.city || data.ct) out.ct = String(data.city ?? data.ct).trim().toLowerCase();
+    if (data.state || data.st) out.st = String(data.state ?? data.st).trim().toLowerCase();
+    return out;
+}
+
+export function updateAdvancedMatching(data = {}) {
+    if (!hasMarketingConsent() || typeof window.fbq !== 'function') return;
+    const pixel = document.querySelector('meta[name="jas-meta-pixel"]')?.content;
+    if (!pixel) return;
+    try {
+        window.fbq('init', pixel, buildAdvancedMatchingPayload(data));
+    } catch {}
+}
+
 export function getAttribution() {
     let stored = null;
     try {
@@ -283,7 +339,8 @@ export function getAttribution() {
         adId: readAttrField(stored, 'adId', 'AdId'),
         landingPath: readAttrField(stored, 'landingPath', 'LandingPath'),
         firstTouchSource: readAttrField(stored, 'firstTouchSource', 'FirstTouchSource'),
-        lastTouchSource: readAttrField(stored, 'lastTouchSource', 'LastTouchSource')
+        lastTouchSource: readAttrField(stored, 'lastTouchSource', 'LastTouchSource'),
+        externalId: getOrCreateVisitorId() ?? readAttrField(stored, 'externalId', 'ExternalId')
     });
 }
 
@@ -291,6 +348,7 @@ export function initMetaTracking() {
     if (!hasMarketingConsent()) return;
     const pixel = document.querySelector('meta[name="jas-meta-pixel"]')?.content;
     if (!pixel) return;
+    const baseUserData = buildAdvancedMatchingPayload();
     if (!window.fbq) {
         const fbq = window.fbq = function () {
             fbq.callMethod ? fbq.callMethod.apply(fbq, arguments) : fbq.queue.push(arguments);
@@ -302,7 +360,7 @@ export function initMetaTracking() {
         script.async = true;
         script.src = 'https://connect.facebook.net/en_US/fbevents.js';
         document.head.append(script);
-        fbq('init', pixel);
+        fbq('init', pixel, baseUserData);
     }
     window.fbq('consent', 'grant');
     initAttribution();
@@ -310,10 +368,10 @@ export function initMetaTracking() {
 
 export function revokeMetaConsent() {
     window.fbq?.('consent', 'revoke');
-    for (const name of ['_fbp', '_fbc', 'jas_attribution', 'jas_first_touch']) {
+    for (const name of ['_fbp', '_fbc', 'jas_attribution', 'jas_first_touch', 'jas_vid']) {
         document.cookie = `${name}=; max-age=0; path=/; SameSite=Lax`;
     }
-    for (const name of ['jas_fbclid', 'jas_attribution']) {
+    for (const name of ['jas_fbclid', 'jas_attribution', 'jas_vid']) {
         try { localStorage.removeItem(name); } catch {}
     }
 }
@@ -323,4 +381,5 @@ if (typeof window !== 'undefined') {
     window.jasGetAttribution = getAttribution;
     window.jasTrackMeta = trackMeta;
     window.jasScanMetaEvents = scanDeclarativeEvents;
+    window.jasUpdateMetaUserData = updateAdvancedMatching;
 }

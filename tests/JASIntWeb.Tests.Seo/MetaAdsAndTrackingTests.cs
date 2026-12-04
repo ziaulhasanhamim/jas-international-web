@@ -193,6 +193,41 @@ public class MetaAdsAndTrackingTests
         await userData.Fbc!.Should().EndWith(".IwAROnlyQuery999");
     }
 
+    [Test]
+    public async Task ExtractUserData_PopulatesExternalIdAndProxyGeoAndMapsIpv4()
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("::ffff:103.190.132.75");
+        context.Request.Headers["CF-IPCity"] = "Khulna";
+        context.Request.Headers["CF-IPCountry"] = "BD";
+        context.Request.Headers.UserAgent = "Mozilla/5.0 (Linux; Android 14) Chrome/130.0.0.0 Mobile Safari/537.36";
+
+        var middleware = new MetaAttributionMiddleware(_ => Task.CompletedTask);
+        await middleware.InvokeAsync(context);
+
+        var userData = MetaConversionsApiService.ExtractUserDataInternal(context);
+        await userData.ClientIpAddress.Should().BeEqualTo("103.190.132.75");
+        await userData.City.Should().BeEqualTo("Khulna");
+        await userData.Country.Should().BeEqualTo("BD");
+        await userData.ExternalId.Should().NotBeNull();
+        await userData.ExternalId!.Should().StartWith("vid_");
+    }
+
+    [Test]
+    [Arguments("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", true)]
+    [Arguments("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", true)]
+    [Arguments("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36", false)]
+    public async Task IsBotUserAgent_AndMiddleware_SkipsBotTraffic(string userAgent, bool expectedBot)
+    {
+        await MetaConversionsApiService.IsBotUserAgent(userAgent).Should().BeEqualTo(expectedBot);
+
+        var context = new DefaultHttpContext();
+        context.Request.Headers.UserAgent = userAgent;
+        await new MetaAttributionMiddleware(_ => Task.CompletedTask).InvokeAsync(context);
+
+        await context.Items.ContainsKey(MetaAttributionMiddleware.VisitorIdItemKey).Should().BeEqualTo(!expectedBot);
+    }
+
     #endregion
 
     #region 5. Meta CAPI User Data & Custom Data Formatting
