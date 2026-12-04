@@ -11,7 +11,7 @@
 
 <AdminPageHeader
     Title="@(Id == 0 ? "Create Coupon" : "Edit Coupon")"
-    Description="Set coupon code, promo title, discount percentage, flat amount or free delivery, minimum order spend, targeting rules, and expiration."
+    Description="Set coupon code, promo title, discount percentage, flat amount or free delivery, minimum order spend, targeting rules, and availability."
     ActionHref="/admin/coupons"
     ActionText="Back to coupons"
 />
@@ -132,7 +132,7 @@ else
             </label>
         </div>
 
-        <!-- Section 3: Usage Constraints & Expiration -->
+        <!-- Section 3: Usage Constraints & Schedule -->
         <div class="admin-form-grid">
             <label class="shop-label">
                 Minimum Order Spend (৳, optional)
@@ -149,18 +149,22 @@ else
 
         <div class="admin-form-grid">
             <label class="shop-label">
-                Expiration Date (optional)
-                <InputDate Type="InputDateType.Date" @bind-Value="Input.ExpiryDate" class="shop-input" />
-                <small>Leave empty if this coupon should never expire.</small>
+                Start Date &amp; Time (Bangladesh)
+                <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="Input.StartDate" class="shop-input" />
+                <small>Leave blank to allow use immediately when the coupon is enabled.</small>
             </label>
 
-            <div class="flex items-center pt-6">
-                <label class="check-label flex items-center gap-2.5 cursor-pointer select-none">
-                    <InputCheckbox @bind-Value="Input.IsActive" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
-                    <span class="font-bold text-slate-800 text-sm">Coupon is Active</span>
-                </label>
-            </div>
+            <label class="shop-label">
+                End Date &amp; Time (Bangladesh)
+                <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="Input.ExpiryDate" class="shop-input" />
+                <small>Leave blank for no expiration.</small>
+            </label>
         </div>
+
+        <label class="check-label flex items-center gap-2.5 cursor-pointer select-none">
+            <InputCheckbox @bind-Value="Input.IsActive" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+            <span class="font-bold text-slate-800 text-sm">Coupon is Enabled</span>
+        </label>
 
         <!-- Section 4: Collection Targeting (Single Selector) -->
         <div class="p-5 bg-slate-50/80 border border-slate-200 rounded-2xl space-y-3">
@@ -225,6 +229,8 @@ else
     [PersistentState]
     public CouponFormModel? Input { get; set; }
 
+    private static readonly TimeSpan BangladeshOffset = TimeSpan.FromHours(6);
+
     private string? errorMessage;
     private bool loading = true;
     private bool saving;
@@ -233,7 +239,7 @@ else
 
     public sealed record CollectionItem(int Id, string Name, CollectionType Type, bool IsActive);
 
-    public class CouponFormModel
+    public class CouponFormModel : IValidatableObject
     {
         public int Id { get; set; }
 
@@ -262,6 +268,7 @@ else
 
         public decimal? MinOrderAmount { get; set; }
 
+        public DateTime? StartDate { get; set; }
         public DateTime? ExpiryDate { get; set; }
 
         public int? UsageLimit { get; set; }
@@ -269,6 +276,14 @@ else
         public bool IsActive { get; set; } = true;
 
         public int? CollectionId { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (ExpiryDate <= StartDate)
+            {
+                yield return new ValidationResult("End date and time must be after the start date and time.", [nameof(ExpiryDate)]);
+            }
+        }
     }
 
     protected override async Task OnInitializedAsync()
@@ -303,7 +318,8 @@ else
                     IncludesFreeDelivery = existing.IncludesFreeDelivery,
                     PaymentRestriction = existing.PaymentRestriction,
                     MinOrderAmount = existing.MinOrderAmount,
-                    ExpiryDate = existing.ExpiryDate?.LocalDateTime,
+                    StartDate = existing.StartDate?.ToOffset(BangladeshOffset).DateTime,
+                    ExpiryDate = existing.ExpiryDate?.ToOffset(BangladeshOffset).DateTime,
                     UsageLimit = existing.UsageLimit,
                     IsActive = existing.IsActive,
                     CollectionId = existing.CollectionId
@@ -335,6 +351,11 @@ else
         }
     }
 
+    private static DateTimeOffset? ToUtc(DateTime? localTime) =>
+        localTime is { } value
+            ? new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Unspecified), BangladeshOffset).ToUniversalTime()
+            : null;
+
     private async Task Save()
     {
         if (saving || Input is null) return;
@@ -361,9 +382,8 @@ else
             Input.IncludesFreeDelivery = false;
         }
 
-        DateTimeOffset? expiryOffset = Input.ExpiryDate.HasValue
-            ? new DateTimeOffset(DateTime.SpecifyKind(Input.ExpiryDate.Value, DateTimeKind.Utc))
-            : null;
+        var startUtc = ToUtc(Input.StartDate);
+        var endUtc = ToUtc(Input.ExpiryDate);
 
         var cleanDesc = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
         var cleanCustomerNote = string.IsNullOrWhiteSpace(Input.CustomerNote) ? null : Input.CustomerNote.Trim();
@@ -386,7 +406,8 @@ else
                     IncludesFreeDelivery = Input.IncludesFreeDelivery,
                     PaymentRestriction = Input.PaymentRestriction,
                     MinOrderAmount = Input.MinOrderAmount,
-                    ExpiryDate = expiryOffset,
+                    StartDate = startUtc,
+                    ExpiryDate = endUtc,
                     UsageLimit = Input.UsageLimit,
                     IsActive = Input.IsActive,
                     CollectionId = Input.CollectionId
@@ -408,7 +429,8 @@ else
                     existing.IncludesFreeDelivery = Input.IncludesFreeDelivery;
                     existing.PaymentRestriction = Input.PaymentRestriction;
                     existing.MinOrderAmount = Input.MinOrderAmount;
-                    existing.ExpiryDate = expiryOffset;
+                    existing.StartDate = startUtc;
+                    existing.ExpiryDate = endUtc;
                     existing.UsageLimit = Input.UsageLimit;
                     existing.IsActive = Input.IsActive;
                     existing.CollectionId = Input.CollectionId;

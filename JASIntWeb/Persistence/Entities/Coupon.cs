@@ -23,6 +23,7 @@ public class Coupon : AuditableEntity
     public bool IncludesFreeDelivery { get; set; }
     public CouponPaymentRestriction PaymentRestriction { get; set; } = CouponPaymentRestriction.Any;
     public decimal? MinOrderAmount { get; set; }
+    public DateTimeOffset? StartDate { get; set; }
     public DateTimeOffset? ExpiryDate { get; set; }
     public int? UsageLimit { get; set; }
     public int TimesUsed { get; set; }

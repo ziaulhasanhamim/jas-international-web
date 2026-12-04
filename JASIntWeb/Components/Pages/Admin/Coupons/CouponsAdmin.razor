@@ -139,19 +139,32 @@
 
                 <TemplateColumn Title="Status" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Status" SortKey="IsActive" /></HeaderTemplate><ChildContent>
                     @{
-                        var isExpired = context.ExpiryDate.HasValue && context.ExpiryDate.Value < DateTimeOffset.UtcNow;
+                        var now = DateTimeOffset.UtcNow;
                     }
                     @if (!context.IsActive)
                     {
                         <span class="badge badge-rose">Disabled</span>
                     }
-                    else if (isExpired)
+                    else if (context.ExpiryDate <= now)
                     {
                         <span class="badge badge-amber">Expired</span>
+                    }
+                    else if (context.StartDate > now)
+                    {
+                        <span class="badge badge-amber">Scheduled</span>
                     }
                     else
                     {
                         <span class="badge badge-emerald">Active</span>
+                    }
+
+                    @if (context.StartDate is { } start)
+                    {
+                        <div class="text-xs text-slate-500 whitespace-nowrap">Starts @FormatBangladeshTime(start)</div>
+                    }
+                    @if (context.ExpiryDate is { } end)
+                    {
+                        <div class="text-xs text-slate-500 whitespace-nowrap">Ends @FormatBangladeshTime(end)</div>
                     }
                 </ChildContent></TemplateColumn>
 
@@ -192,6 +205,9 @@
     private int totalFiltered;
     private IQueryable<Coupon>? couponsQuery;
     private string? _toast;
+
+    private static string FormatBangladeshTime(DateTimeOffset time) =>
+        time.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt 'UTC+6'");
 
     protected override async Task OnInitializedAsync()
     {

@@ -57,7 +57,13 @@ public sealed class CouponService(
             return Error.NotFound("Invalid coupon code.");
         }
 
-        if (coupon.ExpiryDate.HasValue && coupon.ExpiryDate.Value < DateTimeOffset.UtcNow)
+        var now = DateTimeOffset.UtcNow;
+        if (coupon.StartDate > now)
+        {
+            return Error.Validation("This coupon is not active yet.");
+        }
+
+        if (coupon.ExpiryDate <= now)
         {
             return Error.Validation("This coupon has expired.");
         }

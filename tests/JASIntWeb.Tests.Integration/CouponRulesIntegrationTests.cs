@@ -12,6 +12,76 @@ namespace JASIntWeb.Tests.Integration;
 public class CouponRulesIntegrationTests : JasIntegrationTestBase
 {
     [Test]
+    public async Task CouponSchedule_RejectsEarlyUseAndRechecksExpirationAtCheckout()
+    {
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var coupons = scope.ServiceProvider.GetRequiredService<CouponService>();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var now = DateTimeOffset.UtcNow;
+        var coupon = new Coupon
+        {
+            Code = "SCHEDULED10",
+            DiscountType = CouponDiscountType.Percentage,
+            DiscountValue = 10m,
+            StartDate = now.AddHours(1),
+            ExpiryDate = now.AddHours(2)
+        };
+        db.Coupons.Add(coupon);
+        await db.SaveChangesAsync();
+
+        var early = await coupons.ValidateCouponAsync(coupon.Code, 14500m);
+        await early.IsValid.Should().BeFalse();
+        await early.Message.Should().BeEqualTo("This coupon is not active yet.");
+
+        coupon.StartDate = now.AddHours(-2);
+        await db.SaveChangesAsync();
+        var active = await coupons.ValidateCouponAsync(coupon.Code, 14500m);
+        await active.IsValid.Should().BeTrue();
+        await active.DiscountAmount.Should().BeEqualTo(1450m);
+
+        coupon.ExpiryDate = now.AddHours(-1);
+        await db.SaveChangesAsync();
+        var checkout = await shop.CheckoutAsync(null, new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(),
+            CustomerName = "Test Buyer",
+            PhoneNumber = "01712345678",
+            District = "Khulna",
+            City = "Khulna",
+            Address = "Test address, Khulna",
+            PaymentMethod = "COD",
+            CouponCode = coupon.Code,
+            Items = [new(1, 1)]
+        });
+        await (checkout is Error error && error.Message == "This coupon has expired.").Should().BeTrue();
+        await (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed.Should().BeEqualTo(0);
+    }
+
+    [Test]
+    public async Task CouponSchedule_AdminShowsBangladeshTimesAndScheduledStatus()
+    {
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var coupon = new Coupon
+        {
+            Code = "SCHEDULEDEDIT",
+            StartDate = new DateTimeOffset(2099, 8, 12, 14, 15, 0, TimeSpan.Zero),
+            ExpiryDate = new DateTimeOffset(2099, 8, 12, 19, 30, 0, TimeSpan.Zero)
+        };
+        db.Coupons.Add(coupon);
+        await db.SaveChangesAsync();
+
+        using var admin = AdminClient;
+        var editor = await admin.GetStringAsync($"/admin/coupons/{coupon.Id}/edit");
+        await editor.Should().Contain("2099-08-12T20:15");
+        await editor.Should().Contain("2099-08-13T01:30");
+
+        var list = await admin.GetStringAsync("/admin/coupons?q=SCHEDULEDEDIT");
+        await list.Should().Contain(">Scheduled</span>");
+    }
+
+    [Test]
     public async Task ValidateCouponAsync_WithIncludeCategoryAndExcludeBrand_CorrectlyApplies()
     {
         await using var scope = CreateScope();
