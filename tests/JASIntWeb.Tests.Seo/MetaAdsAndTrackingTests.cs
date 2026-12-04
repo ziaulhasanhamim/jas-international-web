@@ -155,7 +155,42 @@ public class MetaAdsAndTrackingTests
         var setCookies = context.Response.Headers["Set-Cookie"].ToList();
         await setCookies.Any(c => c!.Contains("_fbc=")).Should().BeTrue();
         await setCookies.Any(c => c!.Contains("_fbp=")).Should().BeTrue();
-        await setCookies.Any(c => c!.Contains("jas_attribution=")).Should().BeTrue();
+        var attrCookie = setCookies.FirstOrDefault(c => c!.Contains("jas_attribution="));
+        await attrCookie.Should().NotBeNull();
+
+        // Attribution cookie must use camelCase JSON matching meta-tracking.js getAttribution()
+        var decodedAttr = Uri.UnescapeDataString(attrCookie!);
+        await decodedAttr.Should().Contain("\"fbclid\":\"IwAR12345DemoFbclid\"");
+        await decodedAttr.Should().Contain("\"utmSource\":\"meta_ads\"");
+        await decodedAttr.Should().Contain("\"utmCampaign\":\"winter_gadgets\"");
+    }
+
+    [Test]
+    public async Task ExtractUserData_FirstHitWithMiddlewareItems_IncludesFbpFbcEvenBeforeRequestCookiesExist()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fbclid=IwZXh0bgFirstHit123&utm_campaign=eq34");
+
+        var middleware = new MetaAttributionMiddleware(_ => Task.CompletedTask);
+        await middleware.InvokeAsync(context);
+
+        // Request.Cookies still lacks _fbp/_fbc on the very first landing request
+        var userData = MetaConversionsApiService.ExtractUserDataInternal(context);
+        await userData.Fbp.Should().NotBeNull();
+        await userData.Fbp!.Should().StartWith("fb.1.");
+        await userData.Fbc.Should().NotBeNull();
+        await userData.Fbc!.Should().EndWith(".IwZXh0bgFirstHit123");
+    }
+
+    [Test]
+    public async Task ExtractUserData_WithQueryFbclidWithoutMiddleware_SynthesizesFbc()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fbclid=IwAROnlyQuery999");
+
+        var userData = MetaConversionsApiService.ExtractUserDataInternal(context);
+        await userData.Fbc.Should().NotBeNull();
+        await userData.Fbc!.Should().EndWith(".IwAROnlyQuery999");
     }
 
     #endregion

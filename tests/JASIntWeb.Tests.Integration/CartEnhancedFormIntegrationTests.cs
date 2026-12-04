@@ -605,4 +605,90 @@ public class CartEnhancedFormIntegrationTests : JasIntegrationTestBase
         var countRes = await client.GetAsync("/api/cart/count");
         await ((int)countRes.StatusCode).Should().BeEqualTo(200);
     }
+
+    [Test]
+    public async Task Cart_BuyNow_FormPost_SetsPendingBrowserAddToCartCookie()
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var variant = await db.ProductVariants.FirstOrDefaultAsync(v => !v.IsDeleted && v.IsActive);
+        if (variant == null) return;
+
+        var formContent = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            { "productId", variant.ProductId.ToString() },
+            { "variantId", variant.Id.ToString() },
+            { "quantity", "1" }
+        });
+
+        var response = await client.PostAsync("/cart/buy-now", formContent);
+        await ((int)response.StatusCode).Should().BeEqualTo((int)HttpStatusCode.Redirect);
+        await response.Headers.Location.Should().NotBeNull();
+        await response.Headers.Location!.ToString().Should().BeEqualTo("/cart");
+
+        var setCookies = response.Headers.GetValues("Set-Cookie").ToList();
+        var pendingCookie = setCookies.FirstOrDefault(c => c.Contains("jas_pending_atc="));
+        await pendingCookie.Should().NotBeNull();
+
+        var decoded = Uri.UnescapeDataString(pendingCookie!);
+        await decoded.Should().Contain("\"eventId\":\"atc_");
+        await decoded.Should().Contain("\"currency\":\"BDT\"");
+    }
+
+    [Test]
+    public async Task ShoppingService_CheckoutWithFbclid_PersistsMetaEventIdAndAttributionSources()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+
+        var variant = await (
+            from v in db.ProductVariants.Include(pv => pv.Product).ThenInclude(p => p!.Category)
+            join inv in db.InventoryItems on v.Id equals inv.ProductVariantId
+            where !v.IsDeleted && v.IsActive
+                && !v.Product!.IsDeleted
+                && !v.Product.Category!.IsDeleted
+                && inv.QuantityOnHand - inv.QuantityReserved > 2
+            select v).FirstOrDefaultAsync();
+        if (variant == null) return;
+
+        var request = new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(),
+            Items = [new CartLineRequest(variant.Id, 1, variant.ProductId)],
+            CustomerName = "Meta Ads Buyer",
+            PhoneNumber = "01711000111",
+            Address = "House 12, Road 3",
+            Division = "Khulna",
+            District = "Khulna",
+            Thana = "Khulna Sadar",
+            City = "Khulna",
+            PaymentMethod = "COD",
+            Fbclid = "IwTestOrderFbclid789",
+            Fbp = "fb.1.1796322017319.99887766"
+        };
+
+        var result = await shop.CheckoutAsync(null, request);
+        CheckoutResult? placed = result switch
+        {
+            CheckoutResult r => r,
+            _ => null
+        };
+        await placed.Should().NotBeNull();
+
+        var savedOrder = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == placed!.OrderId);
+        await savedOrder.Should().NotBeNull();
+        await savedOrder!.MetaEventId.Should().BeEqualTo(savedOrder.PublicToken.ToString());
+        await savedOrder.Fbclid.Should().BeEqualTo("IwTestOrderFbclid789");
+        await savedOrder.Fbp.Should().BeEqualTo("fb.1.1796322017319.99887766");
+        await savedOrder.Fbc.Should().NotBeNull();
+        await savedOrder.Fbc!.Should().EndWith(".IwTestOrderFbclid789");
+        await savedOrder.UtmSource.Should().BeEqualTo("meta_ads");
+        await savedOrder.UtmMedium.Should().BeEqualTo("paid_social");
+    }
 }

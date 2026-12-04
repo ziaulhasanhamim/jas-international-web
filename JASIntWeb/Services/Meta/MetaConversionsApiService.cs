@@ -1,9 +1,11 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using JASIntWeb.Client.Dtos;
+using JASIntWeb.Middleware;
 using JASIntWeb.Persistence.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -72,33 +74,113 @@ public sealed partial class MetaConversionsApiService(
         return httpContext.Request.Cookies["jas_cookie_consent"] != "essential";
     }
 
+    public static string? ExtractFbclidFromFbc(string? fbc)
+    {
+        if (string.IsNullOrWhiteSpace(fbc)) return null;
+        var parts = fbc.Trim().Split('.', 4);
+        return parts.Length >= 4 && !string.IsNullOrWhiteSpace(parts[3]) ? parts[3].Trim() : null;
+    }
+
+    public static string? BuildFbc(string? fbclid, DateTimeOffset? clickTime = null)
+    {
+        if (string.IsNullOrWhiteSpace(fbclid)) return null;
+        var ts = (clickTime ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds();
+        return $"fb.1.{ts}.{fbclid.Trim()}";
+    }
+
+    public static (string? Fbp, string? Fbc, string? Fbclid) ResolveAttributionIdentifiers(HttpContext? httpContext)
+    {
+        if (httpContext == null) return (null, null, null);
+
+        var attr = httpContext.Items[MetaAttributionMiddleware.AttributionItemKey] as MetaAttributionDto;
+        var fbp = !string.IsNullOrWhiteSpace(attr?.Fbp) ? attr.Fbp : null;
+        var fbc = !string.IsNullOrWhiteSpace(attr?.Fbc) ? attr.Fbc : null;
+        var fbclid = !string.IsNullOrWhiteSpace(attr?.Fbclid) ? attr.Fbclid : null;
+
+        if (string.IsNullOrWhiteSpace(fbp) &&
+            httpContext.Request.Cookies.TryGetValue(MetaAttributionMiddleware.FbpCookieName, out var cookieFbp) &&
+            !string.IsNullOrWhiteSpace(cookieFbp))
+        {
+            fbp = cookieFbp.Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(fbc) &&
+            httpContext.Request.Cookies.TryGetValue(MetaAttributionMiddleware.FbcCookieName, out var cookieFbc) &&
+            !string.IsNullOrWhiteSpace(cookieFbc))
+        {
+            fbc = cookieFbc.Trim();
+        }
+
+        if ((string.IsNullOrWhiteSpace(fbp) || string.IsNullOrWhiteSpace(fbc) || string.IsNullOrWhiteSpace(fbclid)) &&
+            httpContext.Request.Cookies.TryGetValue(MetaAttributionMiddleware.AttributionCookieName, out var rawAttr) &&
+            !string.IsNullOrWhiteSpace(rawAttr))
+        {
+            try
+            {
+                var cookieAttr = JsonSerializer.Deserialize<MetaAttributionDto>(rawAttr, MetaAttributionMiddleware.CookieJsonOptions);
+                fbp ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbp) ? null : cookieAttr.Fbp.Trim();
+                fbc ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbc) ? null : cookieAttr.Fbc.Trim();
+                fbclid ??= string.IsNullOrWhiteSpace(cookieAttr?.Fbclid) ? null : cookieAttr.Fbclid.Trim();
+            }
+            catch
+            {
+                // Ignore malformed client attribution cookie
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(fbclid) &&
+            httpContext.Request.Query.TryGetValue("fbclid", out var queryFbclid) &&
+            !string.IsNullOrWhiteSpace(queryFbclid))
+        {
+            fbclid = queryFbclid.ToString().Trim();
+        }
+
+        fbclid ??= ExtractFbclidFromFbc(fbc);
+        fbc ??= BuildFbc(fbclid);
+
+        return (fbp, fbc, fbclid);
+    }
+
+    public static MetaUserData ExtractUserDataInternal(HttpContext? httpContext, CheckoutRequest? request = null) =>
+        ExtractUserData(httpContext, request);
+
     private static MetaUserData ExtractUserData(HttpContext? httpContext, CheckoutRequest? request = null)
     {
         string? clientIp = null;
         string? userAgent = null;
-        string? fbp = null;
-        string? fbc = null;
+        string? externalId = null;
+
+        var (fbp, fbc, fbclid) = ResolveAttributionIdentifiers(httpContext);
 
         if (httpContext != null)
         {
-            clientIp = ResolveClientIp(httpContext);
-            userAgent = httpContext.Request.Headers.UserAgent.ToString();
-            httpContext.Request.Cookies.TryGetValue("_fbp", out fbp);
-            httpContext.Request.Cookies.TryGetValue("_fbc", out fbc);
+            clientIp = (httpContext.Items[MetaAttributionMiddleware.ClientIpItemKey] as string)
+                ?? ResolveClientIp(httpContext);
+            userAgent = (httpContext.Items[MetaAttributionMiddleware.ClientUserAgentItemKey] as string)
+                ?? httpContext.Request.Headers.UserAgent.ToString();
+            var rawUserId = httpContext.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!string.IsNullOrWhiteSpace(rawUserId))
+            {
+                externalId = rawUserId;
+            }
         }
 
         if (request != null)
         {
-            fbp ??= request.Fbp;
-            fbc ??= request.Fbc;
+            if (string.IsNullOrWhiteSpace(fbp) && !string.IsNullOrWhiteSpace(request.Fbp)) fbp = request.Fbp.Trim();
+            if (string.IsNullOrWhiteSpace(fbc) && !string.IsNullOrWhiteSpace(request.Fbc)) fbc = request.Fbc.Trim();
+            if (string.IsNullOrWhiteSpace(fbclid) && !string.IsNullOrWhiteSpace(request.Fbclid)) fbclid = request.Fbclid.Trim();
         }
+
+        fbc ??= BuildFbc(fbclid);
 
         return new MetaUserData
         {
-            ClientIpAddress = clientIp,
-            ClientUserAgent = userAgent,
+            ClientIpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp,
+            ClientUserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent,
             Fbp = fbp,
             Fbc = fbc,
+            ExternalId = externalId,
             Country = "BD"
         };
     }
@@ -308,12 +390,23 @@ public sealed partial class MetaConversionsApiService(
             var userAgent = order.ClientUserAgent;
             if (httpContext != null)
             {
-                clientIp ??= ResolveClientIp(httpContext);
-                userAgent ??= httpContext.Request.Headers.UserAgent.ToString();
+                clientIp ??= (httpContext.Items[MetaAttributionMiddleware.ClientIpItemKey] as string)
+                    ?? ResolveClientIp(httpContext);
+                if (string.IsNullOrWhiteSpace(userAgent))
+                {
+                    userAgent = (httpContext.Items[MetaAttributionMiddleware.ClientUserAgentItemKey] as string)
+                        ?? httpContext.Request.Headers.UserAgent.ToString();
+                }
             }
 
-            var fbp = order.Fbp ?? request?.Fbp;
-            var fbc = order.Fbc ?? request?.Fbc;
+            var (ctxFbp, ctxFbc, ctxFbclid) = ResolveAttributionIdentifiers(httpContext);
+            var fbp = !string.IsNullOrWhiteSpace(order.Fbp) ? order.Fbp
+                : (!string.IsNullOrWhiteSpace(request?.Fbp) ? request.Fbp.Trim() : ctxFbp);
+            var fbc = !string.IsNullOrWhiteSpace(order.Fbc) ? order.Fbc
+                : (!string.IsNullOrWhiteSpace(request?.Fbc) ? request.Fbc.Trim() : ctxFbc);
+            var fbclid = !string.IsNullOrWhiteSpace(order.Fbclid) ? order.Fbclid
+                : (!string.IsNullOrWhiteSpace(request?.Fbclid) ? request.Fbclid.Trim() : ctxFbclid);
+            fbc ??= BuildFbc(fbclid, order.CreatedAt != default ? order.CreatedAt : null);
 
             var userData = new MetaUserData
             {
@@ -324,8 +417,8 @@ public sealed partial class MetaConversionsApiService(
                 City = city,
                 State = state,
                 Country = "BD",
-                ClientIpAddress = clientIp,
-                ClientUserAgent = userAgent,
+                ClientIpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp,
+                ClientUserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent,
                 Fbp = fbp,
                 Fbc = fbc,
                 ExternalId = order.UserId.HasValue ? order.UserId.Value.ToString() : null

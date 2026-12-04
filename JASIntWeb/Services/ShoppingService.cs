@@ -629,14 +629,18 @@ public sealed class ShoppingService(
         // Extract Meta Ads and marketing attribution
         var httpContext = httpContextAccessor?.HttpContext;
         var attr = httpContext?.Items[MetaAttributionMiddleware.AttributionItemKey] as MetaAttributionDto;
+        var (ctxFbp, ctxFbc, ctxFbclid) = MetaConversionsApiService.ResolveAttributionIdentifiers(httpContext);
         var clientIp = (httpContext?.Items[MetaAttributionMiddleware.ClientIpItemKey] as string)
-            ?? MetaConversionsApiService.ResolveClientIp(httpContext ?? new DefaultHttpContext());
+            ?? (httpContext != null ? MetaConversionsApiService.ResolveClientIp(httpContext) : null);
         var clientUserAgent = (httpContext?.Items[MetaAttributionMiddleware.ClientUserAgentItemKey] as string)
             ?? httpContext?.Request.Headers.UserAgent.ToString();
 
-        var fbclid = !string.IsNullOrWhiteSpace(request.Fbclid) ? request.Fbclid.Trim() : attr?.Fbclid;
-        var fbp = !string.IsNullOrWhiteSpace(request.Fbp) ? request.Fbp.Trim() : attr?.Fbp;
-        var fbc = !string.IsNullOrWhiteSpace(request.Fbc) ? request.Fbc.Trim() : attr?.Fbc;
+        var fbp = !string.IsNullOrWhiteSpace(request.Fbp) ? request.Fbp.Trim() : (attr?.Fbp ?? ctxFbp);
+        var fbc = !string.IsNullOrWhiteSpace(request.Fbc) ? request.Fbc.Trim() : (attr?.Fbc ?? ctxFbc);
+        var fbclid = !string.IsNullOrWhiteSpace(request.Fbclid) ? request.Fbclid.Trim() : (attr?.Fbclid ?? ctxFbclid);
+        fbclid ??= MetaConversionsApiService.ExtractFbclidFromFbc(fbc);
+        fbc ??= MetaConversionsApiService.BuildFbc(fbclid);
+
         var utmSource = !string.IsNullOrWhiteSpace(request.UtmSource) ? request.UtmSource.Trim() : attr?.UtmSource;
         var utmMedium = !string.IsNullOrWhiteSpace(request.UtmMedium) ? request.UtmMedium.Trim() : attr?.UtmMedium;
         var utmCampaign = !string.IsNullOrWhiteSpace(request.UtmCampaign) ? request.UtmCampaign.Trim() : attr?.UtmCampaign;
@@ -645,19 +649,30 @@ public sealed class ShoppingService(
         var campaignId = !string.IsNullOrWhiteSpace(request.CampaignId) ? request.CampaignId.Trim() : attr?.CampaignId;
         var adSetId = !string.IsNullOrWhiteSpace(request.AdSetId) ? request.AdSetId.Trim() : attr?.AdSetId;
         var adId = !string.IsNullOrWhiteSpace(request.AdId) ? request.AdId.Trim() : attr?.AdId;
-        var landingPath = attr?.LandingPath;
+        var landingPath = !string.IsNullOrWhiteSpace(request.LandingPath) ? request.LandingPath.Trim() : attr?.LandingPath;
         var marketingConsent = httpContext?.Request.Cookies["jas_cookie_consent"] != "essential";
         if (!marketingConsent)
         {
             fbclid = fbp = fbc = utmSource = utmMedium = utmCampaign = utmContent = utmTerm = campaignId = adSetId = adId = landingPath = null;
             clientIp = clientUserAgent = null;
         }
-        var hasFbclid = !string.IsNullOrWhiteSpace(fbclid);
-        var firstTouch = attr?.FirstTouchSource ?? (hasFbclid ? "meta_ads" : (!string.IsNullOrWhiteSpace(utmSource) ? utmSource : "direct"));
-        var lastTouch = attr?.LastTouchSource ?? (!string.IsNullOrWhiteSpace(utmSource) ? utmSource : (hasFbclid ? "meta_ads" : "direct"));
+        var hasFbclid = !string.IsNullOrWhiteSpace(fbclid) || !string.IsNullOrWhiteSpace(fbc);
+        if (hasFbclid)
+        {
+            utmSource ??= "meta_ads";
+            utmMedium ??= "paid_social";
+        }
+        var firstTouch = !string.IsNullOrWhiteSpace(request.FirstTouchSource)
+            ? request.FirstTouchSource.Trim()
+            : (attr?.FirstTouchSource ?? (hasFbclid ? "meta_ads" : (!string.IsNullOrWhiteSpace(utmSource) ? utmSource : "direct")));
+        var lastTouch = !string.IsNullOrWhiteSpace(request.LastTouchSource)
+            ? request.LastTouchSource.Trim()
+            : (attr?.LastTouchSource ?? (!string.IsNullOrWhiteSpace(utmSource) ? utmSource : (hasFbclid ? "meta_ads" : "direct")));
+        var publicToken = Guid.NewGuid();
 
         var order = new Order
         {
+            PublicToken = publicToken,
             UserId = userId,
             CheckoutToken = request.RequestId,
             Status = OrderStatus.Pending,
@@ -686,10 +701,11 @@ public sealed class ShoppingService(
             AdSetId = adSetId,
             AdId = adId,
             LandingPath = landingPath,
-            MarketingConsent = httpContext?.Request.Cookies["jas_cookie_consent"] != "essential",
-            MetaPurchaseSent = httpContext?.Request.Cookies["jas_cookie_consent"] != "essential",
-            ClientIpAddress = clientIp,
-            ClientUserAgent = clientUserAgent,
+            MarketingConsent = marketingConsent,
+            MetaPurchaseSent = metaApi != null && marketingConsent,
+            MetaEventId = metaApi != null && marketingConsent ? publicToken.ToString() : null,
+            ClientIpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp,
+            ClientUserAgent = string.IsNullOrWhiteSpace(clientUserAgent) ? null : clientUserAgent,
             Items = [.. summary.Items.Select(i => new OrderItem
                 {
                     ProductVariantId = i.VariantId,

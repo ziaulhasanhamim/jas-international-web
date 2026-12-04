@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using JASIntWeb.Helpers;
 using JASIntWeb.Persistence;
 using JASIntWeb.Services;
@@ -12,6 +13,9 @@ namespace JASIntWeb.Endpoints;
 public static class CartEndpoints
 {
     public const string CartCookieName = "jas_cart_id";
+    public const string PendingAddToCartCookieName = "jas_pending_atc";
+
+    private sealed record TrackedAddToCart(string EventId, string Sku, string Name, string? Category, decimal Value);
 
     extension (IEndpointRouteBuilder endpoints)
     {
@@ -208,7 +212,31 @@ public static class CartEndpoints
 
                 if (metaApi != null)
                 {
-                    await TrackVariantAddToCartAsync(context, db, metaApi, vId, qty);
+                    var tracked = await TrackVariantAddToCartAsync(context, db, metaApi, vId, qty);
+                    if (tracked is not null)
+                    {
+                        cart = cart with { MetaEventId = tracked.EventId, AddedSku = tracked.Sku };
+                        if (context.Request.Cookies["jas_cookie_consent"] != "essential")
+                        {
+                            var pendingJson = JsonSerializer.Serialize(new
+                            {
+                                eventId = tracked.EventId,
+                                sku = tracked.Sku,
+                                name = tracked.Name,
+                                category = tracked.Category,
+                                value = tracked.Value,
+                                currency = "BDT"
+                            });
+                            context.Response.Cookies.Append(PendingAddToCartCookieName, pendingJson, new CookieOptions
+                            {
+                                Path = "/",
+                                Expires = DateTimeOffset.UtcNow.AddMinutes(2),
+                                HttpOnly = false,
+                                Secure = context.Request.IsHttps,
+                                SameSite = SameSiteMode.Lax
+                            });
+                        }
+                    }
                 }
 
                 return cart;
@@ -300,16 +328,16 @@ public static class CartEndpoints
         var tracked = await TrackVariantAddToCartAsync(context, db, metaApi, variantId, qty);
         if (tracked is not null)
         {
-            context.Response.Headers["X-Meta-Event-Id"] = tracked.Value.EventId;
-            context.Response.Headers["X-Meta-SKU"] = tracked.Value.Sku;
+            context.Response.Headers["X-Meta-Event-Id"] = tracked.EventId;
+            context.Response.Headers["X-Meta-SKU"] = tracked.Sku;
 
-            cart = cart with { MetaEventId = tracked.Value.EventId, AddedSku = tracked.Value.Sku };
+            cart = cart with { MetaEventId = tracked.EventId, AddedSku = tracked.Sku };
         }
 
         return Results.Ok(cart);
     }
 
-    private static async Task<(string EventId, string Sku)?> TrackVariantAddToCartAsync(
+    private static async Task<TrackedAddToCart?> TrackVariantAddToCartAsync(
         HttpContext context,
         AppDbContext db,
         IMetaConversionsApiService metaApi,
@@ -338,15 +366,18 @@ public static class CartEndpoints
 
         var sku = (!string.IsNullOrWhiteSpace(variant.SKU) ? variant.SKU : $"V{variant.Id}").Trim().ToUpperInvariant();
         var atcEventId = $"atc_{variant.Id}_{Guid.CreateVersion7():N}";
+        var qty = Math.Max(1, quantity);
+        var productName = variant.Product?.Name ?? "Product";
+        var categoryName = variant.Product?.Category?.Name;
         await metaApi.EnqueueAddToCartEventAsync(
             sku,
-            variant.Product?.Name ?? "Product",
-            variant.Product?.Category?.Name,
+            productName,
+            categoryName,
             effectivePrice,
-            quantity,
+            qty,
             atcEventId,
             context);
-        return (atcEventId, sku);
+        return new TrackedAddToCart(atcEventId, sku, productName, categoryName, effectivePrice * qty);
     }
 
     public static async Task<IResult> Update(

@@ -15,6 +15,11 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
     public const string ClientIpItemKey = "ClientIpAddress";
     public const string ClientUserAgentItemKey = "ClientUserAgent";
 
+    internal static readonly JsonSerializerOptions CookieJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     public async Task InvokeAsync(HttpContext context)
     {
         var path = context.Request.Path.Value ?? string.Empty;
@@ -193,7 +198,7 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
             // Save attribution to cookie for 30 days
             try
             {
-                var cookieJson = JsonSerializer.Serialize(attribution);
+                var cookieJson = JsonSerializer.Serialize(attribution, CookieJsonOptions);
                 response.Cookies.Append(AttributionCookieName, cookieJson, new CookieOptions
                 {
                     Expires = DateTimeOffset.UtcNow.AddDays(30),
@@ -216,7 +221,7 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
             {
                 try
                 {
-                    stored = JsonSerializer.Deserialize<MetaAttributionDto>(storedJson);
+                    stored = JsonSerializer.Deserialize<MetaAttributionDto>(storedJson, CookieJsonOptions);
                 }
                 catch
                 {

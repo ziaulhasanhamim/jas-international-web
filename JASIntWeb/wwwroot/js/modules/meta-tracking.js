@@ -80,7 +80,40 @@ function parseJsonArray(raw) {
     return Array.isArray(parsed) ? parsed : [];
 }
 
+function clearCookie(name) {
+    const secure = location.protocol === 'https:' ? '; SameSite=Lax; Secure' : '; SameSite=Lax';
+    document.cookie = `${name}=; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${secure}`;
+}
+
+function consumePendingAddToCart() {
+    if (!hasMarketingConsent() || typeof window.fbq !== 'function') return;
+    const raw = getCookie('jas_pending_atc');
+    if (!raw) return;
+
+    clearCookie('jas_pending_atc');
+    try {
+        const pending = JSON.parse(raw);
+        const sku = pending?.sku ? String(pending.sku).trim().toUpperCase() : null;
+        if (!sku) return;
+
+        const customData = {
+            content_ids: [sku],
+            content_name: pending.name ?? 'Product',
+            content_type: 'product',
+            value: Number.parseFloat(String(pending.value ?? 0)) || 0,
+            currency: pending.currency ?? 'BDT'
+        };
+        if (pending.category) {
+            customData.content_category = pending.category;
+        }
+        trackMeta('AddToCart', customData, pending.eventId ?? null);
+    } catch (err) {
+        console.debug('[MetaTracking] Failed to process pending AddToCart:', err);
+    }
+}
+
 export function scanDeclarativeEvents() {
+    consumePendingAddToCart();
     const elements = document.querySelectorAll('[data-meta-event]:not([data-meta-fired="true"])');
 
     elements.forEach(el => {
@@ -174,8 +207,11 @@ export function initAttribution() {
         const utmCampaign = urlParams.get('utm_campaign');
         const utmContent = urlParams.get('utm_content');
         const utmTerm = urlParams.get('utm_term');
+        const campaignId = urlParams.get('campaign_id') ?? urlParams.get('campaignid');
+        const adSetId = urlParams.get('adset_id') ?? urlParams.get('adsetid');
+        const adId = urlParams.get('ad_id') ?? urlParams.get('adid');
 
-        if (utmSource || utmMedium || utmCampaign || utmContent || utmTerm || fbclid) {
+        if (utmSource || utmMedium || utmCampaign || utmContent || utmTerm || campaignId || adSetId || adId || fbclid) {
             const attribution = Object.freeze({
                 fbclid: fbclid ?? (getCookie('_fbc') ? getCookie('_fbc').split('.')[3] ?? null : null),
                 fbp: getCookie('_fbp'),
@@ -184,7 +220,11 @@ export function initAttribution() {
                 utmMedium: utmMedium ?? (fbclid ? 'paid_social' : null),
                 utmCampaign: utmCampaign ?? null,
                 utmContent: utmContent ?? null,
-                utmTerm: utmTerm ?? null
+                utmTerm: utmTerm ?? null,
+                campaignId: campaignId ?? null,
+                adSetId: adSetId ?? null,
+                adId: adId ?? null,
+                landingPath: `${location.pathname || '/'}${location.search || ''}`
             });
 
             const json = JSON.stringify(attribution);
@@ -196,6 +236,12 @@ export function initAttribution() {
     } catch (err) {
         console.debug('[MetaTracking] Attribution capture skipped:', err);
     }
+}
+
+function readAttrField(stored, camelKey, pascalKey) {
+    if (!stored || typeof stored !== 'object') return null;
+    const val = stored[camelKey] ?? stored[pascalKey];
+    return val !== undefined && val !== null && val !== '' ? val : null;
 }
 
 export function getAttribution() {
@@ -212,23 +258,32 @@ export function getAttribution() {
         stored = null;
     }
 
-    const fbc = getCookie('_fbc');
-    const fbp = getCookie('_fbp');
-    let fbclid = stored?.fbclid ?? null;
+    const fbc = getCookie('_fbc') ?? readAttrField(stored, 'fbc', 'Fbc');
+    const fbp = getCookie('_fbp') ?? readAttrField(stored, 'fbp', 'Fbp');
+    let fbclid = readAttrField(stored, 'fbclid', 'Fbclid');
     if (!fbclid && fbc) {
         const parts = fbc.split('.');
         if (parts.length >= 4) fbclid = parts[3];
     }
 
+    const utmSource = readAttrField(stored, 'utmSource', 'UtmSource') ?? (fbclid ? 'meta_ads' : null);
+    const utmMedium = readAttrField(stored, 'utmMedium', 'UtmMedium') ?? (fbclid ? 'paid_social' : null);
+
     return Object.freeze({
         fbclid,
-        fbp: fbp ?? stored?.fbp ?? null,
-        fbc: fbc ?? stored?.fbc ?? null,
-        utmSource: stored?.utmSource ?? null,
-        utmMedium: stored?.utmMedium ?? null,
-        utmCampaign: stored?.utmCampaign ?? null,
-        utmContent: stored?.utmContent ?? null,
-        utmTerm: stored?.utmTerm ?? null
+        fbp: fbp ?? null,
+        fbc: fbc ?? null,
+        utmSource,
+        utmMedium,
+        utmCampaign: readAttrField(stored, 'utmCampaign', 'UtmCampaign'),
+        utmContent: readAttrField(stored, 'utmContent', 'UtmContent'),
+        utmTerm: readAttrField(stored, 'utmTerm', 'UtmTerm'),
+        campaignId: readAttrField(stored, 'campaignId', 'CampaignId'),
+        adSetId: readAttrField(stored, 'adSetId', 'AdSetId'),
+        adId: readAttrField(stored, 'adId', 'AdId'),
+        landingPath: readAttrField(stored, 'landingPath', 'LandingPath'),
+        firstTouchSource: readAttrField(stored, 'firstTouchSource', 'FirstTouchSource'),
+        lastTouchSource: readAttrField(stored, 'lastTouchSource', 'LastTouchSource')
     });
 }
 

@@ -154,14 +154,21 @@ export async function addToCart(variantId, quantity = 1, productId = 0, { showTo
             const name = addedItem?.name || 'Product';
             const qty = Math.max(1, Number(quantity) || 1);
 
-            if (sku && typeof window.jasTrackMeta === 'function') {
-                window.jasTrackMeta('AddToCart', {
+            if (sku) {
+                const payload = {
                     content_ids: [String(sku).trim().toUpperCase()],
                     content_name: name,
                     content_type: 'product',
                     value: price * qty,
                     currency: 'BDT'
-                }, eventId);
+                };
+                if (typeof window.jasTrackMeta === 'function') {
+                    window.jasTrackMeta('AddToCart', payload, eventId);
+                } else if (document.querySelector('meta[name="jas-meta-pixel"]')) {
+                    const { initMetaTracking, trackMeta } = await import('./meta-tracking.js');
+                    initMetaTracking();
+                    trackMeta('AddToCart', payload, eventId);
+                }
             }
         } catch (trackErr) {
             console.debug('[Cart] Meta AddToCart tracking error:', trackErr);
