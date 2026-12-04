@@ -494,12 +494,23 @@ public sealed partial class MetaConversionsApiService(
         }
     }
 
-    public async Task<bool> EnqueuePurchaseEventAsync(Order order, CheckoutRequest? request = null, HttpContext? httpContext = null)
+    public Task<bool> EnqueuePurchaseEventAsync(Order order, CheckoutRequest? request = null, HttpContext? httpContext = null)
+    {
+        if (order.Status != OrderStatus.Delivered || order.MetaPurchaseSent) return Task.FromResult(false);
+        return EnqueueOrderEventAsync(order, "Purchase", order.PublicToken.ToString(), request, httpContext);
+    }
+
+    public Task<bool> EnqueueOrderPlacedEventAsync(Order order, CheckoutRequest? request = null, HttpContext? httpContext = null)
+    {
+        if (order.Status != OrderStatus.Pending) return Task.FromResult(false);
+        return EnqueueOrderEventAsync(order, "OrderPlaced", $"placed_{order.PublicToken}", request, httpContext);
+    }
+
+    private async Task<bool> EnqueueOrderEventAsync(Order order, string eventName, string eventId, CheckoutRequest? request = null, HttpContext? httpContext = null)
     {
         if (!order.MarketingConsent || !HasMarketingConsent(httpContext)) return false;
         try
         {
-            var eventId = order.PublicToken.ToString();
             var eventSourceUrl = httpContext != null
                 ? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/order/{order.PublicToken}"
                 : $"https://www.jasinternational.com.bd/order/{order.PublicToken}";
@@ -574,7 +585,7 @@ public sealed partial class MetaConversionsApiService(
 
             var payload = new MetaCapiEventPayload
             {
-                EventName = "Purchase",
+                EventName = eventName,
                 EventId = eventId,
                 EventSourceUrl = eventSourceUrl,
                 EventTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
@@ -583,21 +594,23 @@ public sealed partial class MetaConversionsApiService(
             };
 
             await queue.EnqueueAsync(payload);
-            logger.LogInformation("Enqueued Meta CAPI Purchase event for Order #{OrderId} (EventId: {EventId})", order.Id, eventId);
+            logger.LogInformation("Enqueued Meta CAPI {EventName} event for Order #{OrderId} (EventId: {EventId})", eventName, order.Id, eventId);
             return true;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to enqueue Meta CAPI Purchase event for Order #{OrderId}", order.Id);
+            logger.LogError(ex, "Failed to enqueue Meta CAPI {EventName} event for Order #{OrderId}", eventName, order.Id);
             return false;
         }
     }
 
     public async Task<bool> EnqueueDeliveredEventAsync(Order order, HttpContext? httpContext = null)
     {
-        if (!order.MarketingConsent) return false;
+        if (!order.MarketingConsent || order.Status != OrderStatus.Delivered) return false;
         try
         {
+            // Use the customer's saved identifiers, never the staff member's browser.
+            if (!order.MetaPurchaseSent && !await EnqueuePurchaseEventAsync(order)) return false;
             var eventId = $"deliv_{order.PublicToken}";
             var customerName = order.DeliveryAddress?.CustomerName ?? "";
             var (firstName, lastName) = SplitName(customerName);
@@ -649,7 +662,7 @@ public sealed partial class MetaConversionsApiService(
 
     public async Task<bool> EnqueueCancelledEventAsync(Order order, HttpContext? httpContext = null)
     {
-        if (!order.MarketingConsent) return false;
+        if (!order.MarketingConsent || order.Status != OrderStatus.Cancelled) return false;
         try
         {
             var eventId = $"cancel_{order.PublicToken}";

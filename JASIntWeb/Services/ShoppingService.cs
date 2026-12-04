@@ -719,7 +719,7 @@ public sealed class ShoppingService(
             AdId = adId,
             LandingPath = landingPath,
             MarketingConsent = marketingConsent,
-            MetaPurchaseSent = metaApi != null && marketingConsent,
+            MetaPurchaseSent = false,
             MetaEventId = metaApi != null && marketingConsent ? publicToken.ToString() : null,
             ClientIpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp,
             ClientUserAgent = string.IsNullOrWhiteSpace(clientUserAgent) ? null : clientUserAgent,
@@ -762,17 +762,16 @@ public sealed class ShoppingService(
         await tx.CommitAsync();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
 
-        // Dispatch Meta Conversions API (CAPI) server-side Purchase event
+        // Placement is not a completed sale. Purchase is sent on delivery.
         if (metaApi != null)
         {
             try
             {
-                order.MetaEventId = order.PublicToken.ToString();
-                await metaApi.EnqueuePurchaseEventAsync(order, request, httpContext);
+                await metaApi.EnqueueOrderPlacedEventAsync(order, request, httpContext);
             }
             catch (Exception ex)
             {
-                logger?.LogWarning(ex, "Failed to send Meta Conversions API purchase event for Order #{OrderId}", order.Id);
+                logger?.LogWarning(ex, "Failed to send Meta Conversions API order placement event for Order #{OrderId}", order.Id);
             }
         }
 

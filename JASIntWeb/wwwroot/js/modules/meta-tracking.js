@@ -53,10 +53,11 @@ function markPurchaseFired(eventId) {
 export function trackMeta(eventName, customData = {}, eventId = null) {
     if (!hasMarketingConsent() || typeof window.fbq !== 'function') return false;
     try {
+        const method = eventName === 'OrderPlaced' || eventName === 'ViewCategory' ? 'trackCustom' : 'track';
         if (eventId) {
-            window.fbq('track', eventName, customData, { eventID: String(eventId) });
+            window.fbq(method, eventName, customData, { eventID: String(eventId) });
         } else {
-            window.fbq('track', eventName, customData);
+            window.fbq(method, eventName, customData);
         }
         console.debug('[MetaPixel] Tracked:', eventName, customData, eventId ? `(eventID: ${eventId})` : '');
         return true;
@@ -160,7 +161,7 @@ export function scanDeclarativeEvents() {
                 console.debug('[MetaTracking] Failed to parse initiate checkout contents:', e);
             }
             trackMeta('InitiateCheckout', icData, eventId);
-        } else if (eventName === 'Purchase') {
+        } else if (eventName === 'Purchase' || eventName === 'OrderPlaced') {
             if (eventId && hasFiredPurchase(eventId)) {
                 return;
             }
@@ -178,7 +179,7 @@ export function scanDeclarativeEvents() {
             } catch (e) {
                 console.debug('[MetaTracking] Failed to parse purchase contents:', e);
             }
-            if (trackMeta('Purchase', purchaseData, eventId) && eventId) {
+            if (trackMeta(eventName, purchaseData, eventId) && eventId) {
                 markPurchaseFired(eventId);
             }
         }

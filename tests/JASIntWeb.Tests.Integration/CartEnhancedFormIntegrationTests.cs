@@ -684,6 +684,7 @@ public class CartEnhancedFormIntegrationTests : JasIntegrationTestBase
         var savedOrder = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == placed!.OrderId);
         await savedOrder.Should().NotBeNull();
         await savedOrder!.MetaEventId.Should().BeEqualTo(savedOrder.PublicToken.ToString());
+        await savedOrder.MetaPurchaseSent.Should().BeFalse();
         await savedOrder.Fbclid.Should().BeEqualTo("IwTestOrderFbclid789");
         await savedOrder.Fbp.Should().BeEqualTo("fb.1.1796322017319.99887766");
         await savedOrder.Fbc.Should().NotBeNull();

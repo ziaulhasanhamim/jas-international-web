@@ -548,7 +548,7 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
         var id = input.Id;
         await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {id} FOR UPDATE");
         var order = (await db.Orders
-            .Include(o => o.Items)
+            .Include(o => o.Items).ThenInclude(i => i.ProductVariant)
             .Include(o => o.Payments)
             .Include(o => o.DeliveryAddress)
             .Include(o => o.User)

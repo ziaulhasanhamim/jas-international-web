@@ -142,7 +142,7 @@ Feeds include BDT prices and stock availability. Custom labels group products by
 3. Enter the Pixel ID and Conversions API token in `/admin/settings/meta-ads`. Use Meta's test event code to check the integration.
 4. Add the catalog URLs above in Meta Commerce Manager and Google Merchant Center.
 
-Browser tracking follows the shopper's consent choice. Checkout queues server conversion events for a background worker. Browser and server purchase events share an event ID so Meta can deduplicate them. The marketing dashboard at `/admin/marketing` calculates ROAS using delivered orders. It also links to abandoned carts and audience exports.
+Browser tracking follows the shopper's consent choice. Checkout sends the custom `OrderPlaced` event; `Purchase` is sent when an admin marks the order delivered. Browser and server events share an event ID so Meta can deduplicate them. Cancellation sends `OrderCancelled`, which does not retract a previously reported Purchase. Use the `JAS - Cancelled Orders` custom conversion in Meta reporting alongside click/view attribution comparisons. `MetaPurchaseSent` is recorded only after Meta acknowledges the complete live batch; test events do not mark orders sent. The background queue is in memory, so deployment/restarts and exhausted retries can still lose queued events. The marketing dashboard at `/admin/marketing` calculates ROAS using delivered orders. It also links to abandoned carts and audience exports.
 
 ## Tests
 

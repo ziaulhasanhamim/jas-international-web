@@ -1,8 +1,11 @@
 @using System.Text.Json
 @using JASIntWeb.Persistence.Entities
 
-@if (Order is not null && Order.Status != OrderStatus.Cancelled && Order.MarketingConsent)
+@if (Order is not null && Order.Status != OrderStatus.Cancelled && Order.MarketingConsent
+    && !(Order.Status == OrderStatus.Delivered && Order.MetaPurchaseSent))
 {
+    var eventName = Order.Status == OrderStatus.Delivered ? "Purchase" : "OrderPlaced";
+    var eventId = Order.Status == OrderStatus.Delivered ? Order.PublicToken.ToString() : $"placed_{Order.PublicToken}";
     var contentIds = Order.Items
         .Select(i => (!string.IsNullOrWhiteSpace(i.ProductVariant?.SKU) ? i.ProductVariant.SKU : $"V{i.ProductVariantId}").Trim().ToUpperInvariant())
         .ToList();
@@ -15,8 +18,8 @@
         })
         .ToList();
 
-    <div data-meta-event="Purchase"
-         data-event-id="@Order.PublicToken"
+    <div data-meta-event="@eventName"
+         data-event-id="@eventId"
          data-order-id="@Order.Id"
          data-value="@Order.Total"
          data-currency="BDT"

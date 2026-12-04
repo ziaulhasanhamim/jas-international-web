@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using JASIntWeb.Services;
+using JASIntWeb.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -128,8 +130,25 @@ public sealed class MetaCapiBackgroundWorker(
 
                 if (response.IsSuccessStatusCode)
                 {
+                    var result = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+                    if (!result.TryGetProperty("events_received", out var received) || received.GetInt32() != batch.Count)
+                    {
+                        logger.LogWarning("Meta CAPI did not acknowledge the complete batch of {Count} events.", batch.Count);
+                        break;
+                    }
                     logger.LogInformation("Sent {Count} Meta conversion events (attempt {Attempt}).", batch.Count, attempt);
                     success = true;
+                    if (string.IsNullOrWhiteSpace(testEventCode))
+                    {
+                        try
+                        {
+                            await MarkPurchasesAcceptedAsync(batch, ct);
+                        }
+                        catch (Exception ex) when (!ct.IsCancellationRequested)
+                        {
+                            logger.LogError(ex, "Meta accepted the events, but recording purchase acknowledgement failed.");
+                        }
+                    }
                 }
                 else
                 {
@@ -154,6 +173,23 @@ public sealed class MetaCapiBackgroundWorker(
                 }
             }
         }
+    }
+
+    private async Task MarkPurchasesAcceptedAsync(List<MetaCapiEventPayload> batch, CancellationToken ct)
+    {
+        var tokens = batch.Where(e => e.EventName == "Purchase" && Guid.TryParse(e.EventId, out _))
+            .Select(e => Guid.Parse(e.EventId)).ToArray();
+        if (tokens.Length == 0) return;
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orders = await db.Orders.Where(o => tokens.Contains(o.PublicToken)).ToListAsync(ct);
+        foreach (var order in orders)
+        {
+            order.MetaPurchaseSent = true;
+            order.MetaEventId = order.PublicToken.ToString();
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task<(string? PixelId, string? AccessToken, string? TestEventCode, bool Enabled)> ResolveMetaConfigAsync()
