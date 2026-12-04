@@ -71,22 +71,23 @@
     <div class="pt-4 border-t border-slate-100">
         <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
             <input type="checkbox" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                   checked="@(Information.RequireAdvanceForCOD == true)" disabled="@Disabled"
-                   @onchange="e => Patch(i => i.RequireAdvanceForCOD = (bool)e.Value!)" />
+                   @bind:get="Information.RequireAdvanceForCOD == true"
+                   @bind:set="SetAdvanceRequired" disabled="@Disabled" />
             <span>
                 <strong class="block">Require advance for Cash on Delivery</strong>
                 <span class="block mt-1 text-slate-500">Apply a product advance even when the store-wide requirement is off.</span>
             </span>
         </label>
+        @if (Information.RequireAdvanceForCOD == true)
+        {
+            <label class="shop-label mt-3">
+                Product advance (৳)
+                <input type="number" min="0" max="1000000" step="0.01" class="shop-input"
+                       @bind:get="Information.CodAdvanceAmount" @bind:set="SetAdvanceAmount" disabled="@Disabled" />
+                <small>Leave blank to use the configured default.</small>
+            </label>
+        }
     </div>
-
-    <label class="shop-label">
-        Product advance (৳)
-        <input type="number" min="0" max="1000000" step="0.01" class="shop-input"
-               value="@Information.CodAdvanceAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-               disabled="@(Disabled || Information.RequireAdvanceForCOD != true)" @onchange="ChangeAdvance" />
-        <small>Leave blank to use the configured default.</small>
-    </label>
 
     <!-- Product Tags & Grouping -->
     <div class="pt-4 border-t border-slate-100 space-y-3">
@@ -137,14 +138,8 @@
     [Parameter] public EventCallback<bool> UploadBusy { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
-    private Task ChangeAdvance(ChangeEventArgs args)
-    {
-        var raw = Text(args);
-        if (string.IsNullOrWhiteSpace(raw)) return Patch(i => i.CodAdvanceAmount = null);
-        return decimal.TryParse(raw, System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var amount)
-            ? Patch(i => i.CodAdvanceAmount = amount) : Task.CompletedTask;
-    }
+    private Task SetAdvanceRequired(bool enabled) => Patch(i => i.RequireAdvanceForCOD = enabled);
+    private Task SetAdvanceAmount(decimal? amount) => Patch(i => i.CodAdvanceAmount = amount);
 
     private void ToggleTag(int tagId)
     {
