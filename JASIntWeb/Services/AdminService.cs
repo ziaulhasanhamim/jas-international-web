@@ -130,6 +130,7 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
 
         p.IsFeatured = input.IsFeatured;
         p.IsNewArrival = input.IsNewArrival;
+        p.RequireAdvanceForCOD = input.RequireAdvanceForCOD ?? p.RequireAdvanceForCOD;
 
         p.UpdatedAt = DateTimeOffset.UtcNow;
         if (!await db.Categories.AnyAsync(c => c.Id == p.CategoryId && !c.IsDeleted && (c.ParentCategory == null || !c.ParentCategory.IsDeleted)))

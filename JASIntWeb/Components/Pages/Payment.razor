@@ -67,12 +67,12 @@
                         </span>
                         <div>
                             <h2 class="font-bold text-slate-900 text-lg">How would you like to pay?</h2>
-                            <span class="text-xs text-slate-500">@(deliverySettings?.RequireAdvanceForCOD == true ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
+                            <span class="text-xs text-slate-500">@(RequiresAdvanceForCOD ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
                         </div>
                     </div>
 
                     <div class="space-y-3">
-                        @if (deliverySettings?.RequireAdvanceForCOD == true)
+                        @if (RequiresAdvanceForCOD)
                         {
                             <!-- Option A: Advance Delivery Fee (৳150) -->
                             <label class="payment-option block cursor-pointer">
@@ -416,6 +416,8 @@
 
     private Order? order;
     private DeliverySettings? deliverySettings;
+    private bool RequiresAdvanceForCOD => deliverySettings?.RequireAdvanceForCOD == true
+        || order?.RequiresProductAdvanceForCOD == true;
     private bool isLoading = true;
     private bool isSubmitting;
     private string? error;
@@ -448,7 +450,6 @@
         try
         {
             deliverySettings = await DeliverySettingsSvc.GetSettingsAsync();
-            selectedPaymentMode = deliverySettings.RequireAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
 
             await using var scope = ScopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -458,6 +459,7 @@
                 .Include(o => o.Payments)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(o => o.PublicToken == Token);
+            selectedPaymentMode = RequiresAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
 
             if (order != null)
             {
@@ -545,7 +547,7 @@
         }
         else
         {
-            if (deliverySettings?.RequireAdvanceForCOD == true)
+            if (RequiresAdvanceForCOD)
             {
                 error = "Advance delivery fee via bKash is required to confirm Cash on Delivery orders.";
                 return;

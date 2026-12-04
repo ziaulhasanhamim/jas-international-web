@@ -69,6 +69,7 @@ public sealed partial class ProductEditorService(AppDbContext db, AdminService a
             draft.Information = new() { Name = p.Name, Slug = p.Slug, CategoryId = p.CategoryId, BrandId = p.BrandId, Description = p.Description ?? "", Details = p.Details,
                 Image = p.MainImageUrl, Images = string.Join('\n', p.ProductImages.OrderBy(i => i.SortOrder).Select(i => i.ImageUrl)), Hidden = p.IsDeleted,
                 Featured = p.IsFeatured, NewArrival = p.IsNewArrival, MetaTitle = p.MetaTitle, MetaDescription = p.MetaDescription, OgImageUrl = p.OgImageUrl,
+                RequireAdvanceForCOD = p.RequireAdvanceForCOD,
                 Synonyms = p.Synonyms, BanglaName = p.BanglaName, BanglaDescription = p.BanglaDescription, WarrantyInfo = p.WarrantyInfo,
                 TagIds = p.ProductTags.Select(pt => pt.TagId).ToList() };
             var attributes = await db.ProductAttributeDefinitions.AsNoTracking().Include(a => a.AttributeDefinition).Include(a => a.Options).Where(a => a.ProductId == id).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).ToListAsync(ct);
@@ -198,6 +199,7 @@ public sealed partial class ProductEditorService(AppDbContext db, AdminService a
         Name = d.Information.Name ?? "", Slug = d.Information.Slug, CategoryId = d.Information.CategoryId, BrandId = d.Information.BrandId,
         Description = d.Information.Description ?? "", Details = d.Information.Details ?? "", Image = d.Information.Image ?? "", Images = d.Information.Images ?? "",
         Hidden = d.Information.Hidden, IsFeatured = d.Information.Featured, IsNewArrival = d.Information.NewArrival, MetaTitle = d.Information.MetaTitle,
+        RequireAdvanceForCOD = d.Information.RequireAdvanceForCOD,
         MetaDescription = d.Information.MetaDescription, OgImageUrl = d.Information.OgImageUrl, Synonyms = d.Information.Synonyms, BanglaName = d.Information.BanglaName,
         BanglaDescription = d.Information.BanglaDescription, WarrantyInfo = d.Information.WarrantyInfo };
     public async Task<EditorCommit> StockAsync(int actor, EditorStock command, CancellationToken ct)

@@ -68,6 +68,8 @@ public sealed class ProductInformation
     public bool Hidden { get; set; } = true;
     public bool Featured { get; set; }
     public bool NewArrival { get; set; } = true;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RequireAdvanceForCOD { get; set; }
     public string? MetaTitle { get; set; }
     public string? MetaDescription { get; set; }
     public string? OgImageUrl { get; set; }

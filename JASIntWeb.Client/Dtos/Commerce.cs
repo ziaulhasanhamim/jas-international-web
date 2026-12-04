@@ -10,6 +10,7 @@ public sealed record CartItemDto(int VariantId, string Name, string Slug, string
     decimal? RegularPrice = null, string? CampaignName = null, string? CampaignSlug = null)
 {
     public decimal LineTotal => Price * Quantity;
+    public bool RequireAdvanceForCOD { get; init; }
 }
 
 public sealed record CartDto(bool IsAuthenticated, List<CartItemDto> Items, Guid? Token = null, string? MetaEventId = null, string? AddedSku = null)

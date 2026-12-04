@@ -177,6 +177,7 @@ public sealed class ServerAdminCatalogBackend(AdminSession session, IServiceScop
             Hidden = p.IsDeleted,
             IsFeatured = p.IsFeatured,
             IsNewArrival = p.IsNewArrival,
+            RequireAdvanceForCOD = p.RequireAdvanceForCOD,
             CompareAtPrice = defVariant?.CompareAtPrice,
             MetaTitle = p.MetaTitle,
             MetaDescription = p.MetaDescription,

@@ -18,7 +18,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129191800_RemoveCuratedPromoCards";
+    public override string LastMigrationId => "20261204070840_AddProductCodAdvanceRequirement";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1340,6 +1340,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("PublicToken")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("RequiresProductAdvanceForCOD")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("SenderPhoneNumber")
                     .HasColumnType("text");
 
@@ -1621,6 +1624,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<decimal>("Rating")
                     .HasColumnType("numeric");
+
+                b.Property<bool>("RequireAdvanceForCOD")
+                    .HasColumnType("boolean");
 
                 b.Property<int>("ReviewCount")
                     .HasColumnType("integer");

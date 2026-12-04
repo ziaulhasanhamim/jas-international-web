@@ -301,12 +301,12 @@
                             </span>
                             <div>
                                 <h2 class="font-bold text-slate-900 text-lg">How would you like to pay?</h2>
-                                <span class="text-xs text-slate-500">@(deliverySettings.RequireAdvanceForCOD ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
+                                <span class="text-xs text-slate-500">@(RequiresAdvanceForCOD ? "Pay the delivery fee now or pay in full." : "Pay on delivery or pay in full now.")</span>
                             </div>
                         </div>
 
                         <div class="space-y-3">
-                            @if (deliverySettings.RequireAdvanceForCOD)
+                            @if (RequiresAdvanceForCOD)
                             {
                                 <!-- Option A: Advance Delivery Fee -->
                                 <label class="payment-option block cursor-pointer">
@@ -768,6 +768,12 @@
     private bool hasValidated;
     private bool hasPaymentValidated;
 
+    private bool RequiresAdvanceForCOD => deliverySettings?.RequireAdvanceForCOD == true
+        || Cart.Items.Any(i => i.RequireAdvanceForCOD);
+    private PaymentModeOption CodPaymentMode => RequiresAdvanceForCOD
+        ? PaymentModeOption.AdvanceDeliveryFee
+        : PaymentModeOption.CashOnDelivery;
+
     // Delivery fields
     private string customerName = "";
     private string phoneNumber = "";
@@ -872,11 +878,11 @@
         if (PersistedState is not null && PersistedState.DeliverySettings is not null)
         {
             deliverySettings = PersistedState.DeliverySettings;
-            selectedPaymentMode = deliverySettings.RequireAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
             if (PersistedState.CartState != null && Cart.State == null)
             {
                 Cart.State = PersistedState.CartState;
             }
+            selectedPaymentMode = CodPaymentMode;
             customerName = PersistedState.CustomerName;
             phoneNumber = PersistedState.PhoneNumber;
             email = PersistedState.Email;
@@ -922,7 +928,6 @@
         else
         {
             deliverySettings = await DeliverySettingsSvc.GetSettingsAsync();
-            selectedPaymentMode = deliverySettings.RequireAdvanceForCOD ? PaymentModeOption.AdvanceDeliveryFee : PaymentModeOption.CashOnDelivery;
 
             try
             {
@@ -1164,6 +1169,10 @@
     private void UpdateDeliveryAndTotal()
     {
         if (deliverySettings == null) return;
+        if (selectedPaymentMode != PaymentModeOption.FullPayment)
+        {
+            selectedPaymentMode = CodPaymentMode;
+        }
 
         isHubDistrict = string.Equals(selectedDistrict.Trim(), deliverySettings.HubDistrict.Trim(), StringComparison.OrdinalIgnoreCase);
 
@@ -1277,9 +1286,7 @@
             }
             else if (appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
             {
-                selectedPaymentMode = deliverySettings?.RequireAdvanceForCOD == true
-                    ? PaymentModeOption.AdvanceDeliveryFee
-                    : PaymentModeOption.CashOnDelivery;
+                selectedPaymentMode = CodPaymentMode;
             }
         }
 
@@ -1417,7 +1424,7 @@
         }
         else
         {
-            if (deliverySettings?.RequireAdvanceForCOD == true)
+            if (RequiresAdvanceForCOD)
             {
                 error = "Advance delivery fee via bKash is required to confirm Cash on Delivery orders.";
                 return;

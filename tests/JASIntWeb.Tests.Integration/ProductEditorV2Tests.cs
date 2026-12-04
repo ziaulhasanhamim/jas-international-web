@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using JASIntWeb.Client.Contracts;
+using JASIntWeb.Client.Dtos;
 using JASIntWeb.Client.Services;
+using JASIntWeb.Helpers;
 using JASIntWeb.Persistence;
 using JASIntWeb.Persistence.Entities;
 using JASIntWeb.Services;
@@ -29,6 +31,51 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
     }
     private static void Map(ProductEditorDraft d, params EditorAttribute[] axes)
     { d.Attributes = [.. axes]; d.Variants[0].Choices = axes.ToDictionary(a => a.DefinitionId, a => a.Options[0].ClientId); }
+
+    [Test]
+    public async Task ProductCodAdvance_AppliesToMixedCartAndPersistsOnOrder()
+    {
+        using var admin = AdminClient;
+        var product = await Read(admin, 2);
+        product.Information.RequireAdvanceForCOD = true;
+        product = await Save(admin, product);
+        await product.Information.RequireAdvanceForCOD.Should().BeEqualTo(true);
+
+        using var customer = AnonymousClient;
+        List<CartLineRequest> mixedCart = [new(1, 1), new(2, 1)];
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var cart = (await shop.ResolveAsync(mixedCart)).Unwrap();
+        await cart.Items.Where(i => i.RequireAdvanceForCOD).Select(i => i.VariantId).Single().Should().BeEqualTo(2);
+
+        var rejected = await shop.CheckoutAsync(null, Request("COD", mixedCart));
+        await rejected.IsFailure.Should().BeTrue();
+        await (await shop.CheckoutAsync(null, Request("COD", [new(1, 1)]))).IsSuccess.Should().BeTrue();
+        await (await shop.CheckoutAsync(null, Request("FullPayment", mixedCart))).IsSuccess.Should().BeTrue();
+        var order = (await shop.CheckoutAsync(null, Request("BkashAdvance", mixedCart))).Unwrap();
+
+        product.Information.RequireAdvanceForCOD = false;
+        await (await Save(admin, product)).Information.RequireAdvanceForCOD.Should().BeEqualTo(false);
+        await (await shop.CheckoutAsync(null, Request("COD", mixedCart))).IsSuccess.Should().BeTrue();
+        var paymentPage = await customer.GetStringAsync($"/payment/{order.PublicToken}");
+        await paymentPage.Should().Contain("Pay Advance Delivery Fee");
+        await paymentPage.Contains("Full Cash on Delivery (COD)").Should().BeFalse();
+        await (await shop.ConfirmPaymentAsync(order.PublicToken, new("COD", null, null, null))).IsFailure.Should().BeTrue();
+
+        static CheckoutRequest Request(string method, List<CartLineRequest> items) => new()
+        {
+            RequestId = Guid.NewGuid(),
+            CustomerName = "Test Customer",
+            PhoneNumber = "01712345678",
+            District = "Khulna",
+            City = "Khulna",
+            Address = "Test address, Khulna",
+            PaymentMethod = method,
+            SenderPhoneNumber = method == "COD" ? null : "01712345678",
+            TransactionId = method == "COD" ? null : "ADVANCE123",
+            Items = items
+        };
+    }
 
     [Test]
     public async Task DraftNeedsOnlyNameCategoryAndCreatesNoPlaceholderVariant()

@@ -114,6 +114,7 @@ public sealed class ShoppingService(
                 v.Product!.Name,
                 v.Product.Slug,
                 v.Product.MainImageUrl,
+                v.Product.RequireAdvanceForCOD,
                 Available = v.IsActive && !v.IsDeleted && !v.Product.IsDeleted && !v.Product.Category!.IsDeleted
                 &&
                 (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted),
@@ -147,7 +148,10 @@ public sealed class ShoppingService(
                     return new CartItemDto(l.VariantId, v?.Name ?? "Unavailable product", v?.Slug ?? "",
                         v?.MainImageUrl ?? "", v is null ? "" : string.Join(" / ", v.Options),
                         unitPrice, l.Quantity, available ? v!.Stock : 0, available, sku,
-                        regularPrice, offer?.CampaignName, offer?.CampaignSlug);
+                        regularPrice, offer?.CampaignName, offer?.CampaignSlug)
+                    {
+                        RequireAdvanceForCOD = v?.RequireAdvanceForCOD == true
+                    };
                 })]);
     }
 
@@ -504,14 +508,7 @@ public sealed class ShoppingService(
                 return validationError;
             }
         }
-        else if (request.PaymentMethod == "COD")
-        {
-            if (dSettings.RequireAdvanceForCOD)
-            {
-                return new ShopError("Advance delivery fee is required for cash on delivery orders.");
-            }
-        }
-        else
+        else if (request.PaymentMethod != "COD")
         {
             return new ShopError("A valid payment method and payment details are required to place an order.");
         }
@@ -528,6 +525,11 @@ public sealed class ShoppingService(
         if (summary.Items.Any(i => !i.IsAvailable))
         {
             return new ShopError("One or more cart items are unavailable. Update your cart before checking out.");
+        }
+        var requiresProductAdvance = summary.Items.Any(i => i.RequireAdvanceForCOD);
+        if (request.PaymentMethod == "COD" && (dSettings.RequireAdvanceForCOD || requiresProductAdvance))
+        {
+            return new ShopError("Advance delivery fee is required for cash on delivery orders.");
         }
         var unitCosts = new Dictionary<int, decimal>();
         var lockedVariantList = new List<(int ProductId, int VariantId, decimal SellingPrice, decimal? CompareAtPrice)>();
@@ -687,6 +689,7 @@ public sealed class ShoppingService(
             SenderPhoneNumber = request.SenderPhoneNumber?.Trim(),
             TransactionId = NormalizeTrxId(request.TransactionId),
             PaidAmount = 0m,
+            RequiresProductAdvanceForCOD = requiresProductAdvance,
             Fbclid = fbclid,
             Fbp = fbp,
             Fbc = fbc,
@@ -835,7 +838,7 @@ public sealed class ShoppingService(
         }
         else if (request.PaymentMethod == "COD")
         {
-            if (dSettings.RequireAdvanceForCOD)
+            if (dSettings.RequireAdvanceForCOD || order.RequiresProductAdvanceForCOD)
             {
                 return new ShopError("Advance delivery fee is required for cash on delivery orders.");
             }
