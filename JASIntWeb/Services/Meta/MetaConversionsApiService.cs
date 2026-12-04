@@ -496,7 +496,7 @@ public sealed partial class MetaConversionsApiService(
 
     public Task<bool> EnqueuePurchaseEventAsync(Order order, CheckoutRequest? request = null, HttpContext? httpContext = null)
     {
-        if (order.Status != OrderStatus.Delivered || order.MetaPurchaseSent) return Task.FromResult(false);
+        if (order.Status != OrderStatus.Processing || order.MetaPurchaseSent) return Task.FromResult(false);
         return EnqueueOrderEventAsync(order, "Purchase", order.PublicToken.ToString(), request, httpContext);
     }
 
@@ -609,8 +609,6 @@ public sealed partial class MetaConversionsApiService(
         if (!order.MarketingConsent || order.Status != OrderStatus.Delivered) return false;
         try
         {
-            // Use the customer's saved identifiers, never the staff member's browser.
-            if (!order.MetaPurchaseSent && !await EnqueuePurchaseEventAsync(order)) return false;
             var eventId = $"deliv_{order.PublicToken}";
             var customerName = order.DeliveryAddress?.CustomerName ?? "";
             var (firstName, lastName) = SplitName(customerName);

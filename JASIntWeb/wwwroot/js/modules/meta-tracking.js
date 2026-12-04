@@ -1,4 +1,5 @@
 // Read attribution and send consented browser events to Meta.
+// OrderPlaced is checkout submission; Purchase is confirmation from Pending to Processing.
 
 let lastTrackedUrl = null;
 

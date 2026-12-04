@@ -1,11 +1,11 @@
 @using System.Text.Json
 @using JASIntWeb.Persistence.Entities
 
-@if (Order is not null && Order.Status != OrderStatus.Cancelled && Order.MarketingConsent
-    && !(Order.Status == OrderStatus.Delivered && Order.MetaPurchaseSent))
+@if (Order is not null && (Order.Status is OrderStatus.Pending or OrderStatus.Processing) && Order.MarketingConsent
+    && !(Order.Status == OrderStatus.Processing && Order.MetaPurchaseSent))
 {
-    var eventName = Order.Status == OrderStatus.Delivered ? "Purchase" : "OrderPlaced";
-    var eventId = Order.Status == OrderStatus.Delivered ? Order.PublicToken.ToString() : $"placed_{Order.PublicToken}";
+    var eventName = Order.Status == OrderStatus.Processing ? "Purchase" : "OrderPlaced";
+    var eventId = Order.Status == OrderStatus.Processing ? Order.PublicToken.ToString() : $"placed_{Order.PublicToken}";
     var contentIds = Order.Items
         .Select(i => (!string.IsNullOrWhiteSpace(i.ProductVariant?.SKU) ? i.ProductVariant.SKU : $"V{i.ProductVariantId}").Trim().ToUpperInvariant())
         .ToList();

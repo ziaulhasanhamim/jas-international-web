@@ -688,7 +688,12 @@ public sealed class AdminService(AppDbContext db, UserManager<User> users, Hybri
             {
                 try
                 {
-                    if (status == OrderStatus.Delivered)
+                    if (status == OrderStatus.Processing)
+                    {
+                        // Confirmation is the conversion milestone; use saved customer attribution.
+                        await metaApi.EnqueuePurchaseEventAsync(order);
+                    }
+                    else if (status == OrderStatus.Delivered)
                     {
                         await metaApi.EnqueueDeliveredEventAsync(order);
                     }

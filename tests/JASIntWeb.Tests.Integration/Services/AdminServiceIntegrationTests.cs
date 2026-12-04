@@ -2,14 +2,63 @@ using JASIntWeb.Client.Dtos;
 using JASIntWeb.Persistence;
 using JASIntWeb.Persistence.Entities;
 using JASIntWeb.Services;
+using JASIntWeb.Services.Meta;
+using JASIntWeb.Helpers;
 using JASIntWeb.Tests.Integration.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 
 namespace JASIntWeb.Tests.Integration.Services;
 
 public class AdminServiceIntegrationTests : JasIntegrationTestBase
 {
+    [Test]
+    [Arguments(OrderStatus.Delivered)]
+    [Arguments(OrderStatus.Cancelled)]
+    public async Task ProcessingTransition_SendsPurchaseOnceBeforeFinalStatus(OrderStatus finalStatus)
+    {
+        await using var scope = CreateScope();
+        var placed = await PlaceMetaOrderAsync(scope.ServiceProvider);
+        var meta = Substitute.For<IMetaConversionsApiService>();
+        var admin = ActivatorUtilities.CreateInstance<AdminService>(scope.ServiceProvider, meta);
+
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = placed.OrderId, Status = "Processing" });
+        await meta.Received(1).EnqueuePurchaseEventAsync(Arg.Is<Order>(o => o.Id == placed.OrderId && o.Status == OrderStatus.Processing));
+
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = placed.OrderId, Status = "Processing", AdminNotes = "Confirmed by phone" });
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = placed.OrderId, Status = finalStatus.ToString() });
+        await meta.Received(1).EnqueuePurchaseEventAsync(Arg.Is<Order>(o => o.Id == placed.OrderId));
+        if (finalStatus == OrderStatus.Delivered)
+            await meta.Received(1).EnqueueDeliveredEventAsync(Arg.Is<Order>(o => o.Id == placed.OrderId));
+        else
+            await meta.Received(1).EnqueueCancelledEventAsync(Arg.Is<Order>(o => o.Id == placed.OrderId));
+    }
+
+    [Test]
+    public async Task PendingCancellation_DoesNotSendPurchase()
+    {
+        await using var scope = CreateScope();
+        var placed = await PlaceMetaOrderAsync(scope.ServiceProvider);
+        var meta = Substitute.For<IMetaConversionsApiService>();
+        var admin = ActivatorUtilities.CreateInstance<AdminService>(scope.ServiceProvider, meta);
+        await admin.ChangeOrderAsync(new OrderEditForm { Id = placed.OrderId, Status = "Cancelled" });
+        await meta.DidNotReceiveWithAnyArgs().EnqueuePurchaseEventAsync(default!);
+        await meta.Received(1).EnqueueCancelledEventAsync(Arg.Is<Order>(o => o.Id == placed.OrderId));
+    }
+
+    private static async Task<CheckoutResult> PlaceMetaOrderAsync(IServiceProvider services)
+    {
+        var shop = services.GetRequiredService<ShoppingService>();
+        return (await shop.CheckoutAsync(null, new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(), Items = [new CartLineRequest(1, 1)],
+            CustomerName = "Test Confirmation", PhoneNumber = "01712345678",
+            Address = "Test address", Division = "Khulna", District = "Khulna",
+            Thana = "Khulna Sadar", City = "Khulna", PaymentMethod = "COD"
+        })).Unwrap();
+    }
+
     [Test]
     public async Task ToggleCategoryFeaturedAsync_TogglesPlacementInDatabase()
     {

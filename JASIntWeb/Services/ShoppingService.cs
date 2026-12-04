@@ -762,7 +762,7 @@ public sealed class ShoppingService(
         await tx.CommitAsync();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
 
-        // Placement is not a completed sale. Purchase is sent on delivery.
+        // Placement is not a confirmed sale. Purchase is sent on Pending -> Processing.
         if (metaApi != null)
         {
             try

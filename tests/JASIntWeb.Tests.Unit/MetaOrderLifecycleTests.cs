@@ -43,10 +43,10 @@ public class MetaOrderLifecycleTests
 
     [Test]
     [Arguments(OrderStatus.Pending)]
-    [Arguments(OrderStatus.Processing)]
     [Arguments(OrderStatus.InTransit)]
+    [Arguments(OrderStatus.Delivered)]
     [Arguments(OrderStatus.Cancelled)]
-    public async Task Purchase_RejectsOrdersBeforeDeliveryAndCancelledOrders(OrderStatus status)
+    public async Task Purchase_RejectsUnconfirmedDeliveredAndCancelledOrders(OrderStatus status)
     {
         var queue = new MetaCapiQueue();
         await (await CreateService(queue).EnqueuePurchaseEventAsync(CreateOrder(status))).Should().BeFalse();
@@ -67,35 +67,44 @@ public class MetaOrderLifecycleTests
     }
 
     [Test]
-    public async Task Delivery_QueuesPurchaseAndDeliveryWithCustomerAttribution()
+    public async Task Processing_QueuesPurchaseWithCustomerAttribution()
     {
         var queue = new MetaCapiQueue();
-        var order = CreateOrder(OrderStatus.Delivered);
-        var staff = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        staff.Request.Headers.Cookie = "_fbp=staff-browser; _fbc=staff-click";
-        await (await CreateService(queue).EnqueueDeliveredEventAsync(order, staff)).Should().BeTrue();
+        var order = CreateOrder(OrderStatus.Processing);
+        await (await CreateService(queue).EnqueuePurchaseEventAsync(order)).Should().BeTrue();
         var events = await Drain(queue);
-        await events.Count.Should().BeEqualTo(2);
+        await events.Count.Should().BeEqualTo(1);
         var purchase = events.Single(e => e.EventName == "Purchase");
         await purchase.EventId.Should().BeEqualTo(order.PublicToken.ToString());
         await purchase.UserData.Fbc.Should().BeEqualTo(order.Fbc);
         await purchase.UserData.ClientUserAgent.Should().BeEqualTo("CustomerBrowser");
         await purchase.CustomData!.Currency.Should().BeEqualTo("BDT");
         await purchase.CustomData.Value.Should().BeEqualTo(820m);
-        await events.Single(e => e.EventName == "OrderDelivered").EventId.Should().BeEqualTo($"deliv_{order.PublicToken}");
         await order.MetaPurchaseSent.Should().BeFalse();
     }
 
     [Test]
-    public async Task Delivery_DoesNotResendPreviouslyCountedLegacyPurchase()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Delivery_NeverQueuesAnotherPurchase(bool sent)
     {
         var queue = new MetaCapiQueue();
         var order = CreateOrder(OrderStatus.Delivered);
-        order.MetaPurchaseSent = true;
+        order.MetaPurchaseSent = sent;
         await (await CreateService(queue).EnqueueDeliveredEventAsync(order)).Should().BeTrue();
         var events = await Drain(queue);
         await events.Count.Should().BeEqualTo(1);
         await events[0].EventName.Should().BeEqualTo("OrderDelivered");
+    }
+
+    [Test]
+    public async Task Processing_DoesNotResendAcknowledgedPurchase()
+    {
+        var queue = new MetaCapiQueue();
+        var order = CreateOrder(OrderStatus.Processing);
+        order.MetaPurchaseSent = true;
+        await (await CreateService(queue).EnqueuePurchaseEventAsync(order)).Should().BeFalse();
+        await queue.PendingCount.Should().BeEqualTo(0);
     }
 
     [Test]
@@ -126,10 +135,13 @@ public class MetaOrderLifecycleTests
 
     [Test]
     [Arguments(OrderStatus.Pending, false, "OrderPlaced")]
-    [Arguments(OrderStatus.Delivered, false, "Purchase")]
+    [Arguments(OrderStatus.Processing, false, "Purchase")]
+    [Arguments(OrderStatus.Processing, true, null)]
+    [Arguments(OrderStatus.InTransit, false, null)]
+    [Arguments(OrderStatus.Delivered, false, null)]
     [Arguments(OrderStatus.Cancelled, false, null)]
     [Arguments(OrderStatus.Delivered, true, null)]
-    public async Task Confirmation_OnlyRendersPurchaseForNewlyDeliveredOrders(OrderStatus status, bool sent, string? eventName)
+    public async Task Confirmation_OnlyRendersPurchaseDuringProcessing(OrderStatus status, bool sent, string? eventName)
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
