@@ -96,3 +96,30 @@ test('essential consent prevents identifiers and loader initialization', () => {
     assert.equal(window.fbq, undefined);
     assert.equal(cookies.has('_fbc'), false);
 });
+
+test('campaign tags survive internal navigation and the same click without tags', () => {
+    location.search = `?fbclid=${click}&utm_source=meta_ads&utm_medium=paid_social&utm_campaign=eq34_690&utm_content=offer_sale&utm_term=jas_hoco_eq34`;
+    initAttribution();
+    const original = cookies.get('jas_attribution');
+    for (const search of ['', `?fbclid=${click}`]) {
+        location.pathname = '/checkout'; location.search = search;
+        initAttribution();
+        const attr = getAttribution();
+        assert.equal(attr.utmCampaign, 'eq34_690');
+        assert.equal(attr.utmContent, 'offer_sale');
+        assert.equal(attr.utmTerm, 'jas_hoco_eq34');
+        assert.equal(cookies.get('jas_attribution'), original);
+    }
+});
+
+test('a different click without tags does not inherit the previous campaign', () => {
+    location.search = `?fbclid=${click}&utm_campaign=eq34_690&utm_content=offer_sale&utm_term=jas_hoco_eq34`;
+    initAttribution();
+    location.search = '?fbclid=DifferentClick';
+    initAttribution();
+    const attr = getAttribution();
+    assert.equal(attr.fbclid, 'DifferentClick');
+    assert.equal(attr.utmCampaign, null);
+    assert.equal(attr.utmContent, null);
+    assert.equal(attr.utmTerm, null);
+});

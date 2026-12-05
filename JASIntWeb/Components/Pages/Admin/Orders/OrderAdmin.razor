@@ -469,7 +469,7 @@ else
                 @if (!string.IsNullOrEmpty(order.Fbclid) || (!string.IsNullOrEmpty(order.UtmSource) && order.UtmSource.Contains("meta", StringComparison.OrdinalIgnoreCase)))
                 {
                     <span class="badge badge-blue text-xs font-bold inline-flex items-center gap-1">
-                        <span>Meta Ad Conversion</span>
+                        <span>Meta source recorded</span>
                     </span>
                 }
                 else if (!string.IsNullOrEmpty(order.UtmSource))

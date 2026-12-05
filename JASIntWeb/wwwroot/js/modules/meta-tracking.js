@@ -215,6 +215,9 @@ export function initAttribution() {
     try {
         const urlParams = new URLSearchParams(window.location.search);
         const now = Date.now();
+        const stored = readStoredAttribution();
+        const storedClick = extractFbclid(readAttrField(stored, 'fbc', 'Fbc'))
+            ?? validateFbclid(readAttrField(stored, 'fbclid', 'Fbclid'));
 
         const fbclid = validateFbclid(urlParams.get('fbclid'));
         const existingFbc = getCookie('_fbc');
@@ -239,7 +242,9 @@ export function initAttribution() {
         const adSetId = urlParams.get('adset_id') ?? urlParams.get('adsetid');
         const adId = urlParams.get('ad_id') ?? urlParams.get('adid');
 
-        if (utmSource || utmMedium || utmCampaign || utmContent || utmTerm || campaignId || adSetId || adId || fbclid) {
+        const hasCampaignTags = utmSource || utmMedium || utmCampaign || utmContent || utmTerm || campaignId || adSetId || adId;
+        const hasNewClick = fbclid && fbclid !== storedClick;
+        if (hasCampaignTags || hasNewClick) {
             const attribution = Object.freeze({
                 fbclid: extractFbclid(fbc),
                 fbp: getCookie('_fbp'),
@@ -328,7 +333,7 @@ export function updateAdvancedMatching(data = {}) {
     } catch {}
 }
 
-export function getAttribution() {
+function readStoredAttribution() {
     let stored = null;
     try {
         const rawCookie = getCookie('jas_attribution');
@@ -341,6 +346,12 @@ export function getAttribution() {
     } catch {
         stored = null;
     }
+
+    return stored;
+}
+
+export function getAttribution() {
+    const stored = readStoredAttribution();
 
     // A valid first-party cookie takes precedence over stale stored attribution.
     const fbc = validateFbc(getCookie('_fbc')) ?? validateFbc(readAttrField(stored, 'fbc', 'Fbc'));

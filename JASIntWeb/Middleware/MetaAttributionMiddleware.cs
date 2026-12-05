@@ -158,7 +158,9 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
                             !string.IsNullOrWhiteSpace(utmCampaign) ||
                             !string.IsNullOrWhiteSpace(utmContent) ||
                             !string.IsNullOrWhiteSpace(utmTerm) ||
-                            !string.IsNullOrWhiteSpace(campaignId);
+                            !string.IsNullOrWhiteSpace(campaignId) ||
+                            !string.IsNullOrWhiteSpace(adSetId) ||
+                            !string.IsNullOrWhiteSpace(adId);
 
         // 5. Manage First-Touch Source
         string? firstTouchSource = null;
@@ -186,9 +188,26 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
             }
         }
 
+        // Try reading from stored attribution cookie
+        MetaAttributionDto? stored = null;
+        if (request.Cookies.TryGetValue(AttributionCookieName, out var storedJson) && !string.IsNullOrWhiteSpace(storedJson))
+        {
+            try
+            {
+                stored = JsonSerializer.Deserialize<MetaAttributionDto>(storedJson, CookieJsonOptions);
+            }
+            catch
+            {
+                stored = null;
+            }
+        }
+
         MetaAttributionDto attribution;
 
-        if (hasUtmInQuery || !string.IsNullOrWhiteSpace(fbclid))
+        var storedClick = MetaClickId.Extract(stored?.Fbc) ?? MetaClickId.Validate(stored?.Fbclid);
+        var hasNewClick = fbclid is not null && fbclid != storedClick;
+        // A carried click cookie is not a new landing. Keep its original campaign tags.
+        if (hasUtmInQuery || hasNewClick)
         {
             // If from Meta ad but utm_source is omitted, infer Facebook/Instagram
             if (string.IsNullOrWhiteSpace(utmSource) && !string.IsNullOrWhiteSpace(fbclid))
@@ -235,20 +254,6 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
         }
         else
         {
-            // Try reading from stored attribution cookie
-            MetaAttributionDto? stored = null;
-            if (request.Cookies.TryGetValue(AttributionCookieName, out var storedJson) && !string.IsNullOrWhiteSpace(storedJson))
-            {
-                try
-                {
-                    stored = JsonSerializer.Deserialize<MetaAttributionDto>(storedJson, CookieJsonOptions);
-                }
-                catch
-                {
-                    stored = null;
-                }
-            }
-
             attribution = new MetaAttributionDto(
                 Fbclid: fbclid ?? MetaClickId.Extract(stored?.Fbc) ?? MetaClickId.Validate(stored?.Fbclid),
                 Fbp: fbp ?? stored?.Fbp,
