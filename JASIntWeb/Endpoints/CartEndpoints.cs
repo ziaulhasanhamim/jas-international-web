@@ -253,7 +253,7 @@ public static class CartEndpoints
     public static AccountDto Account(ClaimsPrincipal user) =>
         new(user.Identity?.IsAuthenticated == true, user.Identity?.Name);
 
-    public static DeliveryRatesDto Rates(ShoppingService shop) => shop.Rates;
+    public static Task<DeliveryRatesDto> Rates(ShoppingService shop) => shop.GetDeliveryRatesAsync();
 
     public static async Task<CartDto> Get(HttpContext context, ClaimsPrincipal user, ShoppingService shop)
     {

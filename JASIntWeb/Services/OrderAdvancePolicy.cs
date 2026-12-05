@@ -8,9 +8,33 @@ public static class OrderAdvancePolicy
         SameArea(district, settings.HubDistrict)
         && (!settings.LimitHubRateToCity || SameArea(city, settings.HubCity));
 
-    public static decimal DeliveryCharge(DeliverySettings settings, string? district, string? city, decimal subtotal) =>
-        settings.FreeDeliveryThreshold is > 0m && subtotal >= settings.FreeDeliveryThreshold.Value
-            ? 0m : IsHubRate(settings, district, city) ? settings.HubCityFee : settings.OutsideFee;
+    public static DeliveryRateRule? MatchingRule(DeliverySettings settings, string? district, string? thana) =>
+        settings.DeliveryRateRules
+            .Where(r => SameArea(r.District, district) && (string.IsNullOrWhiteSpace(r.Thana) || SameArea(r.Thana, thana)))
+            .OrderByDescending(r => !string.IsNullOrWhiteSpace(r.Thana)).FirstOrDefault();
+
+    public static decimal DeliveryCharge(DeliverySettings settings, string? district, string? city, decimal subtotal)
+    {
+        if (settings.FreeDeliveryThreshold is > 0m && subtotal >= settings.FreeDeliveryThreshold.Value) return 0m;
+        if (settings.DeliveryRateRules.Count > 0) return MatchingRule(settings, district, city)?.Fee ?? settings.OutsideFee;
+        return IsHubRate(settings, district, city) ? settings.HubCityFee : settings.OutsideFee;
+    }
+
+    public static string ZoneLabel(DeliverySettings settings, string? district, string? thana) =>
+        MatchingRule(settings, district, thana) is { } rule ? AreaLabel(rule)
+        : settings.DeliveryRateRules.Count == 0 && IsHubRate(settings, district, thana) ? HubLabel(settings) : "Nationwide";
+
+    public static string AreaLabel(DeliveryRateRule rule) => string.IsNullOrWhiteSpace(rule.Thana)
+        ? $"{rule.District} district" : $"{rule.Thana}, {rule.District}";
+
+    public static string HubLabel(DeliverySettings settings) => settings.LimitHubRateToCity
+        ? $"{settings.HubCity}, {settings.HubDistrict}" : $"{settings.HubDistrict} district";
+
+    public static IReadOnlyList<DeliveryRateRule> DisplayRates(DeliverySettings settings) => settings.DeliveryRateRules.Count > 0
+        ? settings.DeliveryRateRules : [new() { District = settings.HubDistrict, Thana = settings.LimitHubRateToCity ? settings.HubCity : null, Fee = settings.HubCityFee }];
+
+    public static string RateDescription(DeliverySettings settings) => string.Join("; ",
+        DisplayRates(settings).Select(r => $"{AreaLabel(r)}: ৳{r.Fee:N0}").Append($"all other areas: ৳{settings.OutsideFee:N0}"));
 
     public static decimal Required(DeliverySettings settings, IEnumerable<CartItemDto> items,
         string? district, string? city, decimal chargeAfterDiscount, decimal total)

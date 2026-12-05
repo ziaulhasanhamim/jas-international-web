@@ -666,7 +666,7 @@
                             <span>
                                 Delivery Fee
                                 <strong class="text-slate-800 font-semibold ml-1">
-                                    (@(deliveryFee == 0 ? "FREE" : (isHubDistrict ? $"{deliverySettings.HubDistrict} Hub" : "Nationwide")))
+                                    (@(deliveryFee == 0 ? "FREE" : (OrderAdvancePolicy.ZoneLabel(deliverySettings, selectedDistrict, selectedThana))))
                                 </strong>
                             </span>
                             <span class="font-semibold text-slate-900 tabular-nums">
@@ -726,14 +726,11 @@
                         {
                             <!-- Hub Fee Explainer Tag -->
                             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 mt-2 text-[11px] text-slate-500 space-y-1">
-                                <div class="flex items-center justify-between">
-                                    <span>Khulna City (Hub):</span>
-                                    <strong class="text-slate-700">৳@deliverySettings.HubCityFee:N0</strong>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span>All Other 63 Districts:</span>
-                                    <strong class="text-slate-700">৳@deliverySettings.OutsideFee:N0</strong>
-                                </div>
+                                @foreach (var rate in OrderAdvancePolicy.DisplayRates(deliverySettings))
+                                {
+                                    <div class="flex items-center justify-between gap-2"><span>@OrderAdvancePolicy.AreaLabel(rate):</span><strong class="text-slate-700">৳@rate.Fee.ToString("N0")</strong></div>
+                                }
+                                <div class="flex items-center justify-between"><span>All other areas:</span><strong class="text-slate-700">৳@deliverySettings.OutsideFee.ToString("N0")</strong></div>
                             </div>
                         }
                     </div>
@@ -985,6 +982,7 @@
                 {
                     DeliverySettings = deliverySettings is null ? null : new DeliverySettings
                     {
+                        DeliveryRateRules = deliverySettings.DeliveryRateRules,
                         HubDistrict = deliverySettings.HubDistrict, HubCity = deliverySettings.HubCity,
                         HubCityFee = deliverySettings.HubCityFee, OutsideFee = deliverySettings.OutsideFee,
                         FreeDeliveryThreshold = deliverySettings.FreeDeliveryThreshold,

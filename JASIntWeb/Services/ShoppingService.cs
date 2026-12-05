@@ -10,7 +10,6 @@ namespace JASIntWeb.Services;
 
 public sealed class ShoppingService(
     AppDbContext db,
-    IConfiguration config,
     DeliverySettingsService deliverySettings,
     CouponService couponService,
     AccountMailService mailService,
@@ -21,7 +20,13 @@ public sealed class ShoppingService(
     CampaignPricingService? campaignPricing = null)
 {
     public static int? UserId(ClaimsPrincipal user) => int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
-    public DeliveryRatesDto Rates => new(config.GetValue<decimal>("Delivery:Khulna", 50), config.GetValue<decimal>("Delivery:OutsideKhulna", 150));
+    public async Task<DeliveryRatesDto> GetDeliveryRatesAsync()
+    {
+        var settings = await deliverySettings.GetSettingsAsync();
+        return new(settings.HubCityFee, settings.OutsideFee,
+            settings.DeliveryRateRules.Select(r => new DeliveryLocationRateDto(r.District, r.Thana, r.Fee)).ToList(),
+            settings.HubDistrict, settings.HubCity, settings.LimitHubRateToCity);
+    }
 
     public async Task LockUserAsync(int userId) => await db.Database.ExecuteSqlAsync(
         $"SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"Id\" = {userId} FOR UPDATE");

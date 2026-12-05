@@ -2,13 +2,14 @@
 @attribute [Authorize(Roles = "Admin")]
 @inject AppDbContext Db
 @inject NavigationManager Nav
+@inject Microsoft.AspNetCore.OutputCaching.IOutputCacheStore OutputCache
 @inject Microsoft.Extensions.Caching.Hybrid.HybridCache Cache
 
 <PageTitle>Delivery &amp; MFS Payment Settings · JAS Admin</PageTitle>
 
 <AdminPageHeader
     Title="Delivery &amp; Payment Settings"
-    Description="Configure central hub delivery rates, nationwide shipping, free delivery threshold, and bKash / Bangla QR automation."
+    Description="Configure delivery fees by district and thana, nationwide rates, and payment settings."
 />
 
 @if (saved)
@@ -32,27 +33,28 @@ else
 {
     <EditForm Model="settings" OnValidSubmit="SaveSettings" FormName="delivery-settings" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-6">
         <DataAnnotationsValidator />
+        <ValidationSummary class="form-error" />
 
         <!-- 1. Delivery Rates Section -->
         <div>
             <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">1. Delivery Zones &amp; Rates (BDT)</h3>
             <div class="admin-form-grid">
                 <label class="shop-label">
-                    Central Hub District
+                    Local Hub District
                     <InputText @bind-Value="settings.HubDistrict" class="shop-input" />
-                    <small>Default: Khulna. The hub rate applies throughout the district unless limited below.</small>
+                    <small>Used for the legacy hub rate and local advance waiver.</small>
                 </label>
                 <label class="shop-label">
-                    Hub City Delivery Fee (৳)
+                    Hub Delivery Fee (৳)
                     <InputNumber @bind-Value="settings.HubCityFee" class="shop-input" />
-                    <small>E.g. ৳50 for Khulna City delivery within 24 hours.</small>
+                    <small>Used only when there are no location rules below.</small>
                 </label>
             </div>
             <div class="admin-form-grid mt-4">
                 <label class="shop-label">
-                    Outside Hub / Nationwide Delivery Fee (৳)
+                    Default Delivery Fee (৳)
                     <InputNumber @bind-Value="settings.OutsideFee" class="shop-input" />
-                    <small>E.g. ৳150 for all other 63 districts nationwide via courier.</small>
+                    <small>Applies when no location rule matches.</small>
                 </label>
                 <label class="shop-label">
                     Free Delivery Threshold (৳)
@@ -70,6 +72,39 @@ else
             </label>
             <label class="check-label"><InputCheckbox @bind-Value="settings.LimitHubRateToCity" /> Apply the hub rate only in this city / thana</label>
         </div>
+
+        <section class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5" aria-labelledby="delivery-rules-heading">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                    <h3 id="delivery-rules-heading" class="text-sm font-bold text-slate-900">Location delivery rules</h3>
+                    <p class="text-xs text-slate-600 mt-1">Choose a district, then optionally a thana. A thana rule takes priority over a district rule. Set ৳0 for free delivery.</p>
+                </div>
+                <button type="submit" name="RuleAction" value="add" class="btn-secondary text-xs">+ Add location rule</button>
+            </div>
+            @if (settings.DeliveryRateRules.Count == 0)
+            {
+                <p class="text-sm text-slate-600">No location rules yet. The hub and nationwide rates apply.</p>
+            }
+            @for (var i = 0; i < settings.DeliveryRateRules.Count; i++)
+            {
+                var index = i;
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-white p-4 mb-3" @key="index">
+                    <label class="shop-label">District
+                        <InputText @bind-Value="settings.DeliveryRateRules[index].District" list="delivery-rule-districts" class="shop-input" placeholder="e.g. Khulna" />
+                    </label>
+                    <label class="shop-label">Thana (optional)
+                        <InputText @bind-Value="settings.DeliveryRateRules[index].Thana" list="delivery-rule-thanas" class="shop-input" placeholder="All thanas in district" />
+                    </label>
+                    <label class="shop-label">Delivery fee (৳)
+                        <InputNumber @bind-Value="settings.DeliveryRateRules[index].Fee" class="shop-input" min="0" step="0.01" />
+                    </label>
+                    <div class="flex items-end"><button type="submit" name="RuleAction" value="remove:@index" class="btn-secondary text-xs">Remove rule @(index + 1)</button></div>
+                </div>
+            }
+            <datalist id="delivery-rule-districts">@foreach (var district in BangladeshLocationService.ThanasByDistrict.Keys.Order()) { <option value="@district"></option> }</datalist>
+            <datalist id="delivery-rule-thanas">@foreach (var pair in BangladeshLocationService.ThanasByDistrict) { @foreach (var thana in pair.Value) { <option value="@thana" label="@pair.Key"></option> } }</datalist>
+            <p class="text-xs text-slate-500">With location rules enabled, unmatched areas use the default delivery fee. Free-delivery thresholds and eligible coupons still apply.</p>
+        </section>
 
         <!-- 2. Bangla QR & bKash Automation Section -->
         <div class="pt-4 border-t border-slate-200">
@@ -172,6 +207,9 @@ else
     [SupplyParameterFromForm(FormName = "delivery-settings", Name = "settings")]
     public DeliverySettings? SettingsInput { get; set; }
 
+    [SupplyParameterFromForm(FormName = "delivery-settings")]
+    public string? RuleAction { get; set; }
+
     private DeliverySettings? settings;
     private bool saved;
     private string? error;
@@ -183,6 +221,7 @@ else
         if (SettingsInput is not null)
         {
             settings = SettingsInput;
+            settings.DeliveryRateRules ??= [];
             return;
         }
 
@@ -212,6 +251,23 @@ else
     private async Task SaveSettings()
     {
         error = null;
+        if (settings is null) return;
+        if (RuleAction == "add")
+        {
+            if (settings.DeliveryRateRules.Count >= 50) error = "Use no more than 50 delivery rules.";
+            else settings.DeliveryRateRules.Add(new DeliveryRateRule());
+            saved = false;
+            return;
+        }
+        if (RuleAction?.StartsWith("remove:", StringComparison.Ordinal) == true)
+        {
+            if (int.TryParse(RuleAction[7..], out var index) && index >= 0 && index < settings.DeliveryRateRules.Count)
+                settings.DeliveryRateRules.RemoveAt(index);
+            saved = false;
+            return;
+        }
+        error = DeliveryRateRules.Validate(settings.DeliveryRateRules);
+        if (error is not null) return;
         if (!string.IsNullOrWhiteSpace(settings?.SmsWebhookSecret) && settings.SmsWebhookSecret.Trim().Length < 16)
         {
             error = "Use a webhook secret of at least 16 characters, or leave it blank to disable verification.";
@@ -222,6 +278,7 @@ else
             || settings.HubCityFee < 0m || settings.OutsideFee < 0m
             || !Enum.IsDefined(settings.AdvanceBasis) || !Enum.IsDefined(settings.ProductAdvanceStrategy)
             || string.IsNullOrWhiteSpace(settings.HubDistrict)
+            || string.IsNullOrWhiteSpace(settings.BkashNumber) || string.IsNullOrWhiteSpace(settings.NagadNumber)
             || ((settings.LimitHubRateToCity || settings.WaiveHubCityAdvance) && string.IsNullOrWhiteSpace(settings.HubCity)))
         {
             error = "Check the advance amount, delivery rates, and hub location.";
@@ -230,6 +287,10 @@ else
         var existing = await Db.DeliverySettings.FirstOrDefaultAsync();
         if (existing != null && settings != null)
         {
+            existing.DeliveryRateRules = settings.DeliveryRateRules.Select(r => new DeliveryRateRule
+            {
+                District = r.District.Trim(), Thana = string.IsNullOrWhiteSpace(r.Thana) ? null : r.Thana.Trim(), Fee = r.Fee
+            }).ToList();
             existing.HubDistrict = settings.HubDistrict;
             existing.HubCity = settings.HubCity;
             existing.HubCityFee = settings.HubCityFee;
@@ -249,6 +310,8 @@ else
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             await Db.SaveChangesAsync();
             await DeliverySettingsService.InvalidateCacheAsync(Cache);
+            await OutputCache.EvictByTagAsync("static-content", default);
+            await OutputCache.EvictByTagAsync("catalog", default);
             Nav.NavigateTo("/admin/settings/delivery?saved=1");
         }
     }

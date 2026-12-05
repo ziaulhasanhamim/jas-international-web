@@ -4,6 +4,7 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
 @inject JASIntWeb.Services.Seo.ISeoService Seo
+@inject DeliverySettingsService DeliverySettingsSvc
 @inject IConfiguration Config
 @inject JASIntWeb.Services.Meta.IMetaConversionsApiService MetaApi
 @using Microsoft.AspNetCore.WebUtilities
@@ -435,7 +436,7 @@ else
                         <Icon Name="truck" Class="size-4 text-blue-600 shrink-0 mt-0.5" />
                         <div>
                             <strong class="text-slate-900 block font-semibold">Delivery fees and times</strong>
-                            <p class="text-slate-600">Khulna City: ৳80 (24h delivery) · Nationwide: ৳130 (2-4 days express)</p>
+                            <div class="text-slate-600"><DeliveryRatesSummary Settings="deliveryRates" /></div>
                         </div>
                     </div>
 
@@ -710,8 +711,11 @@ else
         product.BrandSlug
     );
 
+    private DeliverySettings deliveryRates = new();
+
     protected override async Task OnInitializedAsync()
     {
+        deliveryRates = await DeliverySettingsSvc.GetSettingsAsync();
         product = await Catalog.DetailsAsync(Slug);
         if (product is null)
         {

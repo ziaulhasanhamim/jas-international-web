@@ -3,8 +3,16 @@ namespace JASIntWeb.Persistence.Entities;
 public enum AdvanceBasis { FixedAmount, DeliveryCharge }
 public enum ProductAdvanceStrategy { Maximum, Sum }
 
+public sealed class DeliveryRateRule
+{
+    public string District { get; set; } = "";
+    public string? Thana { get; set; }
+    public decimal Fee { get; set; }
+}
+
 public class DeliverySettings : Entity
 {
+    public List<DeliveryRateRule> DeliveryRateRules { get; set; } = [];
     public string HubDistrict { get; set; } = "Khulna";
     public string? HubCity { get; set; } = "Khulna Sadar";
     public decimal HubCityFee { get; set; } = 50m;

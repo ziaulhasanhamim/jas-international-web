@@ -85,7 +85,10 @@ public sealed record CheckoutResult(int OrderId, Guid PublicToken, decimal Total
 
 public sealed record ConfirmPaymentRequest(string PaymentMethod, string? SenderPhoneNumber, string? TransactionId, string? ReferenceCode);
 
-public sealed record DeliveryRatesDto(decimal Khulna, decimal OutsideKhulna);
+public sealed record DeliveryLocationRateDto(string District, string? Thana, decimal Fee);
+public sealed record DeliveryRatesDto(decimal Khulna, decimal OutsideKhulna,
+    IReadOnlyList<DeliveryLocationRateDto>? LocationRules = null, string? HubDistrict = null,
+    string? HubCity = null, bool LimitHubRateToCity = false);
 
 public sealed record AccountDto(bool IsAuthenticated, string? Email);
 

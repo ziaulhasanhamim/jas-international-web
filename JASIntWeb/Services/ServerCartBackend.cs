@@ -108,5 +108,5 @@ public sealed class ServerCartBackend(
         return cartRes;
     });
 
-    public Task<Result<DeliveryRatesDto>> RatesAsync() => RunAsync((shop, _, _) => Task.FromResult<Result<DeliveryRatesDto>>(shop.Rates));
+    public Task<Result<DeliveryRatesDto>> RatesAsync() => RunAsync(async (shop, _, _) => (Result<DeliveryRatesDto>)await shop.GetDeliveryRatesAsync());
 }

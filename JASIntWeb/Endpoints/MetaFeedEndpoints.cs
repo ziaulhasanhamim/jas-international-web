@@ -277,6 +277,7 @@ public static class MetaFeedEndpoints
         var tokenCheck = await ValidateTokenAsync(context, settingsSvc);
         if (tokenCheck is not Microsoft.AspNetCore.Http.HttpResults.Ok) return tokenCheck;
 
+        var deliveryRates = await settingsSvc.GetSettingsAsync();
         var baseUrl = ResolveBaseUrl(scope.ServiceProvider);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var campaignPricing = scope.ServiceProvider.GetService<CampaignPricingService>();
@@ -349,16 +350,11 @@ public static class MetaFeedEndpoints
                 new XElement(G + "custom_label_2", label2),
                 new XElement(G + "custom_label_3", label3),
                 new XElement(G + "custom_label_4", label4),
-                // Google Shipping Rules (Khulna & Outside)
+                // Publish the nationwide fallback. Local exceptions are resolved at checkout.
                 new XElement(G + "shipping",
                     new XElement(G + "country", "BD"),
-                    new XElement(G + "service", "Standard Khulna Delivery"),
-                    new XElement(G + "price", "80.00 BDT")
-                ),
-                new XElement(G + "shipping",
-                    new XElement(G + "country", "BD"),
-                    new XElement(G + "service", "Outside Khulna Delivery"),
-                    new XElement(G + "price", "130.00 BDT")
+                    new XElement(G + "service", "Standard Delivery"),
+                    new XElement(G + "price", $"{deliveryRates.OutsideFee:0.00} BDT")
                 )
             );
 

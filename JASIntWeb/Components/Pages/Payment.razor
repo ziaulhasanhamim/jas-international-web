@@ -337,7 +337,7 @@
                             <span>
                                 Delivery Fee
                                 <strong class="text-slate-800 font-semibold ml-1">
-                                    (@(order.DeliveryCharge == 0 ? "FREE" : (string.Equals(order.DeliveryAddress?.District, deliverySettings?.HubDistrict, StringComparison.OrdinalIgnoreCase) ? $"{deliverySettings?.HubDistrict} Hub" : "Nationwide")))
+                                    (@(order.DeliveryCharge == 0 ? "FREE" : (deliverySettings is not null ? OrderAdvancePolicy.ZoneLabel(deliverySettings, order.DeliveryAddress?.District, order.DeliveryAddress?.Thana ?? order.DeliveryAddress?.City) : "Delivery")))
                                 </strong>
                             </span>
                             <span class="font-semibold text-slate-900 tabular-nums">

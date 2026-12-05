@@ -34,8 +34,7 @@
             <h2 class="text-base font-bold text-slate-900 mb-2">3. Orders &amp; Deliveries</h2>
             <p>
                 Online orders may be verified by phone or SMS before dispatch. Current standard delivery rates are
-                <strong class="text-slate-900 tabular-nums">৳@settings.HubCityFee.ToString("N0")</strong> inside @settings.HubDistrict (typically within 24 hours) and
-                <strong class="text-slate-900 tabular-nums">৳@settings.OutsideFee.ToString("N0")</strong> for other districts across Bangladesh (typically 2–4 business days via courier).
+                @OrderAdvancePolicy.RateDescription(settings).
                 @if (settings.FreeDeliveryThreshold is > 0m)
                 {
                     <span>Orders of <strong class="text-slate-900 tabular-nums">৳@settings.FreeDeliveryThreshold.Value.ToString("N0")</strong> or more qualify for free standard delivery.</span>

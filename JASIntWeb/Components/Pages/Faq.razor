@@ -4,9 +4,7 @@
 @inject JASIntWeb.Services.DeliverySettingsService DeliverySettingsSvc
 
 @{
-    var hubFeeText = $"৳{settings.HubCityFee:N0}";
-    var outsideFeeText = $"৳{settings.OutsideFee:N0}";
-    var shippingAnswer = $"Delivery fee is {hubFeeText} within {settings.HubDistrict} (typically within 24 hours) and {outsideFeeText} across other districts in Bangladesh (typically 2 to 4 business days via courier)."
+    var shippingAnswer = OrderAdvancePolicy.RateDescription(settings) + ". Delivery usually takes 1–4 business days, depending on the address."
         + (settings.FreeDeliveryThreshold is > 0m ? $" Free standard delivery applies on orders of ৳{settings.FreeDeliveryThreshold.Value:N0} or more." : string.Empty);
 
     var faqs = new (string Q, string A)[]
@@ -23,7 +21,7 @@
 }
 
 <SeoHead Title="Frequently Asked Questions (FAQ) | JAS International"
-         Description="@($"Answers about delivery rates ({hubFeeText} {settings.HubDistrict}, {outsideFeeText} nationwide), Cash on Delivery, 7-day replacement warranty, and showroom pickup at JAS International.")"
+         Description="Delivery charges by location, Cash on Delivery, 7-day replacement warranty, and showroom pickup at JAS International."
          CanonicalPath="/faq"
          OgImage="/jas-og-card.png"
          JsonLd="faqJsonLd" />
@@ -50,9 +48,8 @@
             </summary>
             <div class="mt-3 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
                 <p>We deliver nationwide across Bangladesh:</p>
+                <DeliveryRatesSummary Settings="settings" />
                 <ul class="list-disc pl-5 mt-2 space-y-1">
-                    <li><strong>Inside @settings.HubDistrict:</strong> Delivery charge is <span class="tabular-nums font-semibold">@hubFeeText</span> (typically within 24 hours).</li>
-                    <li><strong>Outside @settings.HubDistrict (All Districts):</strong> Delivery charge is <span class="tabular-nums font-semibold">@outsideFeeText</span> via express courier (typically 2 to 4 business days).</li>
                     @if (settings.FreeDeliveryThreshold is > 0m)
                     {
                         <li><strong>Free Delivery:</strong> Orders of <span class="tabular-nums font-semibold">৳@settings.FreeDeliveryThreshold.Value.ToString("N0")</span> or above qualify for free standard shipping.</li>

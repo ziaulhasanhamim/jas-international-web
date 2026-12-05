@@ -71,8 +71,8 @@ public class MetaFeedEndpointsIntegrationTests : JasIntegrationTestBase
         await content.Should().Contain("xmlns:g=\"http://base.google.com/ns/1.0\"");
         await content.Should().Contain("JAS International · Google Merchant Center Feed");
         await content.Should().Contain("<g:shipping>");
-        await content.Should().Contain("80.00 BDT");
-        await content.Should().Contain("130.00 BDT");
+        await content.Should().Contain("Standard Delivery");
+        await content.Should().Contain("120.00 BDT");
     }
 
     [Test]

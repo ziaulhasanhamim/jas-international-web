@@ -1,0 +1,11 @@
+@using JASIntWeb.Services
+<ul class="space-y-1">
+    @foreach (var rate in OrderAdvancePolicy.DisplayRates(Settings))
+    {
+        <li><strong>@OrderAdvancePolicy.AreaLabel(rate):</strong> ৳@rate.Fee.ToString("N0")</li>
+    }
+    <li><strong>All other areas:</strong> ৳@Settings.OutsideFee.ToString("N0")</li>
+</ul>
+@code {
+    [Parameter, EditorRequired] public DeliverySettings Settings { get; set; } = null!;
+}

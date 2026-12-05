@@ -194,3 +194,8 @@ See [v1.2 migration and validation evidence](docs/validation.md#v120-product-own
 ## Neon / S3 uploads
 
 Configure the S3 endpoint, bucket, public base URL and server-only AWS credentials described in [media storage and migration](docs/media-storage.md). Uploads use `AWSSDK.S3`; changing to AWS S3 later requires configuration and an object/URL migration, with no adapter rewrite. Public shopping remains static SSR.
+
+
+## Delivery rate rules
+
+Configure district and optional thana rules at `/admin/settings/delivery`. A thana rule takes priority over a district rule; unmatched addresses use the default delivery fee. Fees of zero mean free delivery. When no location rules exist, the hub settings apply, including the city/thana-only switch. Duplicate scopes, unknown checkout locations and invalid fees are rejected. The same policy calculates checkout and saved order fees. Free-delivery thresholds and eligible coupons still apply. Settings changes refresh cached public summaries and catalog shipping prices; existing orders retain their saved charges.

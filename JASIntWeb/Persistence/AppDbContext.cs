@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Category = JASIntWeb.Persistence.Entities.Category;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 namespace JASIntWeb.Persistence;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
@@ -53,6 +55,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        var deliveryRules = builder.Entity<DeliverySettings>().Property(s => s.DeliveryRateRules)
+            .HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(
+                rules => JsonSerializer.Serialize(rules, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<List<DeliveryRateRule>>(json, (JsonSerializerOptions?)null) ?? new());
+        deliveryRules.Metadata.SetValueComparer(new ValueComparer<List<DeliveryRateRule>>(
+            (a, b) => JsonSerializer.Serialize(a, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(b, (JsonSerializerOptions?)null),
+            rules => JsonSerializer.Serialize(rules, (JsonSerializerOptions?)null).GetHashCode(),
+            rules => JsonSerializer.Deserialize<List<DeliveryRateRule>>(JsonSerializer.Serialize(rules, (JsonSerializerOptions?)null), (JsonSerializerOptions?)null)!));
         builder.Entity<ProductEditorReceipt>(e => { e.HasKey(r => new { r.ActorId, r.OperationId }); e.Property(r => r.ResultJson).HasColumnType("jsonb"); });
         builder.Entity<InventoryItem>().Property(i => i.Version).IsRowVersion();
         builder.Entity<ProductVariant>().Property(v => v.NormalizedSku).HasComputedColumnSql("upper(btrim(\"SKU\"))", stored: true);
