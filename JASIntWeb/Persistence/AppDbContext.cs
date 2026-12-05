@@ -99,6 +99,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.HasIndex(x => x.Timestamp);
             e.HasIndex(x => new { x.VisitorId, x.EventId });
+            e.HasIndex(x => new { x.UserId, x.Timestamp });
+            e.HasIndex(x => x.ConvertedOrderId);
             e.HasIndex(x => x.VisitorId);
             e.HasIndex(x => x.SessionId);
             e.HasIndex(x => x.Path);

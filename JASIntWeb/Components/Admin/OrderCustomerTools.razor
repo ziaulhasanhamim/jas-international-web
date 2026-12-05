@@ -10,6 +10,10 @@
         <label class="shop-label">Shareable order link<input class="shop-input font-mono text-xs" value="@PublicUrl" readonly aria-label="Shareable order link" /></label>
         <p class="text-xs text-slate-600">The customer does not need an admin account. Anyone with this link can view this order’s receipt and delivery details.</p>
     </div>
+    <div class="space-y-1">
+        <a href="@($"/admin/visitors/order/{Order.Id}")" class="text-blue-700 underline text-sm font-semibold">View customer’s page visits &amp; cart</a>
+        <p class="text-xs text-slate-500">Uses the recorded order placement or signed-in account. Older guest orders may have no linked history.</p>
+    </div>
     @if (error is not null) { <p class="form-error" role="alert">@error</p> }
     @if (Order.Status is OrderStatus.Pending or OrderStatus.Processing)
     {

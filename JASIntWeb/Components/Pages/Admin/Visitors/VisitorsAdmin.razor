@@ -361,6 +361,10 @@
                                         <span class="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-medium text-slate-700">
                                             @hit.DeviceType · @hit.Browser
                                         </span>
+                                        @if (hit.UserId is int accountId)
+                                        {
+                                            <a href="@($"/admin/visitors/user/{accountId}")" class="block text-blue-600 underline mt-1">User #@accountId · account visits</a>
+                                        }
                                     </td>
                                     <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">
                                         @VisitorAnalyticsService.FormatLocationLabel(hit.City, hit.Country)

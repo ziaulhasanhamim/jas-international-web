@@ -39,7 +39,8 @@ public sealed record RecentActivityItem(
     string? IpAddress,
     int DurationSeconds,
     string? CartSnapshot = null,
-    DateTimeOffset? CartCapturedAt = null
+    DateTimeOffset? CartCapturedAt = null,
+    int? UserId = null
 );
 
 public sealed record VisitorActivityPage(List<RecentActivityItem> Items, int Total, int Page, int PageSize);

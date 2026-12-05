@@ -240,6 +240,7 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddHostedService<VisitorTrackingRetentionService>();
         builder.Services.AddHostedService<CartCleanupBackgroundService>();
         builder.Services.AddScoped<IVisitorAnalyticsService, VisitorAnalyticsService>();
+        builder.Services.AddScoped<VisitorJourneyService>();
         builder.Services.AddScoped<CatalogService>();
         builder.Services.AddScoped<CollectionService>();
         builder.Services.AddScoped<CampaignPricingService>();

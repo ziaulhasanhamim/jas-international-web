@@ -7,8 +7,8 @@ public static class VisitorJourneyIngestion
         foreach (var item in items)
         {
             var existing = string.IsNullOrEmpty(item.EventId) ? null :
-                db.VisitorLogs.Local.FirstOrDefault(x => x.VisitorId == item.VisitorId && x.SessionId == item.SessionId && x.EventId == item.EventId)
-                ?? await db.VisitorLogs.FirstOrDefaultAsync(x => x.VisitorId == item.VisitorId && x.SessionId == item.SessionId && x.EventId == item.EventId, ct);
+                db.VisitorLogs.Local.FirstOrDefault(x => x.VisitorId == item.VisitorId && x.SessionId == item.SessionId && x.EventId == item.EventId && x.UserId == item.UserId)
+                ?? await db.VisitorLogs.FirstOrDefaultAsync(x => x.VisitorId == item.VisitorId && x.SessionId == item.SessionId && x.EventId == item.EventId && x.UserId == item.UserId, ct);
             if (existing is not null)
             {
                 existing.DurationSeconds = Math.Max(existing.DurationSeconds, item.DurationSeconds);

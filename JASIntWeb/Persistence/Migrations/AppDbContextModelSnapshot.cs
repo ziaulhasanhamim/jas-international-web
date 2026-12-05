@@ -18,7 +18,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205180941_AddVisitorJourneys";
+    public override string LastMigrationId => "20261205184648_IndexAccountVisitorJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2409,6 +2409,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("City");
 
+                b.HasIndex("ConvertedOrderId");
+
                 b.HasIndex("DeviceType");
 
                 b.HasIndex("Path");
@@ -2420,6 +2422,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Timestamp");
 
                 b.HasIndex("VisitorId");
+
+                b.HasIndex("UserId", "Timestamp");
 
                 b.HasIndex("VisitorId", "EventId");
 
