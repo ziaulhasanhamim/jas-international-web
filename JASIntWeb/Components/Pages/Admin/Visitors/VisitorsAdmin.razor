@@ -311,12 +311,12 @@
             <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
                 <div>
                     <h3 class="font-bold text-slate-900 text-sm">Recent Storefront Activity</h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Live stream of the latest visitor hits</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Retained page visits in the selected timeframe. Cart previews show the latest recorded snapshot.</p>
                 </div>
-                <span class="text-xs font-semibold text-slate-500">Last @data.RecentActivity.Count hits</span>
+                <span class="text-xs font-semibold text-slate-500">@activity.Total visits</span>
             </div>
 
-            @if (data.RecentActivity.Count == 0)
+            @if (activity.Items.Count == 0)
             {
                 <p class="py-8 text-center text-xs text-slate-400">No activity logged yet.</p>
             }
@@ -328,6 +328,7 @@
                             <tr class="border-b border-slate-200 text-slate-400 uppercase tracking-wider text-2xs font-bold">
                                 <th class="py-2.5 px-3">Time (BD)</th>
                                 <th class="py-2.5 px-3">Path</th>
+                                <th class="py-2.5 px-3">Latest recorded cart</th>
                                 <th class="py-2.5 px-3">Device / Browser</th>
                                 <th class="py-2.5 px-3">Location</th>
                                 <th class="py-2.5 px-3">Referrer / Source</th>
@@ -335,17 +336,26 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-mono text-2xs">
-                            @foreach (var hit in data.RecentActivity)
+                            @foreach (var hit in activity.Items)
                             {
                                 var bdTime = hit.Timestamp.ToOffset(TimeSpan.FromHours(6));
                                 <tr class="hover:bg-slate-50/50 font-sans cursor-pointer" data-journey-row>
                                     <td class="py-2.5 px-3 whitespace-nowrap text-slate-500">
-                                        @bdTime.ToString("hh:mm:ss tt")
+                                        @bdTime.ToString("dd MMM yyyy, hh:mm:ss tt")
                                     </td>
                                     <td class="py-2.5 px-3 max-w-xs truncate">
                                         <a href="@($"/admin/visitors/{hit.Id}")" title="View visitor journey" data-journey-link class="font-semibold text-blue-600 hover:underline truncate">
                                             @hit.Path
                                         </a>
+                                    </td>
+                                    <td class="py-2.5 px-3 min-w-48 max-w-xs">
+                                        @if (hit.CartSnapshot is not null)
+                                        {
+                                            <p class="whitespace-pre-wrap text-slate-700 line-clamp-2">@hit.CartSnapshot</p>
+                                            <p class="text-2xs text-slate-400">@hit.CartCapturedAt?.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM, hh:mm tt")</p>
+                                        }
+                                        else { <span class="text-slate-400">No cart recorded yet</span> }
+                                        <a href="@($"/admin/visitors/{hit.Id}#visitor-cart")" class="text-blue-600 underline">View cart &amp; journey</a>
                                     </td>
                                     <td class="py-2.5 px-3 whitespace-nowrap">
                                         <span class="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-medium text-slate-700">
@@ -367,6 +377,7 @@
                     </table>
                 </div>
             }
+            <AdminPagination Total="activity.Total" Page="activity.Page" Size="activity.PageSize" />
         </div>
     }
 </div>
@@ -375,6 +386,8 @@
     [SupplyParameterFromQuery(Name = "period")]
     public string? Period { get; set; }
 
+    [SupplyParameterFromQuery(Name = "page")] public int RequestedPage { get; set; } = 1;
+    private VisitorActivityPage activity = new([], 0, 1, 30);
     private string currentPeriod = "today";
     private VisitorDashboardData? data;
 
@@ -423,6 +436,7 @@
         try
         {
             data = await AnalyticsSvc.GetDashboardDataAsync(start, end);
+            activity = await AnalyticsSvc.GetActivityPageAsync(start, end, RequestedPage);
         }
         catch (Exception)
         {

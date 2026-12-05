@@ -239,6 +239,29 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
         }
     }
 
+    public async Task<VisitorActivityPage> GetActivityPageAsync(DateTimeOffset start, DateTimeOffset end, int page = 1, CancellationToken ct = default)
+    {
+        const int size = 30;
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var query = db.VisitorLogs.AsNoTracking().Where(x => x.EventName == "page_view" && x.Timestamp >= start && x.Timestamp <= end);
+        var total = await query.CountAsync(ct);
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)size)));
+        var logs = await query.OrderByDescending(x => x.Timestamp).ThenByDescending(x => x.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var visitors = logs.Select(x => x.VisitorId).Distinct().ToList();
+        // One bounded query for the displayed browsers; never infer ownership from an IP.
+        var carts = await db.VisitorLogs.AsNoTracking().Where(x => visitors.Contains(x.VisitorId) && x.CartSnapshot != null)
+            .GroupBy(x => x.VisitorId).Select(g => g.OrderByDescending(x => x.Timestamp).ThenByDescending(x => x.Id).First()).ToListAsync(ct);
+        var cartByVisitor = carts.ToDictionary(x => x.VisitorId);
+        var items = logs.Select(x => {
+            cartByVisitor.TryGetValue(x.VisitorId, out var cart);
+            return new RecentActivityItem(x.Id, x.Timestamp, x.Path, x.Title, x.DeviceType, x.Browser,
+                x.OperatingSystem, x.City, x.Country, x.ReferrerDomain ?? "Direct", x.UtmCampaign,
+                x.IpAddress, x.DurationSeconds, cart?.CartSnapshot, cart?.Timestamp);
+        }).ToList();
+        return new(items, total, page, size);
+    }
+
     public async Task<List<RecentActivityItem>> GetRecentActivityAsync(int limit = 50, CancellationToken ct = default)
     {
         try

@@ -91,7 +91,7 @@ public static class AnalyticsEndpoints
                  or "checkout_rejected" or "network_error" or "delivery_details_invalid") ? payload.Detail : null;
             if (eventName == "outbound_click") detail = UserAgentParser.ExtractDomain(payload.Detail);
             string? snapshot = null;
-            if (eventName is "cart_view" or "cart_update" or "checkout_start" or "checkout_submit")
+            if (eventName is "page_view" or "cart_view" or "cart_update" or "checkout_start" or "checkout_submit")
             {
                 var token = Guid.TryParse(context.Request.Cookies[CartEndpoints.CartCookieName], out var parsed) ? parsed : Guid.Empty;
                 var customerId = ShoppingService.UserId(context.User);

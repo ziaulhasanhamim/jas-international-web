@@ -37,8 +37,12 @@ public sealed record RecentActivityItem(
     string ReferrerDomain,
     string? UtmCampaign,
     string? IpAddress,
-    int DurationSeconds
+    int DurationSeconds,
+    string? CartSnapshot = null,
+    DateTimeOffset? CartCapturedAt = null
 );
+
+public sealed record VisitorActivityPage(List<RecentActivityItem> Items, int Total, int Page, int PageSize);
 
 public sealed record VisitorDashboardData(
     VisitorAnalyticsSummary Summary,
@@ -57,4 +61,5 @@ public interface IVisitorAnalyticsService
     Task<int> GetLiveVisitorCountAsync(TimeSpan? window = null, CancellationToken ct = default);
     Task<VisitorDashboardData> GetDashboardDataAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken ct = default);
     Task<List<RecentActivityItem>> GetRecentActivityAsync(int limit = 50, CancellationToken ct = default);
+    Task<VisitorActivityPage> GetActivityPageAsync(DateTimeOffset start, DateTimeOffset end, int page = 1, CancellationToken ct = default);
 }

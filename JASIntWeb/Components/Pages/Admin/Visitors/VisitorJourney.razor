@@ -21,6 +21,18 @@ else
         <a class="text-blue-700 underline text-sm" href="@($"/admin/visitors/{Id}")">Refresh journey</a>
         @if (logs.Count == 1000) { <p class="text-amber-700 text-sm">Showing the latest 1,000 events. Earlier retained activity may exist.</p> }
     </section>
+    <section id="visitor-cart" class="shop-panel mb-6 space-y-3">
+        <h2 class="font-bold">Latest recorded cart</h2>
+        @if (latestCart is not null)
+        {
+            <p class="text-sm text-slate-500">Recorded @latestCart.Timestamp.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt") · This is a snapshot, and may differ from the cart now.</p>
+            <pre class="whitespace-pre-wrap text-sm font-sans">@latestCart.CartSnapshot</pre>
+        }
+        else
+        {
+            <p class="text-sm text-slate-500">No cart recorded for this browser yet. Older visits cannot reveal a cart that was never captured.</p>
+        }
+    </section>
     @foreach (var visit in logs.GroupBy(x => x.SessionId).OrderByDescending(g => g.Max(x => x.Timestamp)))
     {
         var events = visit.OrderBy(x => x.Timestamp).ThenBy(x => x.Id).ToList();
@@ -50,11 +62,14 @@ else
 @code {
     [Parameter] public long Id { get; set; }
     private List<VisitorLog> logs = [];
+    private VisitorLog? latestCart;
     private VisitorLog Profile => logs.FirstOrDefault(x => x.EventName == "page_view") ?? logs[0];
     protected override async Task OnParametersSetAsync()
     {
         await using var db = await Factory.CreateDbContextAsync();
         var visitor = await db.VisitorLogs.Where(x => x.Id == Id).Select(x => x.VisitorId).FirstOrDefaultAsync();
+        latestCart = visitor is null ? null : await db.VisitorLogs.AsNoTracking().Where(x => x.VisitorId == visitor && x.CartSnapshot != null)
+            .OrderByDescending(x => x.Timestamp).ThenByDescending(x => x.Id).FirstOrDefaultAsync();
         logs = visitor is null ? [] : await db.VisitorLogs.AsNoTracking().Where(x => x.VisitorId == visitor)
             .OrderByDescending(x => x.Timestamp).Take(1000).ToListAsync();
     }
