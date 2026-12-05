@@ -98,47 +98,49 @@ export function initPaymentVerificationStream() {
     cleanupPaymentVerification();
     isPaymentRedirecting = false;
 
-    const redirectToOrder = targetId => {
-        if (isPaymentRedirecting) return;
+    const isCurrentPage = () => document.getElementById('payment-verification-stream') === streamEl;
+    const redirectIfVerified = data => {
+        if (isPaymentRedirecting || !isCurrentPage() || !data
+            || (data.isPaymentVerified !== true && data.isCancelled !== true)) return;
         isPaymentRedirecting = true;
         cleanupPaymentVerification();
+        window.location.replace(`/order/${encodeURIComponent(orderId)}`);
+    };
 
-        window.location.replace(`/order/${encodeURIComponent(targetId || orderId)}`);
+    const pollOnce = async () => {
+        if (isPaymentRedirecting || !isCurrentPage()) return;
+        try {
+            const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+                signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(3000)])
+            });
+            if (response.ok) redirectIfVerified(await response.json());
+        } catch {
+            // Retry transient failures on the next interval.
+        }
+    };
+    const startPollingFallback = () => {
+        if (!isCurrentPage() || isPaymentRedirecting || paymentPollTimer !== null) return;
+        if (paymentSse !== null) {
+            paymentSse.close();
+            paymentSse = null;
+        }
+        void pollOnce();
+        paymentPollTimer = setInterval(pollOnce, 5000);
     };
 
     try {
-        paymentSse = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/sse`);
+        paymentSse = new EventSource(`/api/orders/payment-sse?token=${encodeURIComponent(orderId)}`);
         paymentSse.onmessage = event => {
             try {
-                const data = JSON.parse(event.data);
-                if (data && (data.isPaymentVerified || data.isCancelled)) {
-                    redirectToOrder(orderId);
-                }
+                redirectIfVerified(JSON.parse(event.data));
             } catch {
-                // Ignore non-JSON heartbeat pings
+                // Ignore malformed events. Verification must come from the server.
             }
         };
-    } catch (err) {
-        console.debug('[PaymentStream] SSE init failed, relying on polling fallback:', err);
+        paymentSse.onerror = startPollingFallback;
+    } catch {
+        startPollingFallback();
     }
-
-    paymentPollTimer = setInterval(async () => {
-        if (isPaymentRedirecting) return;
-        try {
-            const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
-                signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(2500)])
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                if (data && (data.isPaymentVerified || data.isCancelled)) {
-                    redirectToOrder(orderId);
-                }
-            }
-        } catch {
-            // Ignore transient network errors
-        }
-    }, 1500);
 }
 
 export function initOrderTracking() {

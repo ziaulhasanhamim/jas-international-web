@@ -82,4 +82,5 @@ public sealed record DeviceOrderDto(
     int ItemCount,
     List<string> ItemNames,
     string CustomerName,
-    bool IsVerified = false);
+    bool IsVerified = false,
+    string? PaymentLabel = null);

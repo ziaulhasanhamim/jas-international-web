@@ -1,0 +1,35 @@
+@using JASIntWeb.Persistence.Entities
+@using JASIntWeb.Services
+
+@if (Verified || Pending)
+{
+    <section class="payment-status-notice @(Verified ? "is-verified" : "is-pending")" role="status">
+        <span class="payment-status-symbol" aria-hidden="true">
+            @if (Verified)
+            {
+                <Icon Name="check" Class="size-5" />
+            }
+            else
+            {
+                <span class="payment-wait-spinner"></span>
+            }
+        </span>
+        <div>
+            <h2>@(Verified ? "Payment verified" : "Payment pending")</h2>
+            <p>@(Verified
+                ? $"We’ve received and verified your bKash payment of ৳{Order.PaidAmount:N2}."
+                : "Your order is saved. We’re waiting to receive and verify your bKash payment.")</p>
+            @if (Pending)
+            {
+                <a href="/payment-verification?token=@Order.PublicToken">Check payment status →</a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Order Order { get; set; } = null!;
+    private bool Verified => OrderPaymentState.IsVerified(Order);
+    private bool Pending => Order.Status is not (OrderStatus.Cancelled or OrderStatus.Delivered)
+        && Order.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Pending);
+}

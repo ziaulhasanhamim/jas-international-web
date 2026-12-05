@@ -399,7 +399,9 @@
 
 @if (order != null && order.PaidAmount == 0)
 {
-    <div id="payment-verification-stream" data-order-id="@order.PublicToken" hidden></div>
+    <div id="payment-verification-stream" data-order-id="@order.PublicToken"
+         data-record-order-id="@order.Id" data-record-order-token="@order.PublicToken"
+         data-record-order-total="@((double)order.Total)" data-clear-cart="true" hidden></div>
 }
 
 @code

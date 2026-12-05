@@ -708,6 +708,50 @@ form[data-submit-indication="true"][aria-busy="true"]:not([data-pending-cursor="
     overflow-wrap: anywhere;
 }
 
+.payment-wait-card {
+    max-width: 640px;
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 24px;
+    background: #fff;
+    box-shadow: 0 12px 40px -24px rgb(15 23 42 / 20%);
+}
+.payment-wait-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 24px; border-bottom: 1px solid #f1f5f9; }
+.payment-wait-back { color: #475569; font-size: 13px; font-weight: 500; }
+.payment-wait-back:hover, .payment-wait-instructions:hover { color: #1d4ed8; text-decoration: underline; }
+.payment-wait-badge { flex-shrink: 0; border: 1px solid #fde68a; border-radius: 999px; background: #fffbeb; padding: 5px 10px; color: #92400e; font-size: 11px; font-weight: 600; }
+.payment-wait-body { max-width: 480px; margin: auto; padding: 36px 24px 28px; text-align: center; }
+.payment-wait-orbit { display: flex; align-items: center; justify-content: center; width: 88px; height: 88px; margin: 0 auto 24px; border: 1px solid #dbeafe; border-radius: 50%; background: #eff6ff; }
+.payment-wait-spinner { display: inline-block; flex-shrink: 0; width: 30px; height: 30px; border: 3px solid #bfdbfe; border-top-color: #2563eb; border-radius: 50%; animation: payment-wait-turn 1s linear infinite; }
+.payment-wait-eyebrow { color: #64748b; font-size: 13px; font-weight: 600; }
+.payment-wait-body h1 { margin-top: 8px; color: #0f172a; font-size: clamp(25px, 5vw, 32px); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; text-wrap: balance; }
+.payment-wait-description { margin-top: 14px; color: #64748b; font-size: 14px; line-height: 1.7; text-wrap: pretty; }
+.payment-wait-live { display: inline-flex; align-items: center; gap: 8px; margin: 20px 0 24px; color: #2563eb; font-size: 12px; font-weight: 500; }
+.payment-wait-live > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.payment-wait-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border: 1px solid #e2e8f0; border-radius: 16px; background: #f8fafc; text-align: left; }
+.payment-wait-details > div { padding: 16px; }
+.payment-wait-details > div:nth-child(2) { border-left: 1px solid #e2e8f0; }
+.payment-wait-details dt { color: #64748b; font-size: 12px; }
+.payment-wait-details dd { margin-top: 4px; color: #0f172a; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.payment-wait-details .payment-wait-reference { grid-column: 1 / -1; border-top: 1px solid #e2e8f0; }
+.payment-wait-reference dd { font-size: 14px; letter-spacing: .04em; }
+.payment-wait-help { margin: 20px 0; color: #64748b; font-size: 12px; line-height: 1.7; }
+.payment-wait-body > .btn-primary { gap: 12px; min-height: 44px; }
+.payment-wait-instructions { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: #475569; font-size: 12px; }
+.payment-wait-footer { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 20px; border-top: 1px solid #f1f5f9; color: #64748b; font-size: 11px; line-height: 1.5; }
+.payment-wait-footer svg { flex-shrink: 0; }
+.payment-status-notice { display: flex; align-items: flex-start; gap: 12px; border: 1px solid #dbeafe; border-radius: 16px; background: #eff6ff; padding: 16px; color: #1e40af; }
+.payment-status-notice.is-verified { border-color: #a7f3d0; background: #ecfdf5; color: #065f46; }
+.payment-status-symbol { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: #fff; }
+.payment-status-symbol .payment-wait-spinner { width: 18px; height: 18px; border-width: 2px; }
+.payment-status-notice h2 { font-size: 14px; font-weight: 600; }
+.payment-status-notice p { margin-top: 4px; font-size: 13px; line-height: 1.6; }
+.payment-status-notice a { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+@keyframes payment-wait-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .payment-wait-spinner { animation: none; } }
+@media (max-width: 639.98px) { .payment-wait-header { padding: 16px; } .payment-wait-body { padding: 28px 20px 20px; } }
+
 @media (max-width: 639.98px) {
     .checkout-journey,
     .payment-journey {

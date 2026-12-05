@@ -117,19 +117,7 @@
 
                             <div class="flex items-center gap-3">
                                 <span class="font-bold text-slate-900 text-lg tabular-nums">৳@o.Total.ToString("N0")</span>
-                                @if (o.PaidAmount == 0 && o.Status != OrderStatus.Cancelled)
-                                {
-                                    <a href="/payment-verification?token=@o.PublicToken" class="btn-primary !px-3 !py-1.5 text-xs">
-                                        Verification →
-                                    </a>
-                                }
-                                else
-                                {
-                                    <a href="/order/@o.PublicToken" class="btn-secondary !px-3 !py-1.5 text-xs">
-                                        <Icon Name="receipt" Class="size-3.5 text-blue-600" />
-                                        Receipt
-                                    </a>
-                                }
+                                <a href="/order/@o.PublicToken" class="btn-secondary !px-3 !py-1.5 text-xs">View Order Receipt →</a>
                             </div>
                         </div>
 
@@ -315,6 +303,7 @@
 
             orders = await Db.Orders.AsNoTracking()
                 .Include(o => o.Items)
+                .Include(o => o.Payments)
                 .Include(o => o.DeliveryAddress)
                 .Where(o => o.UserId == currentUser.Id)
                 .OrderByDescending(o => o.CreatedAt)

@@ -2,6 +2,7 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using JASIntWeb.Client.Dtos;
 using JASIntWeb.Persistence;
+using JASIntWeb.Services;
 using JASIntWeb.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,22 +34,16 @@ public static class OrderEndpoints
 
             var validTokens = query.Tokens.Take(50).Distinct().ToList();
 
-            var orders = await db.Orders.AsNoTracking()
+            var records = await db.Orders.AsNoTracking()
                 .Where(o => validTokens.Contains(o.PublicToken))
-                .Where(o => !(o.Payments.Any(p => p.Method == PaymentMethod.Bkash) && string.IsNullOrEmpty(o.TransactionId) && string.IsNullOrEmpty(o.SenderPhoneNumber) && o.PaidAmount == 0))
+                .Include(o => o.Items).Include(o => o.DeliveryAddress).Include(o => o.Payments)
                 .OrderByDescending(o => o.CreatedAt)
-                .Select(o => new DeviceOrderDto(
-                    o.Id,
-                    o.PublicToken,
-                    o.CreatedAt,
-                    o.Status.ToString(),
-                    o.Total,
-                    o.Items.Count,
-                    o.Items.Select(i => i.ProductName + (string.IsNullOrEmpty(i.VariantName) ? "" : $" ({i.VariantName})")).ToList(),
-                    o.DeliveryAddress != null ? o.DeliveryAddress.CustomerName : "Customer",
-                    o.PaidAmount > 0 && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed)
-                ))
                 .ToListAsync();
+            var orders = records.Select(o => new DeviceOrderDto(
+                o.Id, o.PublicToken, o.CreatedAt, o.Status.ToString(), o.Total, o.Items.Count,
+                o.Items.Select(i => i.ProductName + (string.IsNullOrEmpty(i.VariantName) ? "" : $" ({i.VariantName})")).ToList(),
+                o.DeliveryAddress?.CustomerName ?? "Customer", OrderPaymentState.IsVerified(o), OrderPaymentState.Label(o)
+            )).ToList();
 
             return Results.Ok(orders);
         });

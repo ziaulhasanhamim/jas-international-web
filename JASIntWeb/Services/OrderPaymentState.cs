@@ -30,11 +30,11 @@ public static class OrderPaymentState
             return verified ? "Cancelled · bKash received" : "Order cancelled";
         if (order.Status == OrderStatus.Delivered && BalanceAfterBkash(order) > 0m)
             return RecordedCodCollection(order) > 0m ? "COD collected at delivery" : "Delivered · COD amount not recorded";
-        if (IsAwaitingVerification(order)) return "bKash under review";
-        if (verified) return BalanceAfterBkash(order) == 0m ? "Paid in full by bKash" : "bKash advance verified";
+        if (IsAwaitingVerification(order)) return "Payment pending";
+        if (verified) return BalanceAfterBkash(order) == 0m ? "Payment verified · paid in full" : "Payment verified · bKash advance";
         if (order.Total <= 0m) return "No payment due";
         if (order.Payments.Any(payment => payment.Method == PaymentMethod.Bkash && payment.Status == PaymentStatus.Pending))
-            return "Awaiting bKash details";
+            return "Payment pending";
         return "Cash on delivery";
     }
 }

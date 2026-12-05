@@ -30,31 +30,32 @@
     {
         <MetaPurchaseEvent Order="order" />
         <section id="payment-verification-stream" data-order-id="@order.PublicToken"
-                 class="rounded-2xl border border-amber-200 bg-white p-4 sm:p-6 space-y-4">
-            <header>
-                <p class="text-sm font-semibold text-slate-600">Order #@order.Id</p>
-                <h1 class="text-2xl font-bold text-slate-900">Awaiting payment verification</h1>
-                <p class="mt-1 text-sm text-slate-600">We’re checking your payment details. You can close this page and check back later.</p>
+                 data-clear-cart="true" data-record-order-id="@order.Id"
+                 data-record-order-token="@order.PublicToken" data-record-order-total="@((double)order.Total)"
+                 class="payment-wait-card">
+            <header class="payment-wait-header">
+                <a href="/orders" class="payment-wait-back">← Order history</a>
+                <span class="payment-wait-badge">Payment pending</span>
             </header>
-            <dl class="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm">
-                <div><dt class="text-slate-600">Order total</dt><dd class="font-semibold">৳@order.Total.ToString("N2")</dd></div>
-                @if (SubmittedAmount > 0m)
-                {
-                    <div><dt class="text-slate-600">Awaiting verification</dt><dd class="font-semibold">৳@SubmittedAmount.ToString("N2")</dd></div>
-                }
-            </dl>
-            <div class="flex flex-wrap gap-2">
-                <a href="/order/@order.PublicToken" class="btn-primary">View order progress</a>
-                <a href="/orders" class="btn-secondary">Order history</a>
+            <div class="payment-wait-body">
+                <div class="payment-wait-orbit" aria-hidden="true"><span class="payment-wait-spinner"></span></div>
+                <p class="payment-wait-eyebrow">Order #@order.Id is saved</p>
+                <h1>Waiting to receive your payment</h1>
+                <p class="payment-wait-description">We’ll take you to your order receipt automatically as soon as your payment is verified.</p>
+                <div class="payment-wait-live" role="status"><span aria-hidden="true"></span>Checking payment status</div>
+                <dl class="payment-wait-details">
+                    <div><dt>Payment to verify</dt><dd>৳@SubmittedAmount.ToString("N2")</dd></div>
+                    <div><dt>Order total</dt><dd>৳@order.Total.ToString("N2")</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(order.PaymentReferenceCode))
+                    {
+                        <div class="payment-wait-reference"><dt>Payment reference</dt><dd>@order.PaymentReferenceCode</dd></div>
+                    }
+                </dl>
+                <p class="payment-wait-help">Already sent the payment? You don’t need to pay again. You can safely leave this page and check your order history later.</p>
+                <a href="/order/@order.PublicToken" class="btn-primary w-full">View order receipt <span aria-hidden="true">→</span></a>
+                <a href="/payment/@order.PublicToken" class="payment-wait-instructions">Review payment instructions</a>
             </div>
-            <details class="text-sm text-slate-700">
-                <summary class="cursor-pointer font-medium">Payment reference details</summary>
-                <p class="mt-2">Reference @order.PaymentReferenceCode</p>
-                @if (!string.IsNullOrWhiteSpace(order.TransactionId))
-                {
-                    <p>Transaction ID @order.TransactionId</p>
-                }
-            </details>
+            <footer class="payment-wait-footer"><Icon Name="shield" Class="size-4" /> Your payment and order progress are tracked separately.</footer>
         </section>
     }
 </div>
@@ -70,10 +71,13 @@
     private Order? order;
     private bool isLoading = true;
     private decimal SubmittedAmount => order?.Payments.FirstOrDefault(payment =>
-        payment.Method == PaymentMethod.Bkash && payment.Status == PaymentStatus.Pending)?.Amount ?? 0m;
+        payment.Method == PaymentMethod.Bkash && payment.Status == PaymentStatus.Pending)?.Amount is > 0m and var amount
+        ? amount : order?.RequiredAdvanceAmount is > 0m and var advance ? advance : order?.Total ?? 0m;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        isLoading = true;
+        order = null;
         var targetRef = !string.IsNullOrWhiteSpace(OrderIdParam) ? OrderIdParam : TokenParam;
         if (!string.IsNullOrWhiteSpace(targetRef))
         {
@@ -97,7 +101,8 @@
 
             if (order != null)
             {
-                if (!OrderPaymentState.IsAwaitingVerification(order))
+                if (OrderPaymentState.IsVerified(order) || order.Status is OrderStatus.Cancelled or OrderStatus.Delivered
+                    || !order.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Pending))
                 {
                     Nav.NavigateTo($"/order/{order.PublicToken}");
                     return;

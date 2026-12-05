@@ -65,8 +65,8 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
         await persisted.PaidAmount.Should().BeEqualTo(0m);
         await persisted.Payments.Single().Amount.Should().BeEqualTo(480m);
         await persisted.Payments.Single().Status.Should().BeEqualTo(PaymentStatus.Pending);
-        await (await customer.GetStringAsync($"/order/{order.PublicToken}")).Should().Contain("Awaiting payment verification");
-        await (await customer.GetStringAsync($"/payment-verification?token={order.PublicToken}")).Should().Contain("Awaiting payment verification");
+        await (await customer.GetStringAsync($"/order/{order.PublicToken}")).Should().Contain("Payment pending");
+        await (await customer.GetStringAsync($"/payment-verification?token={order.PublicToken}")).Should().Contain("Waiting to receive your payment");
         var paymentPage = await customer.GetStringAsync($"/payment/{order.PublicToken}");
         await paymentPage.Should().Contain("Pay advance");
         await paymentPage.Contains("Full Cash on Delivery (COD)").Should().BeFalse();
@@ -75,7 +75,8 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
         await (await shop.TryVerifyPaymentAsync(order.OrderId, 130m, "ADVANCE123")).IsFailure.Should().BeTrue();
         await (await shop.TryVerifyPaymentAsync(order.OrderId, 480m, "ADVANCE123")).IsSuccess.Should().BeTrue();
         var verifiedPage = await customer.GetStringAsync($"/order/{order.PublicToken}");
-        await verifiedPage.Contains("Awaiting payment verification").Should().BeFalse();
+        await verifiedPage.Contains("Payment pending").Should().BeFalse();
+        await verifiedPage.Should().Contain("Payment verified");
 
         static CheckoutRequest Request(string method, List<CartLineRequest> items) => new()
         {

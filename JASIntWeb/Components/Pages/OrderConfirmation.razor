@@ -23,7 +23,7 @@
         <div class="rounded-3xl border border-slate-200/90 bg-white p-12 text-center shadow-xs">
             <Icon Name="alert" Class="size-12 text-slate-300 mx-auto mb-3" />
             <h1 class="text-2xl font-bold text-slate-900">Order Not Found</h1>
-            <p class="text-xs text-slate-500 mt-2 mb-6">The requested order reference could not be located or payment is awaiting initial verification.</p>
+            <p class="text-xs text-slate-500 mt-2 mb-6">The requested order reference could not be located.</p>
             <a href="/products" class="btn-primary">Return to Catalog</a>
         </div>
     }
@@ -40,7 +40,7 @@
                 OrderStatus.Delivered => "Order delivered",
                 OrderStatus.InTransit => "On the way",
                 OrderStatus.Processing => "Preparing your order",
-                _ => awaitingPayment ? "Awaiting payment verification" : "Order placed"
+                _ => awaitingPayment ? "Payment pending" : "Order placed"
             };
 
         <div id="live-order-tracker"
@@ -70,7 +70,8 @@
                     }
                 </dl>
             </header>
-            <div class="p-4 sm:p-6">
+            <div class="p-4 sm:p-6 space-y-5">
+                <PaymentStatusNotice Order="order" />
                 <OrderProgress Status="order.Status" DeliveredAt="order.DeliveredAt" />
                 <OrderShipment Order="order" />
             </div>

@@ -15,6 +15,77 @@ namespace JASIntWeb.Tests.Integration;
 
 public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
 {
+    [Test]
+    public async Task PendingPayment_OrderHistoryAndReceiptRemainAvailableBeforeDetails()
+    {
+        var placed = await PlaceOrderAsync("BkashAdvance");
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var order = await db.Orders.Include(o => o.Payments).SingleAsync(o => o.Id == placed.OrderId);
+        order.SenderPhoneNumber = null;
+        order.TransactionId = null;
+        order.Payments.Single().Amount = 0m;
+        await db.SaveChangesAsync();
+
+        using var client = AnonymousClient;
+        var response = await client.PostAsJsonAsync("/api/orders/device-status", new DeviceOrdersQuery([placed.PublicToken]));
+        var history = await response.Content.ReadFromJsonAsync<List<DeviceOrderDto>>();
+        await history!.Count.Should().BeEqualTo(1);
+        await history[0].IsVerified.Should().BeFalse();
+        await history[0].PaymentLabel.Should().BeEqualTo("Payment pending");
+        var receipt = await client.GetStringAsync($"/order/{placed.PublicToken}");
+        await receipt.Should().Contain("Payment pending");
+        await receipt.Should().Contain("Your order is saved.");
+        await receipt.Contains("Payment verified").Should().BeFalse();
+        var waiting = await client.GetStringAsync($"/payment-verification?token={placed.PublicToken}");
+        await waiting.Should().Contain("Waiting to receive your payment");
+        await waiting.Should().Contain("payment-wait-spinner");
+        await waiting.Should().Contain("data-record-order-token");
+    }
+
+    [Test]
+    public async Task PaymentSse_EmitsVerificationThenReceiptShowsVerified()
+    {
+        var placed = await PlaceOrderAsync("BkashAdvance");
+        using var client = AnonymousClient;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var response = await client.GetAsync($"/api/orders/payment-sse?token={placed.PublicToken}", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
+        async Task<OrderPaymentSseDto> NextUpdate()
+        {
+            while (await reader.ReadLineAsync(timeout.Token) is { } line)
+                if (line.StartsWith("data: ", StringComparison.Ordinal))
+                    return JsonSerializer.Deserialize<OrderPaymentSseDto>(line[6..], new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            throw new InvalidOperationException("Payment stream ended before verification.");
+        }
+        await (await NextUpdate()).IsPaymentVerified.Should().BeFalse();
+        await using var scope = CreateScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShoppingService>();
+        await (await shop.VerifyPaymentAsync(placed.OrderId)).IsSuccess.Should().BeTrue();
+        await (await NextUpdate()).IsPaymentVerified.Should().BeTrue();
+        var receipt = await client.GetStringAsync($"/order/{placed.PublicToken}");
+        await receipt.Should().Contain("Payment verified");
+        await WebUtility.HtmlDecode(receipt).Should().Contain("We’ve received and verified");
+        await receipt.Contains("Payment pending").Should().BeFalse();
+        var history = await (await client.PostAsJsonAsync("/api/orders/device-status", new DeviceOrdersQuery([placed.PublicToken])))
+            .Content.ReadFromJsonAsync<List<DeviceOrderDto>>();
+        await history![0].IsVerified.Should().BeTrue();
+        await history[0].PaymentLabel!.Should().Contain("Payment verified");
+    }
+
+    [Test]
+    public async Task CodReceiptAndHistory_DoNotClaimOnlinePaymentPending()
+    {
+        var placed = await PlaceOrderAsync("COD");
+        using var client = AnonymousClient;
+        var receipt = await client.GetStringAsync($"/order/{placed.PublicToken}");
+        await receipt.Should().Contain("Cash on delivery");
+        await receipt.Contains("Payment pending").Should().BeFalse();
+        var history = await (await client.PostAsJsonAsync("/api/orders/device-status", new DeviceOrdersQuery([placed.PublicToken])))
+            .Content.ReadFromJsonAsync<List<DeviceOrderDto>>();
+        await history![0].PaymentLabel.Should().BeEqualTo("Cash on delivery");
+    }
 
     [Test]
     public async Task GetOrderStatus_ForNonExistentOrder_Returns404NotFound()

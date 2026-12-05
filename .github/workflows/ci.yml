@@ -38,7 +38,7 @@ jobs:
           dotnet tool install --tool-path "$RUNNER_TEMP/ef-tools" dotnet-ef --version 11.0.0
           "$RUNNER_TEMP/ef-tools/dotnet-ef" migrations has-pending-model-changes --project JASIntWeb --configuration Release --no-build
       - name: Browser tracking tests
-        run: node --test tests/meta-tracking.test.mjs
+        run: node --test tests/*.test.mjs
       - name: Unit tests
         run: dotnet run --project tests/JASIntWeb.Tests.Unit --no-build --configuration Release
       - name: SEO and Meta tests

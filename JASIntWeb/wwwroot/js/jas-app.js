@@ -126,7 +126,7 @@ async function initRouteModules() {
         registerCleanup(cleanupOrderTracking);
     }
 
-    const orderTracker = document.getElementById('live-order-tracker');
+    const orderTracker = document.querySelector('[data-record-order-token]');
     const needsDeviceOrders = Boolean(
         orderTracker?.dataset.recordOrderToken ||
         document.querySelector('[data-device-orders]') ||

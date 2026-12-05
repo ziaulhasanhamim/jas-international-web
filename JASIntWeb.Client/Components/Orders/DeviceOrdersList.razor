@@ -87,19 +87,8 @@ else
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-[11px] text-slate-400">@(o.IsVerified ? "Payment Verified" : (o.Status == "Cancelled" ? "Cancelled" : "Verification Pending"))</span>
-                    @if (!o.IsVerified && o.Status != "Cancelled")
-                    {
-                        <a href="/payment-verification?token=@o.PublicToken" class="btn-primary !px-3 !py-1.5 text-xs">
-                            Awaiting Verification →
-                        </a>
-                    }
-                    else
-                    {
-                        <a href="/order/@o.PublicToken" class="btn-secondary !px-3 !py-1.5 text-xs">
-                            View Order Receipt
-                        </a>
-                    }
+                    <span class="text-[11px] text-slate-500">@(o.PaymentLabel ?? (o.IsVerified ? "Payment verified" : "Payment pending"))</span>
+                    <a href="/order/@o.PublicToken" class="btn-secondary !px-3 !py-1.5 text-xs">View Order Receipt →</a>
                 </div>
             </div>
         }
