@@ -17,7 +17,8 @@ public sealed class ShoppingService(
     IHttpContextAccessor? httpContextAccessor = null,
     ILogger<ShoppingService>? logger = null,
     CatalogService? catalog = null,
-    CampaignPricingService? campaignPricing = null)
+    CampaignPricingService? campaignPricing = null,
+    Analytics.IVisitorAnalyticsQueue? analyticsQueue = null)
 {
     public static int? UserId(ClaimsPrincipal user) => int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     public async Task<DeliveryRatesDto> GetDeliveryRatesAsync()
@@ -766,6 +767,22 @@ public sealed class ShoppingService(
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
+
+        // Successful order signals originate here, never from a client-supplied order ID.
+        var trackingVisitor = request.TrackingVisitorId ?? httpContext?.Request.Cookies["jas_vid"];
+        var trackingSession = request.TrackingSessionId ?? httpContext?.Request.Cookies["jas_sid"];
+        var trackingAllowed = request.TrackingAllowed ?? (httpContext?.Request.Cookies["jas_cookie_consent"] != "essential");
+        if (analyticsQueue is not null && trackingAllowed
+            && trackingVisitor is { Length: > 0 and <= 100 } visitorId
+            && trackingSession is { Length: > 0 and <= 100 } sessionId)
+        {
+            try
+            {
+                await analyticsQueue.EnqueueAsync(new VisitorLog { VisitorId = visitorId, SessionId = sessionId,
+                    EventName = "order_placed", EventId = $"order_{order.Id}", Path = "/checkout", ConvertedOrderId = order.Id });
+            }
+            catch (Exception ex) { logger?.LogWarning(ex, "Could not record order journey completion."); }
+        }
 
         // Placement is not a confirmed sale. Purchase is sent on Pending -> Processing.
         if (metaApi != null)

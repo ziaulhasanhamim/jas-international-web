@@ -5,6 +5,9 @@
 @using JASIntWeb.Services.Analytics
 @inject IVisitorAnalyticsService AnalyticsSvc
 @inject NavigationManager Nav
+@inject IConfiguration TrackingConfiguration
+
+<p class="mb-4 text-sm text-slate-500">Click a page in recent activity to open that visitor’s journey. Tracking is retained for @VisitorTrackingRetentionService.RetentionDays(TrackingConfiguration) days; “All time” covers retained records. Detailed cart and checkout events start with this update.</p>
 
 <PageTitle>Live Traffic &amp; Visitors — JAS Admin</PageTitle>
 
@@ -335,12 +338,12 @@
                             @foreach (var hit in data.RecentActivity)
                             {
                                 var bdTime = hit.Timestamp.ToOffset(TimeSpan.FromHours(6));
-                                <tr class="hover:bg-slate-50/50 font-sans">
+                                <tr class="hover:bg-slate-50/50 font-sans cursor-pointer" data-journey-row>
                                     <td class="py-2.5 px-3 whitespace-nowrap text-slate-500">
                                         @bdTime.ToString("hh:mm:ss tt")
                                     </td>
                                     <td class="py-2.5 px-3 max-w-xs truncate">
-                                        <a href="@hit.Path" target="_blank" class="font-semibold text-blue-600 hover:underline truncate">
+                                        <a href="@($"/admin/visitors/{hit.Id}")" title="View visitor journey" data-journey-link class="font-semibold text-blue-600 hover:underline truncate">
                                             @hit.Path
                                         </a>
                                     </td>

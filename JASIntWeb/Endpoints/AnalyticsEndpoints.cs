@@ -13,6 +13,9 @@ namespace JASIntWeb.Endpoints;
 
 public sealed class AnalyticsPayload
 {
+    public string? EventName { get; set; }
+    public string? EventId { get; set; }
+    public string? Detail { get; set; }
     public string? Vid { get; set; }
     public string? Sid { get; set; }
     public string? Path { get; set; }
@@ -24,6 +27,8 @@ public sealed class AnalyticsPayload
     public string? Fbclid { get; set; }
     public int Duration { get; set; }
     public bool IsUnload { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("is_unload")]
+    public bool LegacyIsUnload { get; set; }
 }
 
 public static class AnalyticsEndpoints
@@ -41,7 +46,7 @@ public static class AnalyticsEndpoints
 
         group.MapPost("/collect", async (
             HttpContext context,
-            IVisitorAnalyticsQueue queue) =>
+            IVisitorAnalyticsQueue queue, AppDbContext db) =>
         {
             var userAgent = context.Request.Headers.UserAgent.ToString();
 
@@ -51,47 +56,59 @@ public static class AnalyticsEndpoints
                 return Results.NoContent();
             }
 
-            // 2. Parse payload safely (supports both application/json and sendBeacon text/plain)
-            AnalyticsPayload? payload = null;
-            if (context.Request.HasJsonContentType())
+            if (context.Request.Cookies["jas_cookie_consent"] == "essential") return Results.NoContent();
+            if (context.Request.Headers.Origin.Count > 0 &&
+                (!Uri.TryCreate(context.Request.Headers.Origin.ToString(), UriKind.Absolute, out var origin)
+                 || !string.Equals(origin.Authority, context.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
+                return Results.NoContent();
+            AnalyticsPayload? payload;
+            try
             {
-                try
+                using var reader = new StreamReader(context.Request.Body);
+                var buffer = new char[16385];
+                var length = 0;
+                while (length < buffer.Length)
                 {
-                    payload = await context.Request.ReadFromJsonAsync<AnalyticsPayload>(JsonOptions);
+                    var read = await reader.ReadAsync(buffer.AsMemory(length), context.RequestAborted);
+                    if (read == 0) break;
+                    length += read;
                 }
-                catch
-                {
-                    // Ignore malformed body
-                }
+                if (length > 16384) return Results.NoContent();
+                payload = JsonSerializer.Deserialize<AnalyticsPayload>(buffer.AsSpan(0, length), JsonOptions);
             }
-            else
+            catch (JsonException) { return Results.NoContent(); }
+            if (payload is null || string.IsNullOrWhiteSpace(payload.Vid) || payload.Vid.Length > 100
+                || string.IsNullOrWhiteSpace(payload.Sid) || payload.Sid.Length > 100) return Results.NoContent();
+            var eventName = payload.EventName ?? (payload.IsUnload || payload.LegacyIsUnload ? "heartbeat" : "page_view");
+            if (eventName is not ("page_view" or "heartbeat" or "cart_view" or "cart_update" or "checkout_start"
+                or "checkout_submit" or "checkout_error" or "outbound_click")) return Results.NoContent();
+            var path = SafePath(payload.Path);
+            if (path is null) return Results.NoContent();
+            var eventId = payload.EventId is { Length: > 0 and <= 100 } ? payload.EventId : null;
+            if (eventName == "heartbeat" && eventId is null) return Results.NoContent();
+            var detail = eventName == "checkout_error" && payload.Detail is
+                ("payment_phone_invalid" or "payment_reference_invalid" or "advance_required" or "coupon_payment_mismatch"
+                 or "checkout_rejected" or "network_error" or "delivery_details_invalid") ? payload.Detail : null;
+            if (eventName == "outbound_click") detail = UserAgentParser.ExtractDomain(payload.Detail);
+            string? snapshot = null;
+            if (eventName is "cart_view" or "cart_update" or "checkout_start" or "checkout_submit")
             {
-                try
+                var token = Guid.TryParse(context.Request.Cookies[CartEndpoints.CartCookieName], out var parsed) ? parsed : Guid.Empty;
+                var customerId = ShoppingService.UserId(context.User);
+                if (token != Guid.Empty || customerId.HasValue)
                 {
-                    using var reader = new StreamReader(context.Request.Body);
-                    var body = await reader.ReadToEndAsync();
-                    if (!string.IsNullOrWhiteSpace(body))
+                    var cart = await db.Carts.AsNoTracking().Where(c => c.Status == CartStatus.Active &&
+                        ((token != Guid.Empty && c.Token == token) || (customerId.HasValue && c.UserId == customerId)))
+                        .OrderByDescending(c => c.LastActivityAt).Select(c => new { c.Id }).FirstOrDefaultAsync();
+                    if (cart is not null)
                     {
-                        payload = JsonSerializer.Deserialize<AnalyticsPayload>(body, JsonOptions);
+                        var lines = await db.CartItems.AsNoTracking().Where(i => i.CartId == cart.Id).OrderBy(i => i.Id).Take(50)
+                            .Select(i => new { Name = i.ProductVariant!.Product!.Name, i.ProductVariantId, i.Quantity }).ToListAsync();
+                        snapshot = string.Join("\n", lines.Select(i => $"{i.Name} (variant #{i.ProductVariantId}) × {i.Quantity}"));
+                        if (snapshot.Length > 8000) snapshot = snapshot[..8000];
+                        if (snapshot.Length == 0) snapshot = "Cart empty";
                     }
                 }
-                catch
-                {
-                    // Ignore malformed body
-                }
-            }
-
-            if (payload is null)
-            {
-                return Results.NoContent();
-            }
-
-            // 3. Ignore non-storefront paths if posted accidentally (e.g. admin or api)
-            var path = string.IsNullOrWhiteSpace(payload.Path) ? "/" : payload.Path.Trim();
-            if (path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith("/api", StringComparison.OrdinalIgnoreCase))
-            {
-                return Results.NoContent();
             }
 
             // 4. Client IP & Anonymization
@@ -113,12 +130,13 @@ public static class AnalyticsEndpoints
 
             var log = new VisitorLog
             {
+                EventName = eventName, EventId = eventId, Detail = detail, CartSnapshot = snapshot,
                 VisitorId = string.IsNullOrWhiteSpace(payload.Vid) ? Guid.NewGuid().ToString("N") : payload.Vid.Trim(),
                 SessionId = string.IsNullOrWhiteSpace(payload.Sid) ? Guid.NewGuid().ToString("N") : payload.Sid.Trim(),
                 UserId = userId,
                 Path = path,
-                Title = string.IsNullOrWhiteSpace(payload.Title) ? null : (payload.Title.Length > 200 ? payload.Title[..200] : payload.Title.Trim()),
-                Referrer = string.IsNullOrWhiteSpace(payload.Referrer) ? null : (payload.Referrer.Length > 500 ? payload.Referrer[..500] : payload.Referrer.Trim()),
+                Title = path == "/order/[private]" || string.IsNullOrWhiteSpace(payload.Title) ? null : payload.Title[..Math.Min(200, payload.Title.Length)],
+                Referrer = referrerDomain,
                 ReferrerDomain = referrerDomain,
                 IpAddress = anonymizedIp,
                 City = city,
@@ -128,10 +146,10 @@ public static class AnalyticsEndpoints
                 Browser = browser,
                 OperatingSystem = os,
                 UserAgent = userAgent.Length > 500 ? userAgent[..500] : userAgent,
-                UtmSource = string.IsNullOrWhiteSpace(payload.UtmSource) ? null : payload.UtmSource.Trim(),
-                UtmMedium = string.IsNullOrWhiteSpace(payload.UtmMedium) ? null : payload.UtmMedium.Trim(),
-                UtmCampaign = string.IsNullOrWhiteSpace(payload.UtmCampaign) ? null : payload.UtmCampaign.Trim(),
-                Fbclid = string.IsNullOrWhiteSpace(payload.Fbclid) ? null : payload.Fbclid.Trim(),
+                UtmSource = string.IsNullOrWhiteSpace(payload.UtmSource) ? null : payload.UtmSource.Trim()[..Math.Min(200, payload.UtmSource.Trim().Length)],
+                UtmMedium = string.IsNullOrWhiteSpace(payload.UtmMedium) ? null : payload.UtmMedium.Trim()[..Math.Min(200, payload.UtmMedium.Trim().Length)],
+                UtmCampaign = string.IsNullOrWhiteSpace(payload.UtmCampaign) ? null : payload.UtmCampaign.Trim()[..Math.Min(200, payload.UtmCampaign.Trim().Length)],
+                Fbclid = string.IsNullOrWhiteSpace(payload.Fbclid) ? null : payload.Fbclid.Trim()[..Math.Min(500, payload.Fbclid.Trim().Length)],
                 DurationSeconds = Math.Clamp(payload.Duration, 0, 86400),
                 Timestamp = DateTimeOffset.UtcNow,
                 IsBounce = true
@@ -144,6 +162,17 @@ public static class AnalyticsEndpoints
 
         return endpoints;
     }
+    }
+
+    public static string? SafePath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "/";
+        var path = value.Split('?', '#')[0];
+        if (!path.StartsWith('/') || path.StartsWith("//") || path.Length > 500 || path.Contains('\\')
+            || path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api", StringComparison.OrdinalIgnoreCase)) return null;
+        if (path.StartsWith("/order/", StringComparison.OrdinalIgnoreCase)) return "/order/[private]";
+        if (path.StartsWith("/account", StringComparison.OrdinalIgnoreCase)) return "/account";
+        return path;
     }
 
     private static string GetClientIp(HttpContext httpContext)

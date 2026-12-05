@@ -11,6 +11,10 @@ let cachedSidTime = 0;
 let currentPath = '';
 let startTime = Date.now();
 let initialized = false;
+let pageEventId = null;
+let pageSid = null;
+let cartTimer = null;
+let lastCartFingerprint = null;
 
 function readStorage(key) {
     let val = null;
@@ -63,7 +67,9 @@ export function getVisitorId() {
 export function getSessionId() {
     const now = Date.now();
     if (cachedSid && (now - cachedSidTime < SESSION_TIMEOUT_MS)) {
+        document.cookie = `${SID_KEY}=${encodeURIComponent(cachedSid)}; path=/; max-age=1800; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
         cachedSidTime = now;
+        try { sessionStorage.setItem(SID_TIME_KEY, String(now)); } catch {}
         return cachedSid;
     }
 
@@ -84,12 +90,18 @@ export function getSessionId() {
         }
     }
 
+    document.cookie = `${SID_KEY}=${encodeURIComponent(sid)}; path=/; max-age=1800; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
     cachedSid = sid;
     cachedSidTime = now;
     return sid;
 }
 
+function allowed() {
+    return !location.pathname.startsWith('/admin') && !location.pathname.startsWith('/api') && !document.cookie.split('; ').some(x => x === 'jas_cookie_consent=essential');
+}
+
 function send(payload) {
+    if (!allowed()) return;
     if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/api')) {
         return;
     }
@@ -122,67 +134,75 @@ function send(payload) {
     }
 }
 
-function doTrackPageView() {
-    if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/api')) {
-        return;
-    }
+function safePath(path) {
+    if (path.startsWith('/order/')) return '/order/[private]';
+    if (path.startsWith('/account')) return '/account';
+    return path;
+}
 
+function doTrackPageView() {
+    if (!allowed() || currentPath === location.pathname) return;
+    reportUnload();
     startTime = Date.now();
     currentPath = location.pathname;
+    pageEventId = generateId('page');
+    pageSid = getSessionId();
+    const params = new URLSearchParams(location.search);
+    send({ vid: getVisitorId(), sid: pageSid, eventId: pageEventId, eventName: 'page_view',
+        path: safePath(currentPath), title: currentPath.startsWith('/order/') ? '' : document.title,
+        referrer: document.referrer, utmSource: params.get('utm_source'),
+        utmMedium: params.get('utm_medium'), utmCampaign: params.get('utm_campaign') });
+    if (currentPath === '/cart') trackJourneyEvent('cart_view');
+    if (currentPath === '/checkout') trackJourneyEvent('checkout_start');
+}
 
-    const urlParams = new URLSearchParams(window.location.search);
-    send({
-        vid: getVisitorId(),
-        sid: getSessionId(),
-        path: location.pathname,
-        title: document.title || '',
-        referrer: document.referrer || '',
-        utm_source: urlParams.get('utm_source') || null,
-        utm_medium: urlParams.get('utm_medium') || null,
-        utm_campaign: urlParams.get('utm_campaign') || null,
-        fbclid: urlParams.get('fbclid') || readStorage('jas_fbclid') || null,
-        duration: 0,
-        is_unload: false
-    });
+export function trackJourneyEvent(eventName, detail = null) {
+    if (!allowed()) return;
+    send({ vid: getVisitorId(), sid: getSessionId(), path: safePath(location.pathname),
+        eventId: generateId('event'), eventName, detail });
 }
 
 export function trackPageView() {
-    if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(doTrackPageView, { timeout: 2000 });
-    } else {
-        setTimeout(doTrackPageView, 50);
-    }
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(doTrackPageView, { timeout: 2000 });
+    else setTimeout(doTrackPageView, 50);
 }
 
 export function reportUnload() {
-    if (!currentPath || currentPath.startsWith('/admin')) return;
-    const duration = Math.round((Date.now() - startTime) / 1000);
-    if (duration < 1) return;
-
-    send({
-        vid: getVisitorId(),
-        sid: getSessionId(),
-        path: currentPath,
-        title: document.title || '',
-        duration,
-        is_unload: true
-    });
+    if (!currentPath || !pageEventId || !allowed()) return;
+    send({ vid: getVisitorId(), sid: pageSid, path: safePath(currentPath), eventName: 'heartbeat',
+        eventId: pageEventId, duration: Math.min(86400, Math.round((Date.now() - startTime) / 1000)) });
 }
 
 export function initVisitorAnalytics() {
     if (navigator.webdriver) return;
-
     if (!initialized) {
         initialized = true;
-
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden') {
-                reportUnload();
-            }
+            if (document.visibilityState === 'hidden') reportUnload();
+            else if (Date.now() - cachedSidTime >= SESSION_TIMEOUT_MS) { currentPath = ''; doTrackPageView(); }
         }, { passive: true });
-
         window.addEventListener('pagehide', reportUnload, { passive: true });
+        setInterval(() => { if (document.visibilityState === 'visible') reportUnload(); }, 30000);
+        document.addEventListener('cart:updated', event => {
+            const items = event.detail?.items;
+            if (!Array.isArray(items)) return;
+            const fingerprint = JSON.stringify(items.map(x => [x.variantId, x.quantity]).sort((a,b) => a[0]-b[0]));
+            if (fingerprint === lastCartFingerprint) return;
+            const firstEmpty = lastCartFingerprint === null && items.length === 0;
+            lastCartFingerprint = fingerprint;
+            if (firstEmpty) return;
+            clearTimeout(cartTimer);
+            cartTimer = setTimeout(() => trackJourneyEvent('cart_update'), 600);
+        });
+        document.addEventListener('click', event => {
+            const anchor = event.target.closest?.('a[href]');
+            if (!anchor || !allowed()) return;
+            try {
+                const url = new URL(anchor.href, location.href);
+                if (url.origin !== location.origin && ['https:', 'http:'].includes(url.protocol))
+                    trackJourneyEvent('outbound_click', url.origin);
+            } catch {}
+        }, { passive: true });
     }
-
     trackPageView();
 }

@@ -1,0 +1,71 @@
+@page "/admin/visitors/{Id:long}"
+@using JASIntWeb.Services.Analytics
+@using JASIntWeb.Persistence
+@using JASIntWeb.Persistence.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+
+<PageTitle>Visitor journey — JAS Admin</PageTitle>
+<AdminPageHeader Title="Visitor journey" Eyebrow="ANALYTICS / JOURNEY" Description="Observed activity from the same browser identifier, grouped by visit." ActionHref="/admin/visitors" ActionText="Back to visitors" />
+@if (logs.Count == 0)
+{
+    <section class="shop-panel">This visitor record was not found or its retention period has ended.</section>
+}
+else
+{
+    <section class="shop-panel mb-6 space-y-3">
+        <p class="font-semibold">@Profile.DeviceType · @Profile.Browser · @Profile.OperatingSystem</p>
+        <p class="text-sm text-slate-600">@VisitorAnalyticsService.FormatLocationLabel(Profile.City, Profile.Country) · Anonymized IP: @Profile.IpAddress</p>
+        <p class="text-sm text-slate-600">Browser ID: <span class="font-mono">@logs[0].VisitorId</span></p>
+        <p class="text-sm text-slate-600">Activity can be incomplete when cookies are cleared, consent is declined, or a device changes. IP addresses do not prove identity. Only activity on this store and clicked outbound destinations are available.</p>
+        <a class="text-blue-700 underline text-sm" href="@($"/admin/visitors/{Id}")">Refresh journey</a>
+        @if (logs.Count == 1000) { <p class="text-amber-700 text-sm">Showing the latest 1,000 events. Earlier retained activity may exist.</p> }
+    </section>
+    @foreach (var visit in logs.GroupBy(x => x.SessionId).OrderByDescending(g => g.Max(x => x.Timestamp)))
+    {
+        var events = visit.OrderBy(x => x.Timestamp).ThenBy(x => x.Id).ToList();
+        var pages = events.Where(x => x.EventName == "page_view").ToList();
+        var last = events.Max(x => x.LastSeenAt ?? x.Timestamp);
+        var completed = events.Any(x => x.ConvertedOrderId.HasValue);
+        var checkout = events.Any(x => x.EventName.StartsWith("checkout_") || x.Path == "/checkout");
+        <section class="shop-panel mb-6 space-y-4">
+            <h2 class="font-bold">Visit @events[0].Timestamp.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt")</h2>
+            <p class="text-sm text-slate-600">First recorded page: @(pages.FirstOrDefault()?.Path ?? "Unknown") · Last recorded page: @(pages.LastOrDefault()?.Path ?? "Unknown")</p>
+            <p class="rounded-lg bg-slate-50 p-3 text-sm">@(completed ? "Order placed — payment and fulfillment status are separate." : last > DateTimeOffset.UtcNow.AddMinutes(-30) ? "Visit may still be active — no order completion recorded yet." : checkout ? "Possible checkout drop-off — no order completion recorded in this visit. The reason is unknown unless an error was recorded below." : "No order completion recorded in this visit. This does not establish why the visitor left.")</p>
+            <ol class="space-y-3 border-l border-slate-200 pl-4">
+                @foreach (var hit in events)
+                {
+                    <li class="rounded-lg border border-slate-100 p-3 space-y-1">
+                        <div class="flex flex-wrap justify-between gap-2 text-sm"><strong>@Label(hit.EventName)</strong><time class="text-slate-500">@hit.Timestamp.ToOffset(TimeSpan.FromHours(6)).ToString("hh:mm:ss tt")</time></div>
+                        <p class="text-sm text-slate-600 break-all">@hit.Path @if(hit.EventName == "page_view") { <span>· @hit.DurationSeconds seconds elapsed (approximate)</span> }</p>
+                        @if (hit.Detail is not null) { <p class="text-sm text-amber-700">@Label(hit.Detail)</p> }
+                        @if (hit.CartSnapshot is not null) { <p class="text-xs text-slate-500">Cart at this step (up to 50 lines)</p><pre class="whitespace-pre-wrap text-sm font-sans">@hit.CartSnapshot</pre> }
+                        @if (hit.ConvertedOrderId is int orderId) { <a class="text-blue-700 underline text-sm" href="@($"/admin/orders/{orderId}")">Open order #@orderId</a> }
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+}
+@code {
+    [Parameter] public long Id { get; set; }
+    private List<VisitorLog> logs = [];
+    private VisitorLog Profile => logs.FirstOrDefault(x => x.EventName == "page_view") ?? logs[0];
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var visitor = await db.VisitorLogs.Where(x => x.Id == Id).Select(x => x.VisitorId).FirstOrDefaultAsync();
+        logs = visitor is null ? [] : await db.VisitorLogs.AsNoTracking().Where(x => x.VisitorId == visitor)
+            .OrderByDescending(x => x.Timestamp).Take(1000).ToListAsync();
+    }
+    private static string Label(string value) => value switch
+    {
+        "page_view" => "Page visited", "cart_view" => "Cart viewed", "cart_update" => "Cart updated",
+        "checkout_start" => "Checkout opened", "checkout_submit" => "Order submission attempted",
+        "checkout_error" => "Checkout error", "order_placed" => "Order placed", "outbound_click" => "Outbound link clicked",
+        "payment_phone_invalid" => "Payment phone validation failed", "payment_reference_invalid" => "Payment reference validation failed",
+        "advance_required" => "Required advance payment was missing", "coupon_payment_mismatch" => "Coupon and payment method were incompatible",
+        "checkout_rejected" => "The server rejected the checkout request", "network_error" => "Checkout could not complete because of an unexpected error",
+        "delivery_details_invalid" => "Delivery details validation failed", _ => value
+    };
+}

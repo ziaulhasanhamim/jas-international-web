@@ -38,6 +38,12 @@ function handleStorefrontClick(event) {
     const target = event.target;
     if (!(target instanceof Element)) return;
 
+    const journeyRow = target.closest('[data-journey-row]');
+    if (journeyRow && !target.closest('a, button, input, select, textarea') && !window.getSelection()?.toString()) {
+        const link = journeyRow.querySelector('a[data-journey-link]');
+        link?.click();
+        return;
+    }
     const sliderButton = target.closest('[data-slider-scroll]');
     if (sliderButton) {
         const delta = parseInt(sliderButton.getAttribute('data-slider-scroll') || '0', 10);

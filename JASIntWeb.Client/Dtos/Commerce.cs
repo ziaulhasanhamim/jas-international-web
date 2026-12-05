@@ -22,6 +22,9 @@ public sealed record CartDto(bool IsAuthenticated, List<CartItemDto> Items, Guid
 
 public sealed class CheckoutRequest
 {
+    public string? TrackingVisitorId { get; set; }
+    public string? TrackingSessionId { get; set; }
+    public bool? TrackingAllowed { get; set; }
     public Guid RequestId { get; set; }
     public Guid? CartToken { get; set; }
     public decimal? ExpectedAdvanceAmount { get; set; }

@@ -1264,6 +1264,7 @@
         hasValidated = true;
 
         error = GetDeliveryValidationError();
+        if (error is not null) await TrackCheckoutAsync("checkout_error", "delivery_details_invalid");
         if (error is not null)
         {
             return;
@@ -1401,21 +1402,31 @@
         };
     }
 
+    private async Task TrackCheckoutAsync(string eventName, string? detail = null)
+    {
+        try { await using var tracking = new JASIntWeb.Services.Analytics.CheckoutJourneyInterop(JS); await tracking.TrackAsync(eventName, detail); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
     private async Task ConfirmAndPlaceOrder()
     {
         error = null;
         hasPaymentValidated = true;
+        await TrackCheckoutAsync("checkout_submit");
 
         if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
         {
             if (!IsSenderPhoneValid)
             {
                 error = "Please enter a valid 11-digit sender bKash number (01xxxxxxxxx).";
+                await TrackCheckoutAsync("checkout_error", "payment_phone_invalid");
                 return;
             }
             if (deliverySettings?.RequireTransactionId != false && !IsTrxIdValid)
             {
                 error = "Please enter a valid bKash Transaction ID (TrxID, at least 6 alphanumeric characters).";
+                await TrackCheckoutAsync("checkout_error", "payment_reference_invalid");
                 return;
             }
         }
@@ -1424,6 +1435,7 @@
             if (RequiresAdvanceForCOD)
             {
                 error = "Advance delivery fee via bKash is required to confirm Cash on Delivery orders.";
+                await TrackCheckoutAsync("checkout_error", "advance_required");
                 return;
             }
         }
@@ -1448,6 +1460,7 @@
                 error = appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly
                     ? $"Coupon '{appliedCouponCode}' is only valid for Full Online Payment orders."
                     : $"Coupon '{appliedCouponCode}' is only valid for Cash on Delivery (COD) orders.";
+                await TrackCheckoutAsync("checkout_error", "coupon_payment_mismatch");
                 return;
             }
 
@@ -1484,6 +1497,13 @@
                 // In SSR or restricted environments, server middleware provides attribution
             }
 
+            await using (var tracking = new JASIntWeb.Services.Analytics.CheckoutJourneyInterop(JS))
+            {
+                var identity = await tracking.ReadIdentityAsync();
+                checkoutRequest.TrackingAllowed = identity is not null;
+                checkoutRequest.TrackingVisitorId = identity?.VisitorId;
+                checkoutRequest.TrackingSessionId = identity?.SessionId;
+            }
             var checkoutRes = await Shop.CheckoutAsync(userId, checkoutRequest);
             CheckoutResult result = null!;
             switch (checkoutRes)
@@ -1493,6 +1513,7 @@
                     break;
                 case Error err:
                     error = err.Message;
+                    await TrackCheckoutAsync("checkout_error", "checkout_rejected");
                     isSubmitting = false;
                     return;
             }
@@ -1531,6 +1552,7 @@
         {
             Console.WriteLine($"[Checkout] Unexpected error during checkout: {ex}");
             error = "An unexpected error occurred while placing your order. Please try again.";
+            await TrackCheckoutAsync("checkout_error", "network_error");
             isSubmitting = false;
         }
     }

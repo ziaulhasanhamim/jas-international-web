@@ -18,7 +18,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205123918_AddDeliveryRateRules";
+    public override string LastMigrationId => "20261205180941_AddVisitorJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2321,6 +2321,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<string>("CartSnapshot")
+                    .HasColumnType("text");
+
                 b.Property<string>("City")
                     .HasColumnType("text");
 
@@ -2330,12 +2333,22 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Country")
                     .HasColumnType("text");
 
+                b.Property<string>("Detail")
+                    .HasColumnType("text");
+
                 b.Property<string>("DeviceType")
                     .IsRequired()
                     .HasColumnType("text");
 
                 b.Property<int>("DurationSeconds")
                     .HasColumnType("integer");
+
+                b.Property<string>("EventId")
+                    .HasColumnType("text");
+
+                b.Property<string>("EventName")
+                    .IsRequired()
+                    .HasColumnType("text");
 
                 b.Property<string>("Fbclid")
                     .HasColumnType("text");
@@ -2345,6 +2358,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("IsBounce")
                     .HasColumnType("boolean");
+
+                b.Property<DateTimeOffset?>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("OperatingSystem")
                     .IsRequired()
@@ -2404,6 +2420,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Timestamp");
 
                 b.HasIndex("VisitorId");
+
+                b.HasIndex("VisitorId", "EventId");
 
                 b.ToTable("VisitorLogs");
             });

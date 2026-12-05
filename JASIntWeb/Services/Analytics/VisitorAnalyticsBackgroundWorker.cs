@@ -111,8 +111,7 @@ public sealed class VisitorAnalyticsBackgroundWorker : BackgroundService
             }
 
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            await db.VisitorLogs.AddRangeAsync(itemsToSave, ct);
-            await db.SaveChangesAsync(ct);
+            await VisitorJourneyIngestion.PersistAsync(db, itemsToSave, ct);
             _logger.LogDebug("Flushed {Count} visitor analytics events to database.", itemsToSave.Count);
         }
         catch (Exception ex)

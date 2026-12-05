@@ -237,6 +237,7 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddSingleton<IIpGeolocationService, IpGeolocationService>();
         builder.Services.AddSingleton<IVisitorAnalyticsQueue, VisitorAnalyticsQueue>();
         builder.Services.AddHostedService<VisitorAnalyticsBackgroundWorker>();
+        builder.Services.AddHostedService<VisitorTrackingRetentionService>();
         builder.Services.AddHostedService<CartCleanupBackgroundService>();
         builder.Services.AddScoped<IVisitorAnalyticsService, VisitorAnalyticsService>();
         builder.Services.AddScoped<CatalogService>();

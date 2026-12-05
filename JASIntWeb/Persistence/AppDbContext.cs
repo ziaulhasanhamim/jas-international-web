@@ -98,6 +98,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<VisitorLog>(e =>
         {
             e.HasIndex(x => x.Timestamp);
+            e.HasIndex(x => new { x.VisitorId, x.EventId });
             e.HasIndex(x => x.VisitorId);
             e.HasIndex(x => x.SessionId);
             e.HasIndex(x => x.Path);

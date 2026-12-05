@@ -1,0 +1,84 @@
+@inject AdminSession Session
+@inject NavigationManager Nav
+@inject JASIntWeb.Services.Seo.ISeoService Seo
+
+<section class="shop-panel space-y-4 mb-6">
+    <h2 class="text-sm font-bold text-slate-900">Customer order tools</h2>
+    <div class="rounded-xl border border-blue-100 bg-blue-50 p-4 space-y-2">
+        <a href="@PublicUrl" target="_blank" rel="noopener" class="font-semibold text-sm text-blue-700 underline">Open customer order receipt ↗</a>
+        <button type="button" class="btn-secondary" data-copy-text="@PublicUrl"><span data-copy-label>Copy order link</span></button>
+        <label class="shop-label">Shareable order link<input class="shop-input font-mono text-xs" value="@PublicUrl" readonly aria-label="Shareable order link" /></label>
+        <p class="text-xs text-slate-600">The customer does not need an admin account. Anyone with this link can view this order’s receipt and delivery details.</p>
+    </div>
+    @if (error is not null) { <p class="form-error" role="alert">@error</p> }
+    @if (Order.Status is OrderStatus.Pending or OrderStatus.Processing)
+    {
+        <details class="rounded-xl border border-slate-200 p-4">
+            <summary class="cursor-pointer font-semibold text-sm">Edit delivery address</summary>
+            <EditForm Model="Address" OnValidSubmit="SaveAddress" FormName="order-address" method="post" Enhance="true" class="admin-form mt-4 space-y-3" data-submit-indication="true">
+                <DataAnnotationsValidator /><ValidationSummary class="form-error" />
+                <div class="admin-form-grid">
+                    <label class="shop-label">Customer name<InputText @bind-Value="Address!.CustomerName" class="shop-input" /></label>
+                    <label class="shop-label">Mobile number<InputText @bind-Value="Address!.PhoneNumber" class="shop-input" /></label>
+                    <label class="shop-label">Customer email<InputText @bind-Value="Address!.Email" class="shop-input" type="email" /></label>
+                    <label class="shop-label">Division<InputSelect @bind-Value="Address!.Division" class="shop-input">@foreach (var division in BangladeshLocationService.Divisions) { <option value="@division" selected="@(Address!.Division == division)">@division</option> }</InputSelect></label>
+                    <label class="shop-label">District<InputSelect @bind-Value="Address!.District" class="shop-input">@foreach (var district in BangladeshLocationService.DistrictsByDivision.Values.SelectMany(x => x).Distinct().Order()) { <option value="@district" selected="@(Address!.District == district)">@district</option> }</InputSelect></label>
+                    <label class="shop-label">Thana<InputText @bind-Value="Address!.Thana" class="shop-input" list="order-thanas" /></label>
+                </div>
+                <datalist id="order-thanas">@foreach (var thana in BangladeshLocationService.ThanasByDistrict.Values.SelectMany(x => x).Distinct().Order()) { <option value="@thana"></option> }</datalist>
+                <label class="shop-label">Street and house address<InputTextArea @bind-Value="Address!.FullAddress" class="shop-input" rows="3" /></label>
+                <p class="text-xs text-slate-500">This corrects the delivery details for this order. The saved order total and delivery charge stay unchanged.</p>
+                <button type="submit" class="btn-primary">Save delivery address</button>
+            </EditForm>
+        </details>
+    }
+    else { <p class="text-xs text-slate-500">Address editing closes after dispatch. Contact the courier to arrange a delivery correction.</p> }
+    <details class="rounded-xl border border-slate-200 p-4">
+        <summary class="cursor-pointer font-semibold text-sm">Email customer</summary>
+        @if (string.IsNullOrWhiteSpace(Recipient)) { <p class="mt-3 text-sm text-slate-600">No customer email is saved. Add one in the delivery details before sending.</p> }
+        else
+        {
+            <EditForm Model="Email" OnValidSubmit="EmailAction" FormName="order-customer-email" method="post" Enhance="true" class="admin-form mt-4 space-y-3" data-submit-indication="true">
+                <DataAnnotationsValidator /><ValidationSummary class="form-error" />
+                <label class="shop-label">Recipient<InputText @bind-Value="Email!.ExpectedRecipient" class="shop-input" readonly /></label>
+                <label class="shop-label">Template<InputSelect @bind-Value="Email!.Template" class="shop-input"><option value="order-update" selected="@(Email!.Template == "order-update")">Order update</option><option value="payment-reminder" selected="@(Email!.Template == "payment-reminder")">Payment reminder</option><option value="delivery-update" selected="@(Email!.Template == "delivery-update")">Delivery update</option></InputSelect></label>
+                <button type="submit" name="MailAction" value="template" class="btn-secondary">Load selected template</button>
+                <label class="shop-label">Subject<InputText @bind-Value="Email!.Subject" class="shop-input" /></label>
+                <label class="shop-label">Message — review before sending<InputTextArea @bind-Value="Email!.Message" class="shop-input" rows="10" /></label>
+                <p class="text-xs text-slate-500">Sending uses the configured mail provider. Delivery to the inbox is not guaranteed.</p>
+                <button type="submit" name="MailAction" value="send" class="btn-primary">Send email to customer</button>
+            </EditForm>
+        }
+    </details>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Order Order { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = "order-address", Name = "Address")] public OrderAddressEdit? Address { get; set; }
+    [SupplyParameterFromForm(FormName = "order-customer-email", Name = "Email")] public OrderCustomerEmail? Email { get; set; }
+    [SupplyParameterFromForm(FormName = "order-customer-email")] public string? MailAction { get; set; }
+    private string? error;
+    private string PublicUrl => OrderCustomerMessages.PublicUrl(Order, Seo.PublicBaseUrl);
+    private string? Recipient => Order.DeliveryAddress?.Email ?? Order.User?.Email;
+    protected override void OnParametersSet()
+    {
+        Address ??= new() { CustomerName = Order.DeliveryAddress?.CustomerName ?? "", PhoneNumber = Order.DeliveryAddress?.PhoneNumber ?? "",
+            Email = Order.DeliveryAddress?.Email, Division = Order.DeliveryAddress?.Division ?? "", District = Order.DeliveryAddress?.District ?? "",
+            Thana = Order.DeliveryAddress?.Thana ?? Order.DeliveryAddress?.City ?? "", FullAddress = Order.DeliveryAddress?.FullAddress ?? "" };
+        Email ??= OrderCustomerMessages.Create(Order, Seo.PublicBaseUrl);
+    }
+    private async Task SaveAddress()
+    {
+        var result = await Session.RunAsync((service, actor) => service.UpdateOrderAddressAsync(Order.Id, Address!, actor));
+        if (result is Error failure) error = failure.Message;
+        else Nav.NavigateTo($"/admin/orders/{Order.Id}?notice=Delivery%20address%20updated");
+    }
+    private async Task EmailAction()
+    {
+        if (MailAction == "template") { Email = OrderCustomerMessages.Create(Order, Seo.PublicBaseUrl, Email!.Template); return; }
+        if (MailAction != "send") return;
+        var result = await Session.RunAsync((service, actor) => service.SendCustomerOrderEmailAsync(Order.Id, Email!, actor));
+        if (result is Error failure) error = failure.Message;
+        else Nav.NavigateTo($"/admin/orders/{Order.Id}?notice=Email%20accepted%20for%20delivery");
+    }
+}

@@ -32,7 +32,7 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
             return await db.VisitorLogs
                 .AsNoTracking()
-                .Where(x => x.Timestamp >= cutoff)
+                .Where(x => (x.LastSeenAt ?? x.Timestamp) >= cutoff)
                 .Select(x => x.VisitorId)
                 .Distinct()
                 .CountAsync(ct);
@@ -52,7 +52,7 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
 
             var query = db.VisitorLogs
                 .AsNoTracking()
-                .Where(x => x.Timestamp >= start && x.Timestamp <= end);
+                .Where(x => x.EventName == "page_view" && x.Timestamp >= start && x.Timestamp <= end);
 
             var totalPageviews = await query.CountAsync(ct);
 
@@ -247,7 +247,8 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
 
             var items = await db.VisitorLogs
                 .AsNoTracking()
-                .OrderByDescending(x => x.Timestamp)
+                .Where(x => x.EventName == "page_view")
+                .OrderByDescending(x => x.LastSeenAt ?? x.Timestamp)
                 .Take(limit)
                 .Select(x => new RecentActivityItem(
                     x.Id,

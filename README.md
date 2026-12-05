@@ -199,3 +199,11 @@ Configure the S3 endpoint, bucket, public base URL and server-only AWS credentia
 ## Delivery rate rules
 
 Configure district and optional thana rules at `/admin/settings/delivery`. A thana rule takes priority over a district rule; unmatched addresses use the default delivery fee. Fees of zero mean free delivery. When no location rules exist, the hub settings apply, including the city/thana-only switch. Duplicate scopes, unknown checkout locations and invalid fees are rejected. The same policy calculates checkout and saved order fees. Free-delivery thresholds and eligible coupons still apply. Settings changes refresh cached public summaries and catalog shipping prices; existing orders retain their saved charges.
+
+### Visitor journeys and customer order tools
+
+Admin order details include the public GUID receipt link (anyone with it can see receipt/delivery information), delivery-contact corrections before dispatch, and editable customer email templates. Address corrections clone the address for that order, preserve its saved prices, and add a timeline entry. Emails use the saved customer address, require review/send, and are logged only after provider acceptance; no inbox delivery guarantee is implied.
+
+Open `/admin/visitors` and click a recent activity row to inspect a browser's retained sessions. New events include cart product/quantity snapshots, checkout attempts, safe validation categories, clicked outbound domains and server-confirmed order placement. Heartbeats update page elapsed duration without adding page views. Sessions are linked using first-party identifiers, never by shared IP; cleared cookies, device changes, opt-out, blockers and dropped in-memory queue events can leave gaps. A missing completion is a possible drop-off, not proof of its cause. External browsing, keystrokes and private checkout form values are not recorded. Old sessions contain only the data previously captured.
+
+`VisitorTrackingRetentionService` deletes only expired `VisitorLogs` in bounded batches every six hours (90 days by default). Configure `Analytics:RetentionDays` / environment `Analytics__RetentionDays` (7–365). Orders/payments are unaffected. “All time” analytics covers retained records. Run migrations before starting the upgraded app; startup already applies them.
