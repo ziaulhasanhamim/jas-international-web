@@ -779,7 +779,7 @@ public sealed class ShoppingService(
             try
             {
                 await analyticsQueue.EnqueueAsync(new VisitorLog { VisitorId = visitorId, SessionId = sessionId,
-                    EventName = "order_placed", EventId = $"order_{order.Id}", Path = "/checkout", ConvertedOrderId = order.Id, UserId = order.UserId });
+                    EventName = "order_placed", EventId = $"order_{order.Id}", Path = "/checkout", ConvertedOrderId = order.Id, UserId = order.UserId, CartId = cart?.Id });
             }
             catch (Exception ex) { logger?.LogWarning(ex, "Could not record order journey completion."); }
         }

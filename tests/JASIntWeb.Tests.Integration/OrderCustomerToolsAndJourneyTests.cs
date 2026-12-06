@@ -100,7 +100,7 @@ public class OrderCustomerToolsAndJourneyTests : JasIntegrationTestBase
     }
 
     [Test]
-    public async Task Collector_UsesServerCartSnapshot_RejectsFakeOrderCompletion_AndHonorsConsent()
+    public async Task Collector_UsesServerCartId_RejectsFakeOrderCompletion_AndHonorsConsent()
     {
         var token = Guid.NewGuid();
         await using (var scope = CreateScope())
@@ -113,7 +113,7 @@ public class OrderCustomerToolsAndJourneyTests : JasIntegrationTestBase
         client.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 Chrome/130.0 Safari/537.36");
         client.DefaultRequestHeaders.Add("Cookie", $"jas_cart_id={token}");
         await client.PostAsJsonAsync("/api/analytics/collect", new { vid = "collector-browser", sid = "collector-session", eventName = "checkout_submit", eventId = "submit-1",
-            path = "/checkout?email=private@example.test", cartSnapshot = "FAKE CLIENT CART", convertedOrderId = 999 });
+            path = "/checkout?email=private@example.test", cartId = 999999, convertedOrderId = 999 });
         VisitorLog? hit = null;
         for (var attempt = 0; attempt < 50 && hit is null; attempt++)
         {
@@ -124,8 +124,11 @@ public class OrderCustomerToolsAndJourneyTests : JasIntegrationTestBase
         }
         await (hit is not null).Should().BeTrue();
         await hit!.Path.Should().BeEqualTo("/checkout");
-        await (hit.CartSnapshot?.Contains("× 3") == true).Should().BeTrue();
-        await (hit.CartSnapshot?.Contains("FAKE") == true).Should().BeFalse();
+        await using (var cartScope = CreateScope())
+        {
+            var expected = await cartScope.ServiceProvider.GetRequiredService<AppDbContext>().Carts.SingleAsync(c => c.Token == token);
+            await hit.CartId!.Value.Should().BeEqualTo(expected.Id);
+        }
         await hit.ConvertedOrderId.HasValue.Should().BeFalse();
         await client.PostAsJsonAsync("/api/analytics/collect", new { vid = "forged", sid = "session", eventName = "order_placed", path = "/checkout" });
         client.DefaultRequestHeaders.Remove("Cookie");

@@ -90,25 +90,16 @@ public static class AnalyticsEndpoints
                 ("payment_phone_invalid" or "payment_reference_invalid" or "advance_required" or "coupon_payment_mismatch"
                  or "checkout_rejected" or "network_error" or "delivery_details_invalid") ? payload.Detail : null;
             if (eventName == "outbound_click") detail = UserAgentParser.ExtractDomain(payload.Detail);
-            string? snapshot = null;
-            if (eventName is "page_view" or "cart_view" or "cart_update" or "checkout_start" or "checkout_submit")
+            int? cartId = null;
+            if (eventName != "heartbeat")
             {
                 var token = Guid.TryParse(context.Request.Cookies[CartEndpoints.CartCookieName], out var parsed) ? parsed : Guid.Empty;
                 var customerId = ShoppingService.UserId(context.User);
                 if (token != Guid.Empty || customerId.HasValue)
-                {
-                    var cart = await db.Carts.AsNoTracking().Where(c => c.Status == CartStatus.Active &&
-                        ((token != Guid.Empty && c.Token == token) || (customerId.HasValue && c.UserId == customerId)))
-                        .OrderByDescending(c => c.LastActivityAt).Select(c => new { c.Id }).FirstOrDefaultAsync();
-                    if (cart is not null)
-                    {
-                        var lines = await db.CartItems.AsNoTracking().Where(i => i.CartId == cart.Id).OrderBy(i => i.Id).Take(50)
-                            .Select(i => new { Name = i.ProductVariant!.Product!.Name, i.ProductVariantId, i.Quantity }).ToListAsync();
-                        snapshot = string.Join("\n", lines.Select(i => $"{i.Name} (variant #{i.ProductVariantId}) × {i.Quantity}"));
-                        if (snapshot.Length > 8000) snapshot = snapshot[..8000];
-                        if (snapshot.Length == 0) snapshot = "Cart empty";
-                    }
-                }
+                    cartId = await db.Carts.AsNoTracking().Where(c => c.Status == CartStatus.Active &&
+                        ((customerId.HasValue && c.UserId == customerId) || (c.UserId == null && token != Guid.Empty && c.Token == token)))
+                        .OrderByDescending(c => c.UserId != null).ThenByDescending(c => c.LastActivityAt).ThenByDescending(c => c.Id)
+                        .Select(c => (int?)c.Id).FirstOrDefaultAsync();
             }
 
             // 4. Client IP & Anonymization
@@ -130,7 +121,7 @@ public static class AnalyticsEndpoints
 
             var log = new VisitorLog
             {
-                EventName = eventName, EventId = eventId, Detail = detail, CartSnapshot = snapshot,
+                EventName = eventName, EventId = eventId, Detail = detail, CartId = cartId,
                 VisitorId = string.IsNullOrWhiteSpace(payload.Vid) ? Guid.NewGuid().ToString("N") : payload.Vid.Trim(),
                 SessionId = string.IsNullOrWhiteSpace(payload.Sid) ? Guid.NewGuid().ToString("N") : payload.Sid.Trim(),
                 UserId = userId,

@@ -38,8 +38,7 @@ public sealed record RecentActivityItem(
     string? UtmCampaign,
     string? IpAddress,
     int DurationSeconds,
-    string? CartSnapshot = null,
-    DateTimeOffset? CartCapturedAt = null,
+    VisitorCart? Cart = null,
     int? UserId = null
 );
 

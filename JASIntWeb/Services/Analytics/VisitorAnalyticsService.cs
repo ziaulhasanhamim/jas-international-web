@@ -250,15 +250,19 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);
         var visitors = logs.Where(x => x.UserId == null).Select(x => x.VisitorId).Distinct().ToList();
         var accounts = logs.Where(x => x.UserId != null).Select(x => x.UserId!.Value).Distinct().ToList();
-        // One bounded query for the displayed browsers; never infer ownership from an IP.
-        var carts = await db.VisitorLogs.AsNoTracking().Where(x => x.CartSnapshot != null && ((x.UserId != null && accounts.Contains(x.UserId.Value)) || (x.UserId == null && visitors.Contains(x.VisitorId))))
-            .GroupBy(x => new { x.UserId, Browser = x.UserId == null ? x.VisitorId : "" }).Select(g => g.OrderByDescending(x => x.Timestamp).ThenByDescending(x => x.Id).First()).ToListAsync(ct);
-        var cartByVisitor = carts.ToDictionary(x => (x.UserId, x.UserId == null ? x.VisitorId : ""));
+        var links = await db.VisitorLogs.AsNoTracking().Where(x => x.CartId != null &&
+                ((x.UserId != null && accounts.Contains(x.UserId.Value)) || (x.UserId == null && visitors.Contains(x.VisitorId))))
+            .GroupBy(x => new { x.UserId, Browser = x.UserId == null ? x.VisitorId : "" })
+            .Select(g => g.OrderByDescending(x => x.Timestamp).ThenByDescending(x => x.Id).First()).ToListAsync(ct);
+        var linkByVisitor = links.ToDictionary(x => (x.UserId, x.UserId == null ? x.VisitorId : ""));
+        VisitorCartIdentity Identity(VisitorLog x) => new(x.UserId,
+            linkByVisitor.TryGetValue((x.UserId, x.UserId == null ? x.VisitorId : ""), out var link) ? link.CartId : null);
+        var carts = await CurrentVisitorCarts.LoadAsync(db, logs.Select(Identity), ct);
         var items = logs.Select(x => {
-            cartByVisitor.TryGetValue((x.UserId, x.UserId == null ? x.VisitorId : ""), out var cart);
+            var cart = carts[Identity(x)];
             return new RecentActivityItem(x.Id, x.Timestamp, x.Path, x.Title, x.DeviceType, x.Browser,
                 x.OperatingSystem, x.City, x.Country, x.ReferrerDomain ?? "Direct", x.UtmCampaign,
-                x.IpAddress, x.DurationSeconds, cart?.CartSnapshot, cart?.Timestamp, x.UserId);
+                x.IpAddress, x.DurationSeconds, cart, x.UserId);
         }).ToList();
         return new(items, total, page, size);
     }
@@ -287,7 +291,7 @@ public sealed class VisitorAnalyticsService : IVisitorAnalyticsService
                     x.ReferrerDomain ?? "Direct",
                     x.UtmCampaign,
                     x.IpAddress,
-                    x.DurationSeconds, null, null, x.UserId
+                    x.DurationSeconds, null, x.UserId
                 ))
                 .ToListAsync(ct);
 

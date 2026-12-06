@@ -37,23 +37,27 @@ public class AccountVisitorJourneyTests : JasIntegrationTestBase
     {
         await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ownCart = new Cart { UserId = 2, Items = [new CartItem { ProductVariantId = 1, Quantity = 2 }] };
+        var otherCart = new Cart { UserId = 1, Items = [new CartItem { ProductVariantId = 1, Quantity = 9 }] };
+        db.Carts.AddRange(ownCart, otherCart);
+        await db.SaveChangesAsync();
         var account = new VisitorLog { VisitorId = "shared-browser", SessionId = "same-session", UserId = 2, Path = "/account-customer-product" };
         var guest = new VisitorLog { VisitorId = "shared-browser", SessionId = "same-session", Path = "/anonymous-product" };
         db.VisitorLogs.AddRange(account, guest,
-            new VisitorLog { VisitorId = "phone", SessionId = "same-session", UserId = 2, Path = "/customer-phone-cart", CartSnapshot = "Customer earbuds × 2" },
-            new VisitorLog { VisitorId = "shared-browser", SessionId = "same-session", UserId = 1, Path = "/other-account-private", CartSnapshot = "OTHER ACCOUNT CART" });
+            new VisitorLog { VisitorId = "phone", SessionId = "same-session", UserId = 2, Path = "/customer-phone-cart", CartId = ownCart.Id },
+            new VisitorLog { VisitorId = "shared-browser", SessionId = "same-session", UserId = 1, Path = "/other-account-private", CartId = otherCart.Id });
         await db.SaveChangesAsync();
         var service = scope.ServiceProvider.GetRequiredService<VisitorJourneyService>();
         var journey = await service.LoadAsync(account.Id);
         await journey.Events.Count.Should().BeEqualTo(2);
         await journey.Events.Any(x => x.Path == "/customer-phone-cart").Should().BeTrue();
-        await journey.LatestCart!.CartSnapshot!.Should().BeEqualTo("Customer earbuds × 2");
+        await journey.CurrentCart!.Items.Single().Quantity.Should().BeEqualTo(2);
         var anonymous = await service.LoadAsync(guest.Id);
         await anonymous.Events.Count.Should().BeEqualTo(1);
         await anonymous.Events.Single().Path.Should().BeEqualTo("/anonymous-product");
         var page = await scope.ServiceProvider.GetRequiredService<IVisitorAnalyticsService>().GetActivityPageAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        await page.Items.Single(x => x.Id == account.Id).CartSnapshot!.Should().BeEqualTo("Customer earbuds × 2");
-        await (page.Items.Single(x => x.Id == guest.Id).CartSnapshot is null).Should().BeTrue();
+        await page.Items.Single(x => x.Id == account.Id).Cart!.Items.Single().Quantity.Should().BeEqualTo(2);
+        await (page.Items.Single(x => x.Id == guest.Id).Cart is null).Should().BeTrue();
         using var admin = AdminClient;
         var html = await admin.GetStringAsync("/admin/visitors/user/2");
         await html.Contains("User #2").Should().BeTrue();

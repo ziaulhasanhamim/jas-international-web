@@ -1,6 +1,6 @@
 namespace JASIntWeb.Services.Analytics;
 
-public sealed record VisitorJourneyData(List<VisitorLog> Events, VisitorLog? LatestCart, int? UserId, int? OrderId);
+public sealed record VisitorJourneyData(List<VisitorLog> Events, VisitorCart? CurrentCart, int? UserId, int? OrderId);
 
 public sealed class VisitorJourneyService(IDbContextFactory<AppDbContext> factory)
 {
@@ -35,9 +35,11 @@ public sealed class VisitorJourneyService(IDbContextFactory<AppDbContext> factor
             var placementId = anchor.Id;
             scoped = query.Where(x => x.UserId == accountId || x.Id == placementId);
         }
-        var cart = await scoped.Where(x => x.CartSnapshot != null).OrderByDescending(x => x.Timestamp)
-            .ThenByDescending(x => x.Id).FirstOrDefaultAsync();
+        var cartId = await scoped.Where(x => x.CartId != null).OrderByDescending(x => x.Timestamp)
+            .ThenByDescending(x => x.Id).Select(x => x.CartId).FirstOrDefaultAsync();
+        var identity = new VisitorCartIdentity(userId, cartId);
+        var carts = await CurrentVisitorCarts.LoadAsync(db, [identity]);
         var events = await scoped.OrderByDescending(x => x.Timestamp).ThenByDescending(x => x.Id).Take(1000).ToListAsync();
-        return new(events, cart, userId, orderId);
+        return new(events, carts[identity], userId, orderId);
     }
 }

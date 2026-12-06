@@ -311,7 +311,7 @@
             <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
                 <div>
                     <h3 class="font-bold text-slate-900 text-sm">Recent Storefront Activity</h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Retained page visits in the selected timeframe. Cart previews show the latest recorded snapshot.</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Retained page visits in the selected timeframe. Carts show their current contents when this page loads.</p>
                 </div>
                 <span class="text-xs font-semibold text-slate-500">@activity.Total visits</span>
             </div>
@@ -328,7 +328,7 @@
                             <tr class="border-b border-slate-200 text-slate-400 uppercase tracking-wider text-2xs font-bold">
                                 <th class="py-2.5 px-3">Time (BD)</th>
                                 <th class="py-2.5 px-3">Path</th>
-                                <th class="py-2.5 px-3">Latest recorded cart</th>
+                                <th class="py-2.5 px-3">Current cart</th>
                                 <th class="py-2.5 px-3">Device / Browser</th>
                                 <th class="py-2.5 px-3">Location</th>
                                 <th class="py-2.5 px-3">Referrer / Source</th>
@@ -349,12 +349,16 @@
                                         </a>
                                     </td>
                                     <td class="py-2.5 px-3 min-w-48 max-w-xs">
-                                        @if (hit.CartSnapshot is not null)
+                                        @if (hit.Cart is not null)
                                         {
-                                            <p class="whitespace-pre-wrap text-slate-700 line-clamp-2">@hit.CartSnapshot</p>
-                                            <p class="text-2xs text-slate-400">@hit.CartCapturedAt?.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM, hh:mm tt")</p>
+                                            <p class="text-xs text-slate-500">Cart #@hit.Cart.Id · @hit.Cart.Status</p>
+                                            @if (hit.Cart.Status == "Active")
+                                            {
+                                                @foreach (var item in hit.Cart.Items.Take(2)) { <p class="text-slate-700 line-clamp-2">@item.Name × @item.Quantity</p> }
+                                                @if (hit.Cart.Items.Count == 0) { <p class="text-slate-500">Cart is empty</p> }
+                                            }
                                         }
-                                        else { <span class="text-slate-400">No cart recorded yet</span> }
+                                        else { <span class="text-slate-400">No cart linked yet</span> }
                                         <a href="@($"/admin/visitors/{hit.Id}#visitor-cart")" class="text-blue-600 underline">View cart &amp; journey</a>
                                     </td>
                                     <td class="py-2.5 px-3 whitespace-nowrap">

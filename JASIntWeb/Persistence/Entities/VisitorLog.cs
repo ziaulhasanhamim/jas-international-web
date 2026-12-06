@@ -6,7 +6,7 @@ public class VisitorLog
     public string EventName { get; set; } = "page_view";
     public string? EventId { get; set; }
     public string? Detail { get; set; }
-    public string? CartSnapshot { get; set; }
+    public int? CartId { get; set; }
     public DateTimeOffset? LastSeenAt { get; set; }
 
     public string VisitorId { get; set; } = string.Empty;

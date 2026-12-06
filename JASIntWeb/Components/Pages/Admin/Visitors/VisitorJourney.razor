@@ -12,7 +12,8 @@
 @if (OrderId.HasValue) { <a href="@($"/admin/orders/{OrderId}")" class="text-blue-700 underline text-sm mb-4 inline-block">Back to order #@OrderId</a> }
 @if (logs.Count == 0)
 {
-    <section class="shop-panel">No linked tracking history was found. The visit may not have been captured, tracking may have been declined, or the retention period may have ended.</section>
+    <section class="shop-panel mb-6">No linked tracking history was found. The visit may not have been captured, tracking may have been declined, or the retention period may have ended.</section>
+    <VisitorCartDetails Cart="currentCart" />
 }
 else
 {
@@ -29,18 +30,7 @@ else
         <a class="text-blue-700 underline text-sm" href="@RefreshUrl">Refresh journey</a>
         @if (logs.Count == 1000) { <p class="text-amber-700 text-sm">Showing the latest 1,000 events. Earlier retained activity may exist.</p> }
     </section>
-    <section id="visitor-cart" class="shop-panel mb-6 space-y-3">
-        <h2 class="font-bold">Latest recorded cart</h2>
-        @if (latestCart is not null)
-        {
-            <p class="text-sm text-slate-500">Recorded @latestCart.Timestamp.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt") · This is a snapshot, and may differ from the cart now.</p>
-            <pre class="whitespace-pre-wrap text-sm font-sans">@latestCart.CartSnapshot</pre>
-        }
-        else
-        {
-            <p class="text-sm text-slate-500">No cart recorded for this visitor yet. Older visits cannot reveal a cart that was never captured.</p>
-        }
-    </section>
+    <VisitorCartDetails Cart="currentCart" />
     @foreach (var visit in logs.GroupBy(x => new { x.VisitorId, x.SessionId }).OrderByDescending(g => g.Max(x => x.Timestamp)))
     {
         var events = visit.OrderBy(x => x.Timestamp).ThenBy(x => x.Id).ToList();
@@ -60,7 +50,6 @@ else
                         <div class="flex flex-wrap justify-between gap-2 text-sm"><strong>@Label(hit.EventName)</strong><time class="text-slate-500">@hit.Timestamp.ToOffset(TimeSpan.FromHours(6)).ToString("hh:mm:ss tt")</time></div>
                         <p class="text-sm text-slate-600 break-all">@hit.Path @if(hit.EventName == "page_view") { <span>· @hit.DurationSeconds seconds elapsed (approximate)</span> }</p>
                         @if (hit.Detail is not null) { <p class="text-sm text-amber-700">@Label(hit.Detail)</p> }
-                        @if (hit.CartSnapshot is not null) { <p class="text-xs text-slate-500">Cart at this step (up to 50 lines)</p><pre class="whitespace-pre-wrap text-sm font-sans">@hit.CartSnapshot</pre> }
                         @if (hit.ConvertedOrderId is int orderId) { <a class="text-blue-700 underline text-sm" href="@($"/admin/orders/{orderId}")">Open order #@orderId</a> }
                     </li>
                 }
@@ -73,7 +62,7 @@ else
     [Parameter] public int? UserId { get; set; }
     [Parameter] public int? OrderId { get; set; }
     private List<VisitorLog> logs = [];
-    private VisitorLog? latestCart;
+    private VisitorCart? currentCart;
     private int? identityUserId;
     private string RefreshUrl => OrderId.HasValue ? $"/admin/visitors/order/{OrderId}" : identityUserId.HasValue ? $"/admin/visitors/user/{identityUserId}" : $"/admin/visitors/{Id}";
     private VisitorLog Profile => logs.FirstOrDefault(x => x.EventName == "page_view") ?? logs[0];
@@ -81,7 +70,7 @@ else
     {
         var journey = await Journeys.LoadAsync(Id, UserId, OrderId);
         logs = journey.Events;
-        latestCart = journey.LatestCart;
+        currentCart = journey.CurrentCart;
         identityUserId = journey.UserId;
     }
     private static string Label(string value) => value switch

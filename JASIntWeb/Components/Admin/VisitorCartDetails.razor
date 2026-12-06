@@ -1,0 +1,39 @@
+@using JASIntWeb.Services.Analytics
+
+<section id="visitor-cart" class="shop-panel mb-6 space-y-3">
+    <h2 class="font-bold">Current cart</h2>
+    <p class="text-sm text-slate-500">Loaded from the cart now. Refresh this page to see subsequent changes.</p>
+    @if (Cart is null)
+    {
+        <p class="text-sm text-slate-500">No cart ID is linked to this visitor yet.</p>
+    }
+    else
+    {
+        <p class="font-semibold text-sm">Cart #@Cart.Id · @Cart.Status</p>
+        @if (Cart.Status == "Unavailable")
+        {
+            <p class="text-sm text-slate-500">This cart has been removed or is no longer linked to this visitor.</p>
+        }
+        else if (Cart.Status != "Active")
+        {
+            <p class="text-sm text-slate-500">This cart is no longer active. A converted cart has already been checked out.</p>
+        }
+        else if (Cart.Items.Count == 0)
+        {
+            <p class="text-sm text-slate-500">Cart is empty.</p>
+        }
+        else
+        {
+            <ul class="space-y-2 text-sm">
+                @foreach (var item in Cart.Items)
+                {
+                    <li @key="item.VariantId">@item.Name · Variant #@item.VariantId · Quantity: @item.Quantity</li>
+                }
+            </ul>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public VisitorCart? Cart { get; set; }
+}
