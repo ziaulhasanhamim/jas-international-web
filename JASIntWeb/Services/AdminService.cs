@@ -1215,6 +1215,9 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
     public async Task SaveSlideAsync(SlideEditForm input)
     {
         Validate(input);
+        if (input.Active && input.Placement != HeroBannerPlacement.Carousel
+            && await db.CarouselSlides.AnyAsync(s => s.Id != input.Id && s.IsActive && s.Placement == input.Placement))
+            throw new InvalidOperationException("This side-banner position is already in use. Edit the existing banner or hide it first.");
         var s = input.Id == 0 ? new CarouselSlide
         {
             ImageUrl = "",
@@ -1222,6 +1225,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             SortOrder = (await db.CarouselSlides.MaxAsync(x => (int?)x.SortOrder) ?? -1) + 1
         }
         : (await db.CarouselSlides.SingleOrDefaultAsync(s => s.Id == input.Id)) ?? throw new InvalidOperationException("Carousel slide not found.");
+        s.Placement = input.Placement;
         s.IsFullWidth = input.IsFullWidth;
         s.Title = input.Title?.Trim();
         s.Eyebrow = input.Eyebrow?.Trim();

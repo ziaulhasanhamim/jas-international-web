@@ -39,18 +39,27 @@ else
             <input type="hidden" name="Input.Id" value="@Id" />
 
             <label class="shop-label">
+                Homepage position
+                <InputSelect @bind-Value="Input!.Placement" class="shop-input">
+                    <option value="Carousel">Main carousel</option>
+                    <option value="RightTop">Right side — top banner</option>
+                    <option value="RightBottom">Right side — bottom banner</option>
+                </InputSelect>
+                <span class="admin-help">The main carousel rotates. The two right-side banners stay visible and each has its own destination link.</span>
+            </label>
+            <label class="shop-label">
                 Slide layout
                 <InputSelect @bind-Value="Input!.IsFullWidth" class="shop-input">
                     <option value="false">Text beside image</option>
                     <option value="true">Full-width banner — image only</option>
                 </InputSelect>
-                <span class="admin-help">Full-width banners fill the carousel without a text column. Existing title and copy are kept for switching back.</span>
+                <span class="admin-help">Choose image only for finished campaign artwork. Side banners always display the complete artwork.</span>
             </label>
             <AdminSingleImageUpload
                 FieldName="Input.Image"
                 Value="@Input!.Image"
                 Label="Slide Banner Image"
-                HelpText="Text beside image: 3:2 product photo. Full-width: 1920 × 600 px banner; keep text within the artwork readable on phones. WEBP, JPG or PNG, max 10MB."
+                HelpText="Main carousel: 1600 × 800 px. Side banners: 1000 × 500 px. Keep text away from the edges. WEBP, JPG or PNG, max 10MB."
                 Aspect="banner"
             />
 
@@ -126,6 +135,7 @@ else
         Input = new()
         {
             Id = s.Id,
+            Placement = s.Placement,
             IsFullWidth = s.IsFullWidth,
             Title = s.Title,
             Eyebrow = s.Eyebrow,

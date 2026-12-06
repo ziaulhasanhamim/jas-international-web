@@ -84,13 +84,53 @@ public class HomeCarouselIntegrationTests : JasIntegrationTestBase
         var html = await client.GetStringAsync("/");
         await html.Should().Contain("home-carousel-banner");
         await html.Should().Contain("home-carousel-full");
-        await html.Should().Contain("Full campaign artwork</a>");
+        await html.Should().Contain("alt=\"Full campaign artwork\"");
         await html.Should().NotContain("home-carousel-copy");
         await html.Should().NotContain("Artwork title kept for editing</h2>");
         using var adminClient = AdminClient;
         var editor = await adminClient.GetStringAsync("/admin/carousel/new");
         await editor.Should().Contain("Full-width banner");
         await editor.Should().Contain("name=\"Input.IsFullWidth\"");
+    }
+
+    [Test]
+    public async Task Homepage_RightPromotions_AreSeparateFromRotatingSlidesAndKeepTheirLinks()
+    {
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.CarouselSlides.RemoveRange(db.CarouselSlides);
+            await db.SaveChangesAsync();
+            var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+            foreach (var (title, placement, href) in new[] {
+                ("Main campaign", JASIntWeb.Client.Dtos.HeroBannerPlacement.Carousel, "/products"),
+                ("Watch side promotion", JASIntWeb.Client.Dtos.HeroBannerPlacement.RightTop, "/category/smart-wearables"),
+                ("Charger side promotion", JASIntWeb.Client.Dtos.HeroBannerPlacement.RightBottom, "/category/chargers-power-banks") })
+                await admin.SaveSlideAsync(new JASIntWeb.Client.Dtos.SlideEditForm {
+                    Title = title, Placement = placement, Image = "/jas-og-card.webp", Alt = title,
+                    Link = href, Active = true, IsFullWidth = true
+                });
+            await Assert.ThrowsAsync<InvalidOperationException>(() => admin.SaveSlideAsync(new JASIntWeb.Client.Dtos.SlideEditForm {
+                Title = "Duplicate top", Placement = JASIntWeb.Client.Dtos.HeroBannerPlacement.RightTop,
+                Image = "/jas-og-card.webp", Alt = "Duplicate", Active = true
+            }));
+            var slides = await scope.ServiceProvider.GetRequiredService<CatalogService>().SlidesAsync();
+            await slides.Count(s => s.Placement == JASIntWeb.Client.Dtos.HeroBannerPlacement.RightTop).Should().BeEqualTo(1);
+            await slides.Count(s => s.Placement == JASIntWeb.Client.Dtos.HeroBannerPlacement.RightBottom).Should().BeEqualTo(1);
+        }
+        using var client = AnonymousClient;
+        var html = await client.GetStringAsync("/");
+        await System.Text.RegularExpressions.Regex.Matches(html, "data-carousel-slide").Count.Should().BeEqualTo(1);
+        await html.Should().Contain("has-side-banners");
+        await html.Should().Contain("data-home-side-banner=\"RightTop\"");
+        await html.Should().Contain("data-home-side-banner=\"RightBottom\"");
+        await html.Should().Contain("href=\"/category/smart-wearables\"");
+        await html.Should().Contain("href=\"/category/chargers-power-banks\"");
+        await html.Should().NotContain("data-carousel-next");
+        using var adminClient = AdminClient;
+        var editor = await adminClient.GetStringAsync("/admin/carousel/new");
+        await editor.Should().Contain("name=\"Input.Placement\"");
+        await editor.Should().Contain("Right side");
     }
 
 }

@@ -65,8 +65,10 @@ public sealed record CategoryLinkDto(int Id, string Name, string Slug, int? Pare
     public string? OgImageUrl { get; init; }
 }
 
+public enum HeroBannerPlacement { Carousel, RightTop, RightBottom }
+
 public sealed record CarouselSlideDto(int Id, string? Eyebrow, string? Title, string? Copy,
-    string Image, string ImageAlt, string? LinkUrl, string? LinkText, bool IsFullWidth = false)
+    string Image, string ImageAlt, string? LinkUrl, string? LinkText, bool IsFullWidth = false, HeroBannerPlacement Placement = HeroBannerPlacement.Carousel)
 {
     public bool HasText => !string.IsNullOrWhiteSpace(Eyebrow + Title + Copy);
 }

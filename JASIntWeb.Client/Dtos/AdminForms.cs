@@ -128,6 +128,8 @@ public sealed class OptionEditForm
 
 public sealed class SlideEditForm
 {
+    [EnumDataType(typeof(HeroBannerPlacement))]
+    public HeroBannerPlacement Placement { get; set; }
     public bool IsFullWidth { get; set; }
     public int Id { get; set; }
     [StringLength(200)]

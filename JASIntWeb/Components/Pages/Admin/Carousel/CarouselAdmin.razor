@@ -31,6 +31,7 @@
 
             <TemplateColumn Title="Banner Title &amp; Target" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Banner Title &amp; Target" SortKey="Title" /></HeaderTemplate><ChildContent>
                 <strong class="text-slate-900 block font-semibold text-xs sm:text-sm">@FormatSlideLabel(context)</strong>
+                <span class="block text-xs text-slate-500">@(context.Placement switch { HeroBannerPlacement.RightTop => "Right side · Top", HeroBannerPlacement.RightBottom => "Right side · Bottom", _ => "Main carousel" })</span>
                 <span class="text-xs text-blue-600 hover:underline font-mono">@(string.IsNullOrWhiteSpace(context.LinkUrl) ? "/products" : context.LinkUrl)</span>
             </ChildContent></TemplateColumn>
 

@@ -9,6 +9,7 @@ public sealed class CarouselSlide : Entity
     public required string ImageAlt { get; set; }
     public string? LinkUrl { get; set; }
     public string? LinkText { get; set; }
+    public HeroBannerPlacement Placement { get; set; }
     public bool IsFullWidth { get; set; }
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;

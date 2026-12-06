@@ -1,53 +1,64 @@
-@if (Slides.Count > 0)
+@{
+    var carouselSlides = Slides.Where(s => s.Placement == HeroBannerPlacement.Carousel).ToList();
+    var sideBanners = new[] { HeroBannerPlacement.RightTop, HeroBannerPlacement.RightBottom }
+        .Select(position => Slides.FirstOrDefault(s => s.Placement == position))
+        .OfType<CarouselSlideDto>().ToList();
+}
+@if (carouselSlides.Count > 0 || sideBanners.Count > 0)
 {
     <div class="mx-auto max-w-7xl px-4 pt-4 pb-2 sm:px-6 sm:pt-6 lg:px-8">
-        <section data-carousel class="home-carousel" aria-roledescription="carousel" aria-label="Explore JAS International">
-            <div class="home-carousel-stage @(Slides.Any(s => s.HasText && !s.IsFullWidth) ? "home-carousel-editorial" : "home-carousel-banner")">
-                @for (var i = 0; i < Slides.Count; i++)
-                {
-                    var slide = Slides[i];
-                    var active = i == 0;
-                    var targetUrl = string.IsNullOrWhiteSpace(slide.LinkUrl) ? "/products" : slide.LinkUrl;
-                    <div data-carousel-slide class="home-carousel-slide @(slide.IsFullWidth || !slide.HasText ? "home-carousel-full" : "") @(active ? "is-active" : "")" role="group" aria-roledescription="slide" aria-label="@(i + 1) of @Slides.Count" aria-hidden="@(active ? "false" : "true")" inert="@(!active)">
-                        @if (slide.HasText && !slide.IsFullWidth)
+        <div class="home-promo-grid @(sideBanners.Count > 0 && carouselSlides.Count > 0 ? "has-side-banners" : "")">
+            @if (carouselSlides.Count > 0)
+            {
+                <section data-carousel class="home-carousel home-carousel-retail" aria-roledescription="carousel" aria-label="Featured campaigns">
+                    <div class="home-carousel-stage @(carouselSlides.Any(s => s.HasText && !s.IsFullWidth) ? "home-carousel-editorial" : "home-carousel-banner")">
+                        @for (var i = 0; i < carouselSlides.Count; i++)
                         {
-                            <div class="home-carousel-copy">
-                                @if (!string.IsNullOrWhiteSpace(slide.Eyebrow))
+                            var slide = carouselSlides[i];
+                            var active = i == 0;
+                            var targetUrl = string.IsNullOrWhiteSpace(slide.LinkUrl) ? "/products" : slide.LinkUrl;
+                            <div data-carousel-slide class="home-carousel-slide @(slide.IsFullWidth || !slide.HasText ? "home-carousel-full" : "") @(active ? "is-active" : "")" role="group" aria-roledescription="slide" aria-label="@(i + 1) of @carouselSlides.Count" aria-hidden="@(active ? "false" : "true")" inert="@(!active)">
+                                @if (slide.HasText && !slide.IsFullWidth)
                                 {
-                                    <p class="home-carousel-eyebrow">@slide.Eyebrow</p>
+                                    <div class="home-carousel-copy">
+                                        <p class="home-carousel-eyebrow">@slide.Eyebrow</p>
+                                        <h2>@slide.Title</h2>
+                                        <p class="home-carousel-description">@slide.Copy</p>
+                                        <a href="@targetUrl" class="home-carousel-cta">@(string.IsNullOrWhiteSpace(slide.LinkText) ? "Explore the collection" : slide.LinkText) <span aria-hidden="true">→</span></a>
+                                    </div>
                                 }
-                                <h2>@slide.Title</h2>
-                                <p class="home-carousel-description">@slide.Copy</p>
-                                <a href="@targetUrl" class="home-carousel-cta">@(string.IsNullOrWhiteSpace(slide.LinkText) ? "Explore the collection" : slide.LinkText)<span aria-hidden="true">↗</span></a>
+                                <a href="@targetUrl" class="home-carousel-image @(slide.HasText && !slide.IsFullWidth ? "" : "home-carousel-image-only")">
+                                    <PictureImage Src="@slide.Image" Alt="@slide.ImageAlt" Loading="@(i == 0 ? "eager" : "lazy")" FetchPriority="@(i == 0 ? "high" : "low")" PictureClass="block h-full w-full" Class="block h-full w-full object-cover" />
+                                </a>
                             </div>
                         }
-                        <a href="@targetUrl" class="home-carousel-image @(slide.HasText && !slide.IsFullWidth ? "" : "home-carousel-image-only")" tabindex="-1" aria-hidden="true">
-                            <PictureImage Src="@slide.Image" Alt="@slide.ImageAlt" Loading="@(i == 0 ? "eager" : "lazy")" FetchPriority="@(i == 0 ? "high" : "low")" PictureClass="block h-full w-full" Class="block h-full w-full object-cover" />
-                        </a>
-                        @if (!slide.HasText || slide.IsFullWidth)
-                        {
-                            <a href="@targetUrl" class="sr-only">@slide.ImageAlt</a>
-                        }
                     </div>
-                }
-            </div>
-            @if (Slides.Count > 1)
-            {
-                <div class="home-carousel-controls">
-                    <div class="home-carousel-tabs" aria-label="Choose a slide">
-                        @for (var i = 0; i < Slides.Count; i++)
-                        {
-                            <button type="button" data-carousel-dot class="home-carousel-tab" aria-label="Go to slide @(i + 1)" aria-current="@(i == 0 ? "true" : "false")"><span class="home-carousel-number">@((i + 1).ToString("00"))</span><span>@(string.IsNullOrWhiteSpace(Slides[i].Eyebrow) ? $"Slide {i + 1}" : Slides[i].Eyebrow)</span></button>
-                        }
-                    </div>
-                    <div class="home-carousel-arrows">
-                        <button type="button" data-carousel-pause class="home-carousel-control" aria-label="Pause slideshow" aria-pressed="false"><span data-carousel-pause-icon aria-hidden="true">Ⅱ</span></button>
-                        <button type="button" data-carousel-prev class="home-carousel-control" aria-label="Previous slide">←</button>
-                        <button type="button" data-carousel-next class="home-carousel-control" aria-label="Next slide">→</button>
-                    </div>
-                </div>
+                    @if (carouselSlides.Count > 1)
+                    {
+                        <button type="button" data-carousel-prev class="home-carousel-control home-carousel-prev" aria-label="Previous slide">‹</button>
+                        <button type="button" data-carousel-next class="home-carousel-control home-carousel-next" aria-label="Next slide">›</button>
+                        <div class="home-carousel-dots" aria-label="Choose a slide">
+                            @for (var i = 0; i < carouselSlides.Count; i++)
+                            {
+                                <button type="button" data-carousel-dot class="home-carousel-dot" aria-label="Go to slide @(i + 1)" aria-current="@(i == 0 ? "true" : "false")"></button>
+                            }
+                        </div>
+                        <button type="button" data-carousel-pause class="home-carousel-pause" aria-label="Pause slideshow" aria-pressed="false"><span data-carousel-pause-icon aria-hidden="true">Ⅱ</span></button>
+                    }
+                </section>
             }
-        </section>
+            @if (sideBanners.Count > 0)
+            {
+                <aside class="home-side-promotions" aria-label="More to explore">
+                    @foreach (var banner in sideBanners)
+                    {
+                        <a href="@(string.IsNullOrWhiteSpace(banner.LinkUrl) ? "/products" : banner.LinkUrl)" class="home-side-banner" data-home-side-banner="@banner.Placement">
+                            <PictureImage Src="@banner.Image" Alt="@banner.ImageAlt" Loading="eager" FetchPriority="low" PictureClass="block h-full w-full" Class="block h-full w-full object-cover" />
+                        </a>
+                    }
+                </aside>
+            }
+        </div>
     </div>
 }
 
