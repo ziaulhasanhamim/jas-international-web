@@ -2,14 +2,14 @@
 {
     <div class="mx-auto max-w-7xl px-4 pt-4 pb-2 sm:px-6 sm:pt-6 lg:px-8">
         <section data-carousel class="home-carousel" aria-roledescription="carousel" aria-label="Explore JAS International">
-            <div class="home-carousel-stage @(Slides.Any(s => s.HasText) ? "home-carousel-editorial" : "home-carousel-banner")">
+            <div class="home-carousel-stage @(Slides.Any(s => s.HasText && !s.IsFullWidth) ? "home-carousel-editorial" : "home-carousel-banner")">
                 @for (var i = 0; i < Slides.Count; i++)
                 {
                     var slide = Slides[i];
                     var active = i == 0;
                     var targetUrl = string.IsNullOrWhiteSpace(slide.LinkUrl) ? "/products" : slide.LinkUrl;
-                    <div data-carousel-slide class="home-carousel-slide @(active ? "is-active" : "")" role="group" aria-roledescription="slide" aria-label="@(i + 1) of @Slides.Count" aria-hidden="@(active ? "false" : "true")" inert="@(!active)">
-                        @if (slide.HasText)
+                    <div data-carousel-slide class="home-carousel-slide @(slide.IsFullWidth || !slide.HasText ? "home-carousel-full" : "") @(active ? "is-active" : "")" role="group" aria-roledescription="slide" aria-label="@(i + 1) of @Slides.Count" aria-hidden="@(active ? "false" : "true")" inert="@(!active)">
+                        @if (slide.HasText && !slide.IsFullWidth)
                         {
                             <div class="home-carousel-copy">
                                 @if (!string.IsNullOrWhiteSpace(slide.Eyebrow))
@@ -21,10 +21,10 @@
                                 <a href="@targetUrl" class="home-carousel-cta">@(string.IsNullOrWhiteSpace(slide.LinkText) ? "Explore the collection" : slide.LinkText)<span aria-hidden="true">↗</span></a>
                             </div>
                         }
-                        <a href="@targetUrl" class="home-carousel-image @(slide.HasText ? "" : "home-carousel-image-only")" tabindex="-1" aria-hidden="true">
+                        <a href="@targetUrl" class="home-carousel-image @(slide.HasText && !slide.IsFullWidth ? "" : "home-carousel-image-only")" tabindex="-1" aria-hidden="true">
                             <PictureImage Src="@slide.Image" Alt="@slide.ImageAlt" Loading="@(i == 0 ? "eager" : "lazy")" FetchPriority="@(i == 0 ? "high" : "low")" PictureClass="block h-full w-full" Class="block h-full w-full object-cover" />
                         </a>
-                        @if (!slide.HasText)
+                        @if (!slide.HasText || slide.IsFullWidth)
                         {
                             <a href="@targetUrl" class="sr-only">@slide.ImageAlt</a>
                         }

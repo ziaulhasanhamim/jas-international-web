@@ -128,6 +128,7 @@ public sealed class OptionEditForm
 
 public sealed class SlideEditForm
 {
+    public bool IsFullWidth { get; set; }
     public int Id { get; set; }
     [StringLength(200)]
     public string? Title { get; set; }

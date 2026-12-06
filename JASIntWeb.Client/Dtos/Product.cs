@@ -66,7 +66,7 @@ public sealed record CategoryLinkDto(int Id, string Name, string Slug, int? Pare
 }
 
 public sealed record CarouselSlideDto(int Id, string? Eyebrow, string? Title, string? Copy,
-    string Image, string ImageAlt, string? LinkUrl, string? LinkText)
+    string Image, string ImageAlt, string? LinkUrl, string? LinkText, bool IsFullWidth = false)
 {
     public bool HasText => !string.IsNullOrWhiteSpace(Eyebrow + Title + Copy);
 }

@@ -1222,6 +1222,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             SortOrder = (await db.CarouselSlides.MaxAsync(x => (int?)x.SortOrder) ?? -1) + 1
         }
         : (await db.CarouselSlides.SingleOrDefaultAsync(s => s.Id == input.Id)) ?? throw new InvalidOperationException("Carousel slide not found.");
+        s.IsFullWidth = input.IsFullWidth;
         s.Title = input.Title?.Trim();
         s.Eyebrow = input.Eyebrow?.Trim();
         s.Copy = input.Copy?.Trim();
@@ -1235,7 +1236,8 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             db.CarouselSlides.Add(s);
         }
         await db.SaveChangesAsync();
-        await cache.RemoveByTagAsync(CatalogService.TagSlides);
+        if (catalog is not null) await catalog.InvalidateSlidesCacheAsync();
+        else await cache.RemoveByTagAsync(CatalogService.TagSlides);
     }
 
     public async Task DeleteSlideAsync(int id)
@@ -1243,7 +1245,8 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         var slide = (await db.CarouselSlides.SingleOrDefaultAsync(s => s.Id == id)) ?? throw new InvalidOperationException("Carousel slide not found.");
         db.CarouselSlides.Remove(slide);
         await db.SaveChangesAsync();
-        await cache.RemoveByTagAsync(CatalogService.TagSlides);
+        if (catalog is not null) await catalog.InvalidateSlidesCacheAsync();
+        else await cache.RemoveByTagAsync(CatalogService.TagSlides);
     }
 
     public async Task ChangeRoleAsync(RoleEditForm input, int actorId)
@@ -1345,7 +1348,8 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
-        await cache.RemoveByTagAsync(CatalogService.TagSlides);
+        if (catalog is not null) await catalog.InvalidateSlidesCacheAsync();
+        else await cache.RemoveByTagAsync(CatalogService.TagSlides);
         await cache.RemoveByTagAsync(CatalogService.TagCategories);
         await cache.RemoveByTagAsync(CatalogService.TagSections);
     }

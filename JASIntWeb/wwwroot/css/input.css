@@ -846,3 +846,26 @@ form[data-submit-indication="true"][aria-busy="true"]:not([data-pending-cursor="
 .home-carousel-control:focus-visible,.home-carousel-tab:focus-visible,.home-carousel-cta:focus-visible{outline:2px solid #2563eb;outline-offset:4px}
 @media(prefers-reduced-motion:no-preference){.home-carousel-slide{transition:opacity 400ms ease-out,visibility 400ms}.home-carousel-cta,.home-carousel-control{transition:background-color 150ms ease-out,transform 150ms ease-out}.home-carousel-cta:active,.home-carousel-control:active{transform:scale(.96)}}
 @media(max-width:767px){.home-carousel-editorial{height:570px}.home-carousel-slide{grid-template-columns:1fr;grid-template-rows:320px 250px}.home-carousel-copy{padding:28px}.home-carousel-copy h2{font-size:34px;max-width:330px}.home-carousel-eyebrow{margin-bottom:14px}.home-carousel-description{margin-top:14px;font-size:14px;line-height:1.65}.home-carousel-cta{margin-top:20px;padding:11px 18px}.home-carousel-controls{padding:8px 10px;gap:4px}.home-carousel-tabs{gap:10px}.home-carousel-tab{font-size:11px;gap:4px}.home-carousel-number{display:none}.home-carousel-arrows{gap:3px}.home-carousel-control{width:36px;height:44px;font-size:18px;border:none}.home-carousel-banner .home-carousel-slide{display:block}}
+
+/* Banner artwork can use the entire stage, including in a mixed slide set. */
+.home-carousel-full{display:block}
+.home-carousel-full .home-carousel-image img{object-fit:contain}
+.home-carousel-tab{position:relative;border-bottom:none;padding-bottom:3px}
+.home-carousel-tab::before,.home-carousel-tab::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;transform-origin:left}
+.home-carousel-tab[aria-current=true]::before{background:#d8ddd9}
+.home-carousel-tab[aria-current=true]::after{background:#17212d;transform:scaleX(0);animation:carousel-countdown 6s linear forwards;animation-play-state:paused}
+.home-carousel[data-carousel-playing=true] .home-carousel-tab[aria-current=true]::after{animation-play-state:running}
+@keyframes carousel-countdown{to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.home-carousel-tab[aria-current=true]::after{animation:none;transform:scaleX(1)}}
+@media(min-width:768px){.home-carousel-slide:nth-child(even) .home-carousel-copy{background:#eef1ed}.home-carousel-copy h2{font-size:clamp(32px,3.4vw,48px)}.home-carousel-eyebrow{display:flex;align-items:center;gap:10px}.home-carousel-eyebrow::before{content:"";width:20px;height:1px;background:currentColor}}
+
+/* Stronger campaign typography and a compact, tactile shopping action. */
+.home-carousel-copy{padding:clamp(28px,4vw,56px)}
+.home-carousel-eyebrow{display:inline-flex;align-items:center;width:fit-content;padding:6px 11px;border-radius:999px;border:1px solid #ccd5e5;background:#eef3fb;color:#36517a;font-size:11px;font-weight:650;letter-spacing:.11em;margin-bottom:20px}
+.home-carousel-eyebrow::before{display:none}
+.home-carousel-copy h2{font-size:clamp(34px,3.8vw,52px);font-weight:700;letter-spacing:-.055em;line-height:1.04}
+.home-carousel-description{color:#586371;line-height:1.7;margin-top:18px}
+.home-carousel-cta{padding:7px 7px 7px 21px;gap:24px;min-height:50px;border-radius:999px;background:#244fd8;box-shadow:0 3px 8px #244fd814;font-size:14px;letter-spacing:-.01em;margin-top:24px}
+.home-carousel-cta span{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#ffffff;color:#244fd8;font-size:20px;font-weight:400}
+.home-carousel-cta:hover{background:#1c3fab}
+@media(max-width:767px){.home-carousel-copy{padding:27px}.home-carousel-copy h2{font-size:36px;max-width:330px}.home-carousel-eyebrow{margin-bottom:15px;padding:4px 9px;font-size:10px}.home-carousel-description{margin-top:14px}.home-carousel-cta{margin-top:18px;min-height:46px;padding:6px 6px 6px 18px}.home-carousel-cta span{width:32px;height:32px}}

@@ -1,6 +1,6 @@
 // Slide rotation, swipe handling and listener cleanup.
 
-const AUTO_ROTATE_DELAY_MS = 8000;
+const AUTO_ROTATE_DELAY_MS = 6000;
 const SWIPE_THRESHOLD_PX = 40;
 const activeCarousels = new Map();
 
@@ -18,7 +18,6 @@ function createCarousel(root) {
     let timer = null;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let paused = motion.matches;
-    let hovering = false;
     let focused = false;
     const pauseBtn = root.querySelector('[data-carousel-pause]');
     function updatePauseButton() {
@@ -44,6 +43,7 @@ function createCarousel(root) {
     }
 
     function stopTimer() {
+        root.setAttribute('data-carousel-playing', 'false');
         if (timer !== null) {
             clearInterval(timer);
             timer = null;
@@ -52,7 +52,8 @@ function createCarousel(root) {
 
     function startTimer() {
         stopTimer();
-        if (paused || hovering || focused || document.hidden) return;
+        if (paused || focused || document.hidden) return;
+        root.setAttribute('data-carousel-playing', 'true');
         timer = setInterval(() => {
             showSlide(currentIndex + 1);
         }, AUTO_ROTATE_DELAY_MS);
@@ -77,14 +78,16 @@ function createCarousel(root) {
 
     pauseBtn?.addEventListener('click', () => {
         paused = !paused;
+        if (!paused) focused = false;
         updatePauseButton();
         startTimer();
     }, { signal });
-    root.addEventListener('mouseenter', () => { hovering = true; stopTimer(); }, { signal });
-    root.addEventListener('mouseleave', () => { hovering = false; startTimer(); }, { signal });
-    root.addEventListener('focusin', () => { focused = true; stopTimer(); }, { signal });
+    root.addEventListener('focusin', event => {
+        focused = event.target.matches?.(':focus-visible') ?? false;
+        startTimer();
+    }, { signal });
     root.addEventListener('focusout', event => {
-        focused = root.contains(event.relatedTarget);
+        focused = root.contains(event.relatedTarget) && (event.relatedTarget?.matches?.(':focus-visible') ?? false);
         startTimer();
     }, { signal });
     document.addEventListener('visibilitychange', startTimer, { signal });
@@ -103,6 +106,8 @@ function createCarousel(root) {
         }
         stopTimer();
     }, { passive: true, signal });
+
+    root.addEventListener('touchcancel', startTimer, { passive: true, signal });
 
     root.addEventListener('touchend', event => {
         const touch = event.changedTouches?.[0];

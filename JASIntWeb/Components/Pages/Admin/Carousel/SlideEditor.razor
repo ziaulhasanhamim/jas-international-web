@@ -38,11 +38,19 @@ else
             <ValidationSummary />
             <input type="hidden" name="Input.Id" value="@Id" />
 
+            <label class="shop-label">
+                Slide layout
+                <InputSelect @bind-Value="Input!.IsFullWidth" class="shop-input">
+                    <option value="false">Text beside image</option>
+                    <option value="true">Full-width banner — image only</option>
+                </InputSelect>
+                <span class="admin-help">Full-width banners fill the carousel without a text column. Existing title and copy are kept for switching back.</span>
+            </label>
             <AdminSingleImageUpload
                 FieldName="Input.Image"
                 Value="@Input!.Image"
                 Label="Slide Banner Image"
-                HelpText="With a title: landscape product photo (3:2). Without text: full-width banner (16:5). WEBP, JPG or PNG, max 10MB."
+                HelpText="Text beside image: 3:2 product photo. Full-width: 1920 × 600 px banner; keep text within the artwork readable on phones. WEBP, JPG or PNG, max 10MB."
                 Aspect="banner"
             />
 
@@ -118,6 +126,7 @@ else
         Input = new()
         {
             Id = s.Id,
+            IsFullWidth = s.IsFullWidth,
             Title = s.Title,
             Eyebrow = s.Eyebrow,
             Copy = s.Copy,

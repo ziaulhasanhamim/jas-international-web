@@ -53,4 +53,44 @@ public class HomeCarouselIntegrationTests : JasIntegrationTestBase
         await (featured >= 0 && arrivals > featured).Should().BeTrue();
     }
 
+    [Test]
+    public async Task Carousel_FullWidthLayout_PersistsAndRendersWithoutTextColumn()
+    {
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.CarouselSlides.RemoveRange(db.CarouselSlides);
+            await db.SaveChangesAsync();
+            var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+            var input = new JASIntWeb.Client.Dtos.SlideEditForm
+            {
+                Title = "Artwork title kept for editing", Copy = "Copy kept for switching back",
+                Image = "/jas-og-card.webp", Alt = "Full campaign artwork", Link = "/products", Active = true
+            };
+            await admin.SaveSlideAsync(input);
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+            var before = (await catalog.SlidesAsync()).Single();
+            await before.IsFullWidth.Should().BeFalse();
+            input.Id = before.Id;
+            input.IsFullWidth = true;
+            await admin.SaveSlideAsync(input);
+            var after = (await catalog.SlidesAsync()).Single();
+            await after.IsFullWidth.Should().BeTrue();
+            await after.Title.Should().BeEqualTo(input.Title);
+            db.ChangeTracker.Clear();
+            await (await db.CarouselSlides.FindAsync(input.Id))!.IsFullWidth.Should().BeTrue();
+        }
+        using var client = AnonymousClient;
+        var html = await client.GetStringAsync("/");
+        await html.Should().Contain("home-carousel-banner");
+        await html.Should().Contain("home-carousel-full");
+        await html.Should().Contain("Full campaign artwork</a>");
+        await html.Should().NotContain("home-carousel-copy");
+        await html.Should().NotContain("Artwork title kept for editing</h2>");
+        using var adminClient = AdminClient;
+        var editor = await adminClient.GetStringAsync("/admin/carousel/new");
+        await editor.Should().Contain("Full-width banner");
+        await editor.Should().Contain("name=\"Input.IsFullWidth\"");
+    }
+
 }

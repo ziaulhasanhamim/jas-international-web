@@ -156,7 +156,7 @@ public sealed class CatalogService(
                     .OrderBy(s => s.SortOrder)
                     .ThenBy(s => s.Id)
                     .Select(s => new CarouselSlideDto(s.Id, s.Eyebrow, s.Title, s.Copy, s.ImageUrl,
-                        s.ImageAlt, s.LinkUrl, s.LinkText))
+                        s.ImageAlt, s.LinkUrl, s.LinkText, s.IsFullWidth))
                     .ToListAsync(ct);
             },
             options: StandardOptions,

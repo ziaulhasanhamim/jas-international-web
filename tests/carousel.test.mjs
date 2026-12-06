@@ -7,6 +7,7 @@ class Element extends EventTarget {
     classList = { toggle: (key, on) => on ? this.classes.add(key) : this.classes.delete(key) };
     setAttribute(key, value) { this.attrs[key] = value; }
     querySelector(selector) { return this.children?.[selector] ?? null; }
+    matches() { return true; }
     contains(target) { return target === this; }
 }
 function fixture(reduced = false, count = 3) {
@@ -64,5 +65,37 @@ test('reduced motion starts paused and cleanup removes controls listeners', () =
         cleanupCarousel();
         f.next.dispatchEvent(new Event('click'));
         assert.equal(f.slides[0].inert, false);
+    } finally { f.cleanup(); }
+});
+
+test('hover and pointer focus do not stall automatic rotation', () => {
+    const f = fixture();
+    try {
+        f.root.matches = () => false;
+        f.root.dispatchEvent(new Event('mouseenter'));
+        f.root.dispatchEvent(new Event('focusin'));
+        assert.equal(f.active(), true);
+        f.tick();
+        assert.equal(f.dots[1].attrs['aria-current'], 'true');
+        const movedFocus = new Event('focusout');
+        Object.defineProperty(movedFocus, 'relatedTarget', {value: f.root});
+        f.root.dispatchEvent(movedFocus);
+        f.root.dispatchEvent(new Event('focusin'));
+        f.next.dispatchEvent(new Event('click'));
+        assert.equal(f.active(), true);
+        f.tick();
+        assert.equal(f.dots[0].attrs['aria-current'], 'true');
+        assert.equal(f.root.attrs['data-carousel-playing'], 'true');
+    } finally { f.cleanup(); }
+});
+test('explicit play resumes rotation even while a control keeps focus', () => {
+    const f = fixture();
+    try {
+        f.root.dispatchEvent(new Event('focusin'));
+        f.pause.dispatchEvent(new Event('click'));
+        f.pause.dispatchEvent(new Event('click'));
+        assert.equal(f.active(), true);
+        f.tick();
+        assert.equal(f.dots[1].attrs['aria-current'], 'true');
     } finally { f.cleanup(); }
 });
