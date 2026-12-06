@@ -1,84 +1,56 @@
 @if (Slides.Count > 0)
 {
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-2">
-        <section
-            data-carousel
-            class="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-100 outline-1 -outline-offset-1 outline-black/10 shadow-xs group select-none aspect-[16/5] w-full touch-pan-y"
-            aria-roledescription="carousel"
-            aria-label="Featured promotions"
-        >
-            <!-- Keep the stage height fixed across slides. -->
-            <div class="absolute inset-0 overflow-hidden">
+    <div class="mx-auto max-w-7xl px-4 pt-4 pb-2 sm:px-6 sm:pt-6 lg:px-8">
+        <section data-carousel class="home-carousel" aria-roledescription="carousel" aria-label="Explore JAS International">
+            <div class="home-carousel-stage @(Slides.Any(s => s.HasText) ? "home-carousel-editorial" : "home-carousel-banner")">
                 @for (var i = 0; i < Slides.Count; i++)
                 {
                     var slide = Slides[i];
                     var active = i == 0;
                     var targetUrl = string.IsNullOrWhiteSpace(slide.LinkUrl) ? "/products" : slide.LinkUrl;
-                    <div
-                        data-carousel-slide
-                        class="absolute inset-0 transition-opacity duration-700 ease-in-out
-                            @(active ? "opacity-100 z-10" : "pointer-events-none opacity-0 z-0")"
-                        role="group"
-                        aria-roledescription="slide"
-                        aria-hidden="@(!active)"
-                    >
-                        <a href="@targetUrl" class="block h-full w-full relative" title="@slide.ImageAlt">
-                            <PictureImage
-                                Src="@slide.Image"
-                                Alt="@slide.ImageAlt"
-                                Loading="@(i == 0 ? "eager" : "lazy")"
-                                FetchPriority="@(i == 0 ? "high" : "low")"
-                                Decoding="async"
-                                PictureClass="block h-full w-full"
-                                Class="block h-full w-full object-cover"
-                            />
+                    <div data-carousel-slide class="home-carousel-slide @(active ? "is-active" : "")" role="group" aria-roledescription="slide" aria-label="@(i + 1) of @Slides.Count" aria-hidden="@(active ? "false" : "true")" inert="@(!active)">
+                        @if (slide.HasText)
+                        {
+                            <div class="home-carousel-copy">
+                                @if (!string.IsNullOrWhiteSpace(slide.Eyebrow))
+                                {
+                                    <p class="home-carousel-eyebrow">@slide.Eyebrow</p>
+                                }
+                                <h2>@slide.Title</h2>
+                                <p class="home-carousel-description">@slide.Copy</p>
+                                <a href="@targetUrl" class="home-carousel-cta">@(string.IsNullOrWhiteSpace(slide.LinkText) ? "Explore the collection" : slide.LinkText)<span aria-hidden="true">↗</span></a>
+                            </div>
+                        }
+                        <a href="@targetUrl" class="home-carousel-image @(slide.HasText ? "" : "home-carousel-image-only")" tabindex="-1" aria-hidden="true">
+                            <PictureImage Src="@slide.Image" Alt="@slide.ImageAlt" Loading="@(i == 0 ? "eager" : "lazy")" FetchPriority="@(i == 0 ? "high" : "low")" PictureClass="block h-full w-full" Class="block h-full w-full object-cover" />
                         </a>
+                        @if (!slide.HasText)
+                        {
+                            <a href="@targetUrl" class="sr-only">@slide.ImageAlt</a>
+                        }
                     </div>
                 }
             </div>
-
-            <button
-                type="button"
-                data-carousel-prev
-                class="absolute left-3.5 top-1/2 -translate-y-1/2 z-20 flex size-9 sm:size-11 items-center justify-center rounded-full bg-white/80 hover:bg-white text-slate-800 shadow-md backdrop-blur-xs transition opacity-0 group-hover:opacity-100 cursor-pointer active:scale-95"
-                aria-label="Previous slide"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" class="size-4 sm:size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                </svg>
-            </button>
-            <button
-                type="button"
-                data-carousel-next
-                class="absolute right-3.5 top-1/2 -translate-y-1/2 z-20 flex size-9 sm:size-11 items-center justify-center rounded-full bg-white/80 hover:bg-white text-slate-800 shadow-md backdrop-blur-xs transition opacity-0 group-hover:opacity-100 cursor-pointer active:scale-95"
-                aria-label="Next slide"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" class="size-4 sm:size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" />
-                </svg>
-            </button>
-
-            <div class="absolute inset-x-0 bottom-3.5 z-20 flex items-center justify-center gap-1.5 sm:gap-2 pointer-events-auto" role="tablist" aria-label="Slides">
-                @for (var idx = 0; idx < Slides.Count; idx++)
-                {
-                    var slideIdx = idx;
-                    <button
-                        type="button"
-                        data-carousel-dot
-                        class="h-2 rounded-full transition-all duration-300 cursor-pointer
-                               @(slideIdx == 0 ? "w-6 sm:w-7 bg-slate-900 shadow-xs" : "w-2 bg-slate-400/60 hover:bg-slate-700")"
-                        aria-label="Go to slide @(idx + 1)"
-                        aria-selected="@(slideIdx == 0)"
-                    >
-                    </button>
-                }
-            </div>
+            @if (Slides.Count > 1)
+            {
+                <div class="home-carousel-controls">
+                    <div class="home-carousel-tabs" aria-label="Choose a slide">
+                        @for (var i = 0; i < Slides.Count; i++)
+                        {
+                            <button type="button" data-carousel-dot class="home-carousel-tab" aria-label="Go to slide @(i + 1)" aria-current="@(i == 0 ? "true" : "false")"><span class="home-carousel-number">@((i + 1).ToString("00"))</span><span>@(string.IsNullOrWhiteSpace(Slides[i].Eyebrow) ? $"Slide {i + 1}" : Slides[i].Eyebrow)</span></button>
+                        }
+                    </div>
+                    <div class="home-carousel-arrows">
+                        <button type="button" data-carousel-pause class="home-carousel-control" aria-label="Pause slideshow" aria-pressed="false"><span data-carousel-pause-icon aria-hidden="true">Ⅱ</span></button>
+                        <button type="button" data-carousel-prev class="home-carousel-control" aria-label="Previous slide">←</button>
+                        <button type="button" data-carousel-next class="home-carousel-control" aria-label="Next slide">→</button>
+                    </div>
+                </div>
+            }
         </section>
     </div>
 }
 
-@code
-{
-    [Parameter]
-    public List<CarouselSlideDto> Slides { get; set; } = [];
+@code {
+    [Parameter] public List<CarouselSlideDto> Slides { get; set; } = [];
 }

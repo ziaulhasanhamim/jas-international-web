@@ -819,3 +819,30 @@ form[data-submit-indication="true"][aria-busy="true"]:not([data-pending-cursor="
         margin: 1rem;
     }
 }
+
+/* Homepage stories: editable typography beside quiet product photography. */
+.home-carousel{overflow:hidden;border-radius:1.25rem;background:#f5f3ee;border:1px solid #e9e6df;color:#17212d}
+.home-carousel-stage{position:relative;overflow:hidden}
+.home-carousel-editorial{height:480px}
+.home-carousel-banner{aspect-ratio:16/5}
+.home-carousel-slide{position:absolute;inset:0;display:grid;grid-template-columns:46% 54%;opacity:0;pointer-events:none;visibility:hidden}
+.home-carousel-slide.is-active{opacity:1;pointer-events:auto;visibility:visible;z-index:1}
+.home-carousel-copy{padding:48px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.home-carousel-eyebrow{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#66705f;margin-bottom:22px}
+.home-carousel-copy h2{font-size:clamp(32px,3.4vw,46px);line-height:1.08;letter-spacing:-.04em;font-weight:600;max-width:420px;text-wrap:balance}
+.home-carousel-description{font-size:15px;line-height:1.75;color:#56616a;margin-top:20px;max-width:350px;text-wrap:pretty}
+.home-carousel-cta{display:inline-flex;align-items:center;gap:30px;padding:13px 20px;margin-top:28px;border-radius:8px;background:#17212d;color:white;font-size:14px;font-weight:600}
+.home-carousel-cta:hover{background:#303e4b}
+.home-carousel-image{display:block;min-width:0;height:100%;overflow:hidden}
+.home-carousel-image-only{position:absolute;inset:0}
+.home-carousel-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px;border-top:1px solid #e2dfd8;background:#faf9f6}
+.home-carousel-tabs{display:flex;gap:24px;min-width:0}
+.home-carousel-tab{display:flex;align-items:center;gap:9px;min-height:44px;color:#707873;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;padding:0 3px}
+.home-carousel-tab[aria-current=true]{color:#17212d;border-color:#17212d}
+.home-carousel-number{font-size:10px;font-variant-numeric:tabular-nums;opacity:.6}
+.home-carousel-arrows{display:flex;gap:5px;flex-shrink:0}
+.home-carousel-control{display:grid;place-items:center;width:44px;height:44px;border:1px solid #dedfd9;border-radius:50%;font-size:20px;cursor:pointer;background:transparent}
+.home-carousel-control:hover{background:#ecece6}
+.home-carousel-control:focus-visible,.home-carousel-tab:focus-visible,.home-carousel-cta:focus-visible{outline:2px solid #2563eb;outline-offset:4px}
+@media(prefers-reduced-motion:no-preference){.home-carousel-slide{transition:opacity 400ms ease-out,visibility 400ms}.home-carousel-cta,.home-carousel-control{transition:background-color 150ms ease-out,transform 150ms ease-out}.home-carousel-cta:active,.home-carousel-control:active{transform:scale(.96)}}
+@media(max-width:767px){.home-carousel-editorial{height:570px}.home-carousel-slide{grid-template-columns:1fr;grid-template-rows:320px 250px}.home-carousel-copy{padding:28px}.home-carousel-copy h2{font-size:34px;max-width:330px}.home-carousel-eyebrow{margin-bottom:14px}.home-carousel-description{margin-top:14px;font-size:14px;line-height:1.65}.home-carousel-cta{margin-top:20px;padding:11px 18px}.home-carousel-controls{padding:8px 10px;gap:4px}.home-carousel-tabs{gap:10px}.home-carousel-tab{font-size:11px;gap:4px}.home-carousel-number{display:none}.home-carousel-arrows{gap:3px}.home-carousel-control{width:36px;height:44px;font-size:18px;border:none}.home-carousel-banner .home-carousel-slide{display:block}}

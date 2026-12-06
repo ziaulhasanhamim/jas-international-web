@@ -1,6 +1,6 @@
 // Slide rotation, swipe handling and listener cleanup.
 
-const AUTO_ROTATE_DELAY_MS = 5000;
+const AUTO_ROTATE_DELAY_MS = 8000;
 const SWIPE_THRESHOLD_PX = 40;
 const activeCarousels = new Map();
 
@@ -16,6 +16,17 @@ function createCarousel(root) {
 
     let currentIndex = 0;
     let timer = null;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let paused = motion.matches;
+    let hovering = false;
+    let focused = false;
+    const pauseBtn = root.querySelector('[data-carousel-pause]');
+    function updatePauseButton() {
+        pauseBtn?.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
+        pauseBtn?.setAttribute('aria-pressed', String(paused));
+        const icon = pauseBtn?.querySelector('[data-carousel-pause-icon]');
+        if (icon) icon.textContent = paused ? '▷' : 'Ⅱ';
+    }
     const abortController = new AbortController();
     const { signal } = abortController;
 
@@ -24,25 +35,12 @@ function createCarousel(root) {
         currentIndex = ((targetIndex % count) + count) % count;
 
         slides.forEach((slide, idx) => {
-            const isTarget = idx === currentIndex;
-            slide.classList.toggle('opacity-100', isTarget);
-            slide.classList.toggle('z-10', isTarget);
-            slide.classList.toggle('opacity-0', !isTarget);
-            slide.classList.toggle('pointer-events-none', !isTarget);
-            slide.classList.toggle('z-0', !isTarget);
-            slide.setAttribute('aria-hidden', String(!isTarget));
+            const active = idx === currentIndex;
+            slide.classList.toggle('is-active', active);
+            slide.setAttribute('aria-hidden', String(!active));
+            slide.inert = !active;
         });
-
-        dots.forEach((dot, idx) => {
-            const isTarget = idx === currentIndex;
-            dot.classList.toggle('w-6', isTarget);
-            dot.classList.toggle('sm:w-7', isTarget);
-            dot.classList.toggle('bg-slate-900', isTarget);
-            dot.classList.toggle('shadow-xs', isTarget);
-            dot.classList.toggle('w-2', !isTarget);
-            dot.classList.toggle('bg-slate-400/60', !isTarget);
-            dot.setAttribute('aria-selected', String(isTarget));
-        });
+        dots.forEach((dot, idx) => dot.setAttribute('aria-current', String(idx === currentIndex)));
     }
 
     function stopTimer() {
@@ -54,6 +52,7 @@ function createCarousel(root) {
 
     function startTimer() {
         stopTimer();
+        if (paused || hovering || focused || document.hidden) return;
         timer = setInterval(() => {
             showSlide(currentIndex + 1);
         }, AUTO_ROTATE_DELAY_MS);
@@ -76,8 +75,22 @@ function createCarousel(root) {
         }, { signal });
     });
 
-    root.addEventListener('mouseenter', stopTimer, { signal });
-    root.addEventListener('mouseleave', startTimer, { signal });
+    pauseBtn?.addEventListener('click', () => {
+        paused = !paused;
+        updatePauseButton();
+        startTimer();
+    }, { signal });
+    root.addEventListener('mouseenter', () => { hovering = true; stopTimer(); }, { signal });
+    root.addEventListener('mouseleave', () => { hovering = false; startTimer(); }, { signal });
+    root.addEventListener('focusin', () => { focused = true; stopTimer(); }, { signal });
+    root.addEventListener('focusout', event => {
+        focused = root.contains(event.relatedTarget);
+        startTimer();
+    }, { signal });
+    document.addEventListener('visibilitychange', startTimer, { signal });
+    motion.addEventListener('change', event => {
+        if (event.matches) { paused = true; updatePauseButton(); startTimer(); }
+    }, { signal });
 
     let touchStartX = 0;
     let touchStartY = 0;
@@ -103,6 +116,8 @@ function createCarousel(root) {
         startTimer();
     }, { passive: true, signal });
 
+    updatePauseButton();
+    showSlide(0);
     startTimer();
 
     return {
