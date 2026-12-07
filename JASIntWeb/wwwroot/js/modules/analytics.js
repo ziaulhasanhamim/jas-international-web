@@ -58,8 +58,9 @@ export function getVisitorId() {
     let vid = readStorage(VID_KEY);
     if (!vid) {
         vid = generateId('vid');
-        writeStorage(VID_KEY, vid, 365);
     }
+    // Repair a missing cookie when the ID survived in local storage. Checkout needs the same identity.
+    writeStorage(VID_KEY, vid, 365);
     cachedVid = vid;
     return vid;
 }

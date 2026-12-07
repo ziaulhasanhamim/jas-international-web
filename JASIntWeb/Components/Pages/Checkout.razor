@@ -1500,7 +1500,7 @@
             await using (var tracking = new JASIntWeb.Services.Analytics.CheckoutJourneyInterop(JS))
             {
                 var identity = await tracking.ReadIdentityAsync();
-                checkoutRequest.TrackingAllowed = identity is not null;
+                checkoutRequest.TrackingAllowed = identity?.Allowed;
                 checkoutRequest.TrackingVisitorId = identity?.VisitorId;
                 checkoutRequest.TrackingSessionId = identity?.SessionId;
             }

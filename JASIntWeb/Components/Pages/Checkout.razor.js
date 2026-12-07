@@ -5,6 +5,6 @@ export function trackCheckout(eventName, detail) {
 }
 
 export function readIdentity() {
-    if (document.cookie.split('; ').includes('jas_cookie_consent=essential')) return null;
-    return { visitorId: getVisitorId(), sessionId: getSessionId() };
+    if (document.cookie.split('; ').includes('jas_cookie_consent=essential')) return { allowed: false };
+    return { visitorId: getVisitorId(), sessionId: getSessionId(), allowed: true };
 }

@@ -13,7 +13,7 @@ async function setup(path = '/checkout') {
         set cookie(value) { const [pair] = value.split(';'); const i = pair.indexOf('='); cookies.set(pair.slice(0, i), pair.slice(i + 1)); } };
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { sendBeacon: (_, json) => { sent.push(JSON.parse(json)); return true; } } });
     const module = await import(`../JASIntWeb/wwwroot/js/modules/analytics.js?test=${Math.random()}`);
-    return { module, cookies, sent };
+    return { module, cookies, storage, sent };
 }
 
 test('checkout page is counted once, while heartbeats reuse page ID and events stay separate', async () => {
@@ -40,4 +40,24 @@ test('declining tracking stops browser events immediately and private receipt to
     module.reportUnload();
     module.trackJourneyEvent('checkout_submit');
     assert.equal(sent.length, count);
+});
+
+test('a visitor ID retained in local storage repairs its checkout cookie', async () => {
+    const { module, cookies, storage, sent } = await setup();
+    storage.set('jas_vid', 'vid_existing_browser');
+    module.trackPageView();
+    assert.equal(sent.find(x => x.eventName === 'page_view').vid, 'vid_existing_browser');
+    assert.equal(cookies.get('jas_vid'), 'vid_existing_browser');
+});
+
+test('checkout identity distinguishes explicit opt-out from a missing interop result', async () => {
+    const { cookies } = await setup();
+    const { readFile } = await import('node:fs/promises');
+    const source = await readFile(new URL('../JASIntWeb/Components/Pages/Checkout.razor.js', import.meta.url), 'utf8');
+    const isolated = source.replace(/^import[^\n]+\n/, "const getVisitorId = () => 'browser'; const getSessionId = () => 'session'; const trackJourneyEvent = () => {};\n");
+    const checkout = await import('data:text/javascript;base64,' + Buffer.from(isolated).toString('base64'));
+    cookies.set('jas_cookie_consent', 'essential');
+    assert.deepEqual(checkout.readIdentity(), {allowed: false});
+    cookies.set('jas_cookie_consent', 'all');
+    assert.deepEqual(checkout.readIdentity(), {visitorId: 'browser', sessionId: 'session', allowed: true});
 });

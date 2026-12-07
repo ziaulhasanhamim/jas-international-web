@@ -27,7 +27,7 @@ public sealed class CheckoutJourneyInterop(IJSRuntime js) : IAsyncDisposable
         catch (OperationCanceledException) { return null; }
         catch (InvalidOperationException) { return null; }
     }
-    public sealed record JourneyIdentity(string VisitorId, string SessionId);
+    public sealed record JourneyIdentity(string? VisitorId, string? SessionId, bool Allowed = true);
     public async ValueTask DisposeAsync()
     {
         try { if (module is not null) await module.DisposeAsync(); }

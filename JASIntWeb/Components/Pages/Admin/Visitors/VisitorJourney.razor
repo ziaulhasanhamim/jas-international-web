@@ -12,12 +12,14 @@
 @if (OrderId.HasValue) { <a href="@($"/admin/orders/{OrderId}")" class="text-blue-700 underline text-sm mb-4 inline-block">Back to order #@OrderId</a> }
 @if (logs.Count == 0)
 {
-    <section class="shop-panel mb-6">No linked tracking history was found. The visit may not have been captured, tracking may have been declined, or the retention period may have ended.</section>
+    <section class="shop-panel mb-6"><p class="font-semibold">No linked tracking history was found.</p><p class="mt-2 text-sm text-slate-600">@(journeyNotice ?? "The visit may not have been captured, tracking may have been declined, or the retention period may have ended.")</p></section>
     <VisitorCartDetails Cart="currentCart" />
 }
 else
 {
     <section class="shop-panel mb-6 space-y-3">
+        @if (linkBasis is not null) { <p class="text-sm font-semibold">Linked by: @linkBasis</p> }
+        @if (journeyNotice is not null) { <p class="text-sm rounded-lg bg-amber-50 p-3 text-amber-800">@journeyNotice</p> }
         @if (identityUserId is int accountId)
         {
             <p class="font-semibold">Signed-in customer · User #@accountId</p>
@@ -28,7 +30,7 @@ else
         <p class="text-sm text-slate-600">Most recent browser ID: <span class="font-mono">@logs[0].VisitorId</span></p>
         <p class="text-sm text-slate-600">Activity can be incomplete when cookies are cleared, consent is declined, or a device changes. IP addresses do not prove identity. Only activity on this store and clicked outbound destinations are available.</p>
         <a class="text-blue-700 underline text-sm" href="@RefreshUrl">Refresh journey</a>
-        @if (logs.Count == 1000) { <p class="text-amber-700 text-sm">Showing the latest 1,000 events. Earlier retained activity may exist.</p> }
+        @if (logs.Count >= 1000) { <p class="text-amber-700 text-sm">Showing up to the latest 1,000 events and the selected order confirmation. Earlier retained activity may exist.</p> }
     </section>
     <VisitorCartDetails Cart="currentCart" />
     @foreach (var visit in logs.GroupBy(x => new { x.VisitorId, x.SessionId }).OrderByDescending(g => g.Max(x => x.Timestamp)))
@@ -63,6 +65,7 @@ else
     [Parameter] public int? OrderId { get; set; }
     private List<VisitorLog> logs = [];
     private VisitorCart? currentCart;
+    private string? linkBasis, journeyNotice;
     private int? identityUserId;
     private string RefreshUrl => OrderId.HasValue ? $"/admin/visitors/order/{OrderId}" : identityUserId.HasValue ? $"/admin/visitors/user/{identityUserId}" : $"/admin/visitors/{Id}";
     private VisitorLog Profile => logs.FirstOrDefault(x => x.EventName == "page_view") ?? logs[0];
@@ -70,6 +73,8 @@ else
     {
         var journey = await Journeys.LoadAsync(Id, UserId, OrderId);
         logs = journey.Events;
+        linkBasis = journey.LinkBasis;
+        journeyNotice = journey.Notice;
         currentCart = journey.CurrentCart;
         identityUserId = journey.UserId;
     }

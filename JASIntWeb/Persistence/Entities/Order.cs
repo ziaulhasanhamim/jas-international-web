@@ -15,6 +15,16 @@ public class Order : AuditableEntity
     public Guid CheckoutToken { get; set; } = Guid.NewGuid();
     public int? UserId { get; set; }
     public User? User { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? TrackingAllowed { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? TrackingVisitorId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? TrackingSessionId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? TrackingCartId { get; set; }
     public required OrderStatus Status { get; set; }
     public DateTimeOffset? DeliveredAt { get; set; }
     public required int DeliveryAddressId { get; set; }

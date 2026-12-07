@@ -19,6 +19,18 @@ public sealed class VisitorTrackingRetentionService(
             if (ids.Count == 0) break;
             total += await db.VisitorLogs.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(ct);
         }
+        // Order links are analytics identifiers too; retain the business order, expire only its tracking keys.
+        for (var batch = 0; batch < 10; batch++)
+        {
+            var ids = await db.Orders.Where(x => x.CreatedAt < cutoff
+                && (x.TrackingVisitorId != null || x.TrackingSessionId != null || x.TrackingCartId != null))
+                .OrderBy(x => x.CreatedAt).Select(x => x.Id).Take(1000).ToListAsync(ct);
+            if (ids.Count == 0) break;
+            await db.Orders.Where(x => ids.Contains(x.Id)).ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.TrackingVisitorId, (string?)null)
+                .SetProperty(x => x.TrackingSessionId, (string?)null)
+                .SetProperty(x => x.TrackingCartId, (int?)null), ct);
+        }
         return total;
     }
 
