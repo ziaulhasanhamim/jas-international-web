@@ -34,11 +34,10 @@
 <!-- Hero Carousel -->
 <HeroCarousel Slides="slides" />
 
-    <!-- Trust Bar Strip directly below Hero Carousel -->
-    <TrustBar />
-
-    <!-- Shop by Category Grid -->
-    <CategoryGrid Categories="categories" />
+    <div class="home-discovery">
+        <div class="home-discovery-trust"><TrustBar /></div>
+        <CategoryGrid Categories="categories" />
+    </div>
 
     <!-- Dynamic Configured Homepage Sections (Configurable via Admin) -->
     @if (customSections.Count > 0)

@@ -852,4 +852,21 @@ form[data-submit-indication="true"][aria-busy="true"]:not([data-pending-cursor="
 .home-carousel a:focus-visible,.home-carousel button:focus-visible,.home-side-banner:focus-visible{outline:2px solid #2454d7;outline-offset:-3px}
 @media(prefers-reduced-motion:no-preference){.home-carousel-slide{transition:opacity 450ms ease-out,visibility 450ms}.home-carousel-control::before{transition:background-color 150ms ease-out}}
 @media(max-width:767px){.home-carousel-control{display:none}.home-promo-grid.has-side-banners{grid-template-columns:1fr}.home-side-promotions{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;gap:12px}.home-side-banner{aspect-ratio:2/1}.home-carousel-description{display:none}.home-carousel-copy{padding:20px}.home-carousel-copy h2{font-size:24px}.home-carousel-eyebrow{font-size:8px;margin-bottom:8px}.home-carousel-cta{font-size:11px;margin-top:12px}.home-carousel-dots{bottom:5px}.home-carousel-pause{bottom:5px}}
-@media(max-width:479px){.home-side-promotions,.home-promo-grid:not(.has-side-banners) .home-side-promotions{grid-template-columns:1fr}.home-promo-grid{gap:12px}}
+@media(max-width:767px){
+    .home-promo-grid{gap:10px}
+    .home-side-promotions,.home-promo-grid:not(.has-side-banners) .home-side-promotions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .home-carousel-dots{padding:0 3px;bottom:4px}
+    .home-carousel-dot{height:22px}
+    .home-carousel-dot::after{top:8px}
+    .home-carousel-pause{width:24px;height:24px;right:6px;bottom:4px;font-size:10px}
+    .home-discovery{display:flex;flex-direction:column}
+    .home-discovery-trust{order:2}
+    .home-category-section{width:100%;padding-top:24px;padding-bottom:24px}
+    .home-category-section>div:first-child{margin-bottom:18px}
+    .home-category-section h2{font-size:22px;line-height:1.2}
+    .home-category-grid{gap:18px 12px}
+    .home-category-grid .category-tile{border:0;border-radius:0;background:transparent;padding:4px 8px}
+    .home-category-grid .category-tile>span{width:60px;height:60px;background:transparent}
+    .home-category-grid .category-tile p{margin-top:8px;font-size:12px;line-height:1.4}
+    .home-discovery-trust>section{margin-top:0;margin-bottom:12px}
+}
