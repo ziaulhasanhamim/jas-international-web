@@ -163,14 +163,12 @@ public static class JsonLdBuilder
         decimal price,
         decimal? compareAtPrice,
         bool inStock,
-        decimal shippingKhulna = 80m,
-        decimal shippingOutside = 130m,
+        decimal? shippingKhulna = 80m,
+        decimal? shippingOutside = 130m,
         decimal? ratingValue = null,
         int? reviewCount = null,
         IEnumerable<(string Author, int Rating, string Comment, DateTimeOffset Date)>? reviews = null)
     {
-        var priceValidUntil = DateTime.UtcNow.AddDays(30).ToString("yyyy-MM-dd");
-
         var shippingDetails = new[]
         {
             new Dictionary<string, object>
@@ -179,7 +177,7 @@ public static class JsonLdBuilder
                 ["shippingRate"] = new Dictionary<string, object>
                 {
                     ["@type"] = "MonetaryAmount",
-                    ["value"] = shippingKhulna,
+                    ["value"] = shippingKhulna.GetValueOrDefault(),
                     ["currency"] = "BDT"
                 },
                 ["shippingDestination"] = new Dictionary<string, object>
@@ -206,7 +204,7 @@ public static class JsonLdBuilder
                 ["shippingRate"] = new Dictionary<string, object>
                 {
                     ["@type"] = "MonetaryAmount",
-                    ["value"] = shippingOutside,
+                    ["value"] = shippingOutside.GetValueOrDefault(),
                     ["currency"] = "BDT"
                 },
                 ["shippingDestination"] = new Dictionary<string, object>
@@ -245,7 +243,6 @@ public static class JsonLdBuilder
             ["@type"] = "Offer",
             ["priceCurrency"] = "BDT",
             ["price"] = price,
-            ["priceValidUntil"] = priceValidUntil,
             ["itemCondition"] = "https://schema.org/NewCondition",
             ["availability"] = inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
             ["url"] = productUrl,
@@ -254,9 +251,11 @@ public static class JsonLdBuilder
                 ["@type"] = "Organization",
                 ["name"] = "JAS International"
             },
-            ["shippingDetails"] = shippingDetails,
             ["hasMerchantReturnPolicy"] = returnPolicy
         };
+
+        if (shippingKhulna.HasValue && shippingOutside.HasValue)
+            offer["shippingDetails"] = shippingDetails;
 
         var model = new Dictionary<string, object?>
         {
@@ -332,31 +331,20 @@ public static class JsonLdBuilder
         string title,
         string description,
         string url,
-        IEnumerable<(string Name, string Url, decimal Price, string? Image)> items)
+        IEnumerable<(string Name, string Url)> items)
     {
         var itemList = new List<Dictionary<string, object>>();
         var pos = 1;
 
         foreach (var item in items)
         {
-            var element = new Dictionary<string, object>
+            itemList.Add(new Dictionary<string, object>
             {
-                ["@type"] = "Product",
+                ["@type"] = "ListItem",
                 ["position"] = pos++,
                 ["name"] = item.Name,
-                ["url"] = item.Url,
-                ["offers"] = new Dictionary<string, object>
-                {
-                    ["@type"] = "Offer",
-                    ["priceCurrency"] = "BDT",
-                    ["price"] = item.Price
-                }
-            };
-            if (!string.IsNullOrWhiteSpace(item.Image))
-            {
-                element["image"] = item.Image;
-            }
-            itemList.Add(element);
+                ["url"] = item.Url
+            });
         }
 
         var model = new Dictionary<string, object>

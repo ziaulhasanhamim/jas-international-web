@@ -60,9 +60,7 @@ else
 
     var schemaItems = pageData.Products.Select(p => (
         Name: p.Name,
-        Url: Seo.BuildAbsoluteUrl($"/product/{p.Slug}"),
-        Price: p.Price,
-        Image: (string?)Seo.BuildAbsoluteUrl(p.Image)
+        Url: Seo.BuildAbsoluteUrl($"/product/{p.Slug}")
     ));
 
     var jsonLd = new[]

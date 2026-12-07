@@ -28,7 +28,7 @@ services:
       - key: Mail__DisplayName
         value: JAS International
       - key: PublicBaseUrl
-        value: https://jasinternational.com.bd
+        value: https://www.jasinternational.com.bd
       - key: Storage__Bucket
         value: jas-media
       - key: Storage__PublicBaseUrl

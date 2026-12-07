@@ -7,6 +7,12 @@
 @using Microsoft.AspNetCore.WebUtilities
 @using JASIntWeb.Services.Seo
 
+@if (missingCategory)
+{
+    <NotFound />
+    return;
+}
+
 @{
     var isSearch = !string.IsNullOrWhiteSpace(Query);
     var isCategory = !string.IsNullOrWhiteSpace(CategorySlug);
@@ -34,7 +40,7 @@
     {
         seoTitle = string.IsNullOrWhiteSpace(activeCategory?.MetaTitle) ? Seo.BuildCategoryTitle(activeCategoryName ?? "Category") : activeCategory.MetaTitle;
         seoDesc = string.IsNullOrWhiteSpace(activeCategory?.MetaDescription) ? AdminSeoText.CategoryDescription(activeCategoryName ?? "gadgets") : activeCategory.MetaDescription;
-        canonicalPath = $"/category/{CategorySlug!.ToLowerInvariant()}";
+        canonicalPath = $"/category/{activeCategory?.Slug ?? CategorySlug!.ToLowerInvariant()}";
     }
     else
     {
@@ -59,9 +65,7 @@
 
     var collectionItems = products.Select(p => (
         Name: p.Name,
-        Url: Seo.BuildAbsoluteUrl($"/product/{p.Slug}"),
-        Price: p.Price,
-        Image: (string?)Seo.BuildAbsoluteUrl(p.Image)
+        Url: Seo.BuildAbsoluteUrl($"/product/{p.Slug}")
     ));
 
     var jsonLdList = new[]
@@ -605,6 +609,7 @@ else if (isCategory)
     private TagDto? activeTag;
     private string? activeTagName => activeTag?.Name;
     private int total;
+    private bool missingCategory;
 
     private string? ActiveBrandName => brands.FirstOrDefault(b => b.Slug == BrandSlug)?.Name ?? BrandSlug;
 
@@ -639,22 +644,25 @@ else if (isCategory)
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(TagSlug))
-            {
-                activeTag = await Catalog.GetTagBySlugAsync(TagSlug);
-            }
-            (products, total) = await Catalog.SearchAsync(CategorySlug, Query, Sort, MinPrice, MaxPrice, Page, pageSize: 18, brand: BrandSlug, tag: TagSlug);
-
             categories = await Catalog.CategoriesAsync();
+            if (CategorySlug is not null)
+            {
+                activeCategory = categories.FirstOrDefault(c =>
+                    string.Equals(c.Slug, CategorySlug, StringComparison.OrdinalIgnoreCase));
+                missingCategory = activeCategory is null;
+                if (missingCategory) return;
+                activeCategoryName = activeCategory!.Name;
+            }
+
             children = categories.Where(c => c.ParentId.HasValue)
                 .GroupBy(c => c.ParentId!.Value)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            if (CategorySlug != null)
+            if (!string.IsNullOrWhiteSpace(TagSlug))
             {
-                activeCategory = categories.FirstOrDefault(c => c.Slug == CategorySlug);
-                activeCategoryName = activeCategory?.Name;
+                activeTag = await Catalog.GetTagBySlugAsync(TagSlug);
             }
+            (products, total) = await Catalog.SearchAsync(activeCategory?.Slug, Query, Sort, MinPrice, MaxPrice, Page, pageSize: 18, brand: BrandSlug, tag: TagSlug);
         }
         finally
         {

@@ -75,13 +75,14 @@ public sealed class CatalogService(
             options: LongLivedOptions,
             tags: [TagCatalog, TagBrands]);
 
-    private async Task EvictHomePageOutputCacheAsync()
+    private async Task EvictCatalogOutputCacheAsync(bool includeSeo = false)
     {
         if (outputCache != null)
         {
             try
             {
                 await outputCache.EvictByTagAsync("homepage", default);
+                if (includeSeo) await outputCache.EvictByTagAsync("seo", default);
             }
             catch
             {
@@ -95,7 +96,7 @@ public sealed class CatalogService(
         await cache.RemoveByTagAsync(TagBrands);
         await cache.RemoveByTagAsync(CollectionService.TagCollections);
         await cache.RemoveByTagAsync(TagSections);
-        await EvictHomePageOutputCacheAsync();
+        await EvictCatalogOutputCacheAsync(includeSeo: true);
     }
 
     public void InvalidateBrandsCache() =>
@@ -122,7 +123,7 @@ public sealed class CatalogService(
         await cache.RemoveByTagAsync(TagCategories);
         await cache.RemoveByTagAsync(CollectionService.TagCollections);
         await cache.RemoveByTagAsync(TagSections);
-        await EvictHomePageOutputCacheAsync();
+        await EvictCatalogOutputCacheAsync(includeSeo: true);
     }
 
     public void InvalidateCategoriesCache() =>
@@ -165,7 +166,7 @@ public sealed class CatalogService(
     public async Task InvalidateSlidesCacheAsync()
     {
         await cache.RemoveByTagAsync(TagSlides);
-        await EvictHomePageOutputCacheAsync();
+        await EvictCatalogOutputCacheAsync();
     }
 
     public void InvalidateSlidesCache() =>
@@ -319,13 +320,13 @@ public sealed class CatalogService(
         }
         await cache.RemoveByTagAsync(CollectionService.TagCollections);
         await cache.RemoveByTagAsync(TagSections);
-        await EvictHomePageOutputCacheAsync();
+        await EvictCatalogOutputCacheAsync(includeSeo: true);
     }
 
     public void InvalidateProductCache(string? slug = null) =>
         _ = InvalidateProductCacheAsync(slug);
 
-    private static IQueryable<Product> VisibleProducts(AppDbContext db) => db.Products.AsNoTracking().Where(p => !p.IsDeleted
+    internal static IQueryable<Product> VisibleProducts(AppDbContext db) => db.Products.AsNoTracking().Where(p => !p.IsDeleted
         &&
         !p.Category!.IsDeleted
         && (p.Category.ParentCategoryId == null || !p.Category.ParentCategory!.IsDeleted)
@@ -467,7 +468,7 @@ public sealed class CatalogService(
     {
         await cache.RemoveByTagAsync(CollectionService.TagCollections);
         await cache.RemoveByTagAsync(TagSections);
-        await EvictHomePageOutputCacheAsync();
+        await EvictCatalogOutputCacheAsync();
     }
 
     public void InvalidateHomepageSectionsCache() =>
@@ -477,7 +478,7 @@ public sealed class CatalogService(
     {
         campaignPricing?.InvalidateCache();
         await cache.RemoveByTagAsync(TagCatalog);
-        await EvictHomePageOutputCacheAsync();
+        await EvictCatalogOutputCacheAsync();
     }
 
     public void InvalidateAll() =>

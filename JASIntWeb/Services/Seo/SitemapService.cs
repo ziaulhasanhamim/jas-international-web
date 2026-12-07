@@ -136,7 +136,7 @@ public sealed class SitemapService(AppDbContext db, ISeoService seo)
     public async Task<string> GenerateCategoriesSitemapAsync()
     {
         var categories = await db.Categories.AsNoTracking()
-            .Where(c => !c.IsDeleted)
+            .Where(c => !c.IsDeleted && (c.ParentCategoryId == null || !c.ParentCategory!.IsDeleted))
             .OrderBy(c => c.Name)
             .Select(c => new
             {
@@ -251,13 +251,10 @@ public sealed class SitemapService(AppDbContext db, ISeoService seo)
 
     public async Task<string> GenerateProductsSitemapAsync()
     {
-        var products = await db.Products.AsNoTracking()
-            .Include(p => p.ProductImages)
-            .Where(p => !p.IsDeleted)
+        var products = await CatalogService.VisibleProducts(db)
             .OrderBy(p => p.Name)
             .Select(p => new
             {
-                p.Name,
                 p.Slug,
                 p.MainImageUrl,
                 Images = p.ProductImages.OrderBy(i => i.SortOrder).Select(i => i.ImageUrl).ToList(),
@@ -267,22 +264,10 @@ public sealed class SitemapService(AppDbContext db, ISeoService seo)
 
         var root = new XElement(S + "urlset", new XAttribute(XNamespace.Xmlns + "image", ImageNs.NamespaceName));
 
-        if (products.Count == 0)
-        {
-            root.Add(new XElement(S + "url",
-                new XElement(S + "loc", seo.BuildAbsoluteUrl("/products")),
-                new XElement(S + "changefreq", "daily"),
-                new XElement(S + "priority", "0.9"),
-                new XElement(S + "lastmod", DateTimeOffset.UtcNow.ToString("yyyy-MM-dd"))
-            ));
-        }
-
         foreach (var p in products)
         {
             var urlElement = new XElement(S + "url",
                 new XElement(S + "loc", seo.BuildAbsoluteUrl($"/product/{p.Slug}")),
-                new XElement(S + "changefreq", "daily"),
-                new XElement(S + "priority", "0.9"),
                 new XElement(S + "lastmod", p.LastMod.ToString("yyyy-MM-dd"))
             );
 
@@ -303,8 +288,7 @@ public sealed class SitemapService(AppDbContext db, ISeoService seo)
             foreach (var imgUrl in imageSet.Take(10))
             {
                 urlElement.Add(new XElement(ImageNs + "image",
-                    new XElement(ImageNs + "loc", imgUrl),
-                    new XElement(ImageNs + "title", p.Name)
+                    new XElement(ImageNs + "loc", imgUrl)
                 ));
             }
 

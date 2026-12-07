@@ -100,6 +100,52 @@ public class SitemapAndRobotsIntegrationTests : JasIntegrationTestBase
     }
 
     [Test]
+    public async Task GetCategoryPage_UnknownSlug_Returns404()
+    {
+        using var client = Factory.CreateClient();
+        using var response = await client.GetAsync("/category/missing-category");
+        await response.StatusCode.Should().BeEqualTo(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task GetCategoryPage_KnownSlugIgnoringCase_UsesCanonicalCategoryAndShowsProducts()
+    {
+        using var client = Factory.CreateClient();
+        using var response = await client.GetAsync("/category/AUDIO");
+        var body = await response.Content.ReadAsStringAsync();
+
+        await response.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+        await body.Should().Contain("<link rel=\"canonical\" href=\"https://www.jasinternational.com.bd/category/audio\"");
+        await body.Should().Contain("/product/oraimo-boompop2-ohp-610-head-phone");
+    }
+
+    [Test]
+    public async Task GetProductsSitemap_OmitsProductsWithoutAnActiveVariant()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<JASIntWeb.Persistence.AppDbContext>();
+        db.Products.Add(new Product
+        {
+            Name = "Catalog item without a variant",
+            Slug = "catalog-item-without-a-variant",
+            Details = "",
+            MainImageUrl = "/jas-logo.png",
+            CategoryId = 2
+        });
+        await db.SaveChangesAsync();
+        var outputCache = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.OutputCaching.IOutputCacheStore>();
+        await outputCache.EvictByTagAsync("seo", default);
+
+        using var client = Factory.CreateClient();
+        using var response = await client.GetAsync("/sitemap-products.xml");
+        var xml = await response.Content.ReadAsStringAsync();
+
+        await response.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+        await xml.Should().Contain("/product/oraimo-boompop2-ohp-610-head-phone");
+        await xml.Should().NotContain("/product/catalog-item-without-a-variant");
+    }
+
+    [Test]
     public async Task GetBrandPage_Apple_ReturnsOk()
     {
         var client = Factory.CreateClient();

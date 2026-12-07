@@ -59,18 +59,14 @@ else
         ? approvedReviews.Select(r => (r.CustomerName, r.Rating, r.Comment, r.CreatedAt)).ToList()
         : new List<(string Author, int Rating, string Comment, DateTimeOffset Date)>();
 
-    var productFaqs = new (string Q, string A)[]
-    {
-        ($"What is the price of {product.Name} in Bangladesh?", selected is null ? "Select an available option combination to see its price." : $"{product.Name} is currently available at JAS International for ৳{price:N0} with official brand warranty."),
-        ($"Is {product.Name} authentic with official warranty?", "Yes, 100% genuine and authentic product directly sourced, backed by our official brand warranty and 7-day replacement guarantee."),
-        ("What are the delivery charges and delivery times?", "Delivery fee is ৳80 within Khulna (1-2 days) and ৳130 for outside Khulna across all 64 districts of Bangladesh (2-4 days)."),
-        ("Is Cash on Delivery (COD) available?", "Yes, Cash on Delivery is available across Bangladesh. You can inspect your package upon delivery.")
-    };
-
     var jsonLdList = new List<string>
     {
-        JsonLdBuilder.BuildBreadcrumbs(crumbs),
-        JsonLdBuilder.BuildProduct(
+        JsonLdBuilder.BuildBreadcrumbs(crumbs)
+    };
+
+    if (selected is not null)
+    {
+        jsonLdList.Add(JsonLdBuilder.BuildProduct(
             name: product.Name,
             description: pageDesc,
             productUrl: Seo.BuildAbsoluteUrl(canonical),
@@ -78,20 +74,17 @@ else
             brandName: product.BrandName,
             sku: selectedSku,
             gtin: null,
-            mpn: selectedSku,
+            mpn: null,
             price: price,
             compareAtPrice: null,
             inStock: inStock,
-            shippingKhulna: 80m,
-            shippingOutside: 130m,
+            shippingKhulna: null,
+            shippingOutside: null,
             ratingValue: totalReviews > 0 ? avgRating : null,
             reviewCount: totalReviews > 0 ? totalReviews : null,
             reviews: reviewItems.Count > 0 ? reviewItems : null
-        ),
-        JsonLdBuilder.BuildFaq(productFaqs)
-    };
-
-    if (selected is null) jsonLdList.RemoveAt(1);
+        ));
+    }
 
     <SeoHead Title="@pageTitle"
              Description="@pageDesc"

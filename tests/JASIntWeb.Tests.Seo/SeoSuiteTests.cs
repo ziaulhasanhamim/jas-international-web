@@ -36,6 +36,24 @@ public class SeoSuiteTests
     #region 1. Canonical URL Tests
 
     [Test]
+    public async Task BuildCollection_ListsProductLinksWithoutMerchantOffers()
+    {
+        const string baseUrl = "https://www.jasinternational.com.bd";
+        using var doc = JsonDocument.Parse(JsonLdBuilder.BuildCollection(
+            "Wireless audio",
+            "Browse wireless audio products.",
+            baseUrl + "/category/audio",
+            [("Earbuds", baseUrl + "/product/earbuds"), ("Neckband", baseUrl + "/product/neckband")]));
+        var entries = doc.RootElement.GetProperty("mainEntity").GetProperty("itemListElement");
+
+        await entries[0].GetProperty("@type").GetString().Should().BeEqualTo("ListItem");
+        await entries[0].GetProperty("url").GetString().Should().BeEqualTo(baseUrl + "/product/earbuds");
+        await entries[0].TryGetProperty("offers", out _).Should().BeFalse();
+        await entries[1].GetProperty("position").GetInt32().Should().BeEqualTo(2);
+        await entries[1].GetProperty("url").GetString().Should().BeEqualTo(baseUrl + "/product/neckband");
+    }
+
+    [Test]
     public async Task CanonicalUrl_BaseUrl_MatchesOfficialDomain()
     {
         var seo = CreateSeoService();

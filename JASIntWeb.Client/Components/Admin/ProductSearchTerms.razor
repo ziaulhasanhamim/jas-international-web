@@ -1,0 +1,72 @@
+<div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1" for="prod-synonyms">Store search terms</label>
+    @if (terms.Count > 0)
+    {
+        <ul class="flex flex-wrap gap-2 mb-2" aria-label="Added search terms">
+            @foreach (var term in terms)
+            {
+                <li @key="term" class="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800">
+                    @term
+                    <button type="button" class="rounded hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                            aria-label="@($"Remove {term}")" disabled="@Disabled" @onclick="() => RemoveAsync(term)">×</button>
+                </li>
+            }
+        </ul>
+    }
+    <div class="flex items-start gap-2">
+        <textarea id="prod-synonyms" rows="1" class="shop-input text-xs resize-none"
+                  aria-describedby="prod-synonyms-help" placeholder="e.g. hoco eq34+"
+                  disabled="@Disabled" @bind:get="draft" @bind:set="UpdateDraftAsync" @bind:event="oninput"></textarea>
+        <button type="button" class="btn-secondary text-xs" disabled="@(Disabled || string.IsNullOrWhiteSpace(draft))" @onclick="AddAsync">Add</button>
+    </div>
+    <p id="prod-synonyms-help" class="text-xs text-slate-500 mt-1">Add alternate names shoppers use on this site. Press Enter to add a term or paste a list.</p>
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private static readonly char[] Separators = [',', '\r', '\n'];
+    private List<string> terms = [];
+    private string draft = "";
+    private string? lastValue;
+
+    protected override void OnParametersSet()
+    {
+        if (Value == lastValue) return;
+        lastValue = Value;
+        terms = Parse(Value ?? "").ToList();
+        draft = "";
+    }
+
+    private static IEnumerable<string> Parse(string value) =>
+        value.Split(Separators, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private Task UpdateDraftAsync(string value)
+    {
+        draft = value;
+        return value.IndexOfAny(Separators) >= 0 ? AddAsync() : PublishAsync();
+    }
+
+    private Task AddAsync()
+    {
+        terms = Parse(string.Join(',', terms.Append(draft))).ToList();
+        draft = "";
+        return PublishAsync();
+    }
+
+    private Task RemoveAsync(string term)
+    {
+        terms.Remove(term);
+        return PublishAsync();
+    }
+
+    private Task PublishAsync()
+    {
+        var value = string.Join(", ", Parse(string.Join(',', terms.Append(draft))));
+        lastValue = value.Length == 0 ? null : value;
+        return ValueChanged.InvokeAsync(lastValue);
+    }
+}
