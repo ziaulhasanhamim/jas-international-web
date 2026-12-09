@@ -485,6 +485,45 @@ function bindAdminDelegation() {
             return;
         }
 
+        // Invoice A4 / Thermal view-mode toggle & print actions
+        const viewModeBtn = event.target.closest('[data-view-mode]');
+        if (viewModeBtn) {
+            const mode = viewModeBtn.getAttribute('data-view-mode') === 'thermal' ? 'thermal' : 'a4';
+            const a4Sheet = document.getElementById('invoice-a4-sheet');
+            const thermalSheet = document.getElementById('invoice-thermal-sheet');
+            a4Sheet?.classList.toggle('hidden', mode === 'thermal');
+            a4Sheet?.classList.toggle('block', mode !== 'thermal');
+            thermalSheet?.classList.toggle('hidden', mode !== 'thermal');
+            thermalSheet?.classList.toggle('block', mode === 'thermal');
+
+            document.querySelectorAll('[data-view-mode]').forEach(btn => {
+                const active = btn.getAttribute('data-view-mode') === mode;
+                btn.classList.toggle('bg-white', active);
+                btn.classList.toggle('text-slate-900', active);
+                btn.classList.toggle('shadow-sm', active);
+                btn.classList.toggle('text-slate-600', !active);
+                btn.classList.toggle('hover:text-slate-900', !active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+
+            document.body.classList.toggle('print-mode-thermal', mode === 'thermal');
+            setInvoicePageRule(mode);
+
+            const url = new URL(location.href);
+            url.searchParams.set('format', mode);
+            history.replaceState(history.state, '', url.toString());
+            return;
+        }
+
+        const printBtn = event.target.closest('[data-print]');
+        if (printBtn) {
+            const mode = printBtn.getAttribute('data-print') === 'thermal' ? 'thermal' : 'a4';
+            document.body.classList.toggle('print-mode-thermal', mode === 'thermal');
+            setInvoicePageRule(mode);
+            window.print();
+            return;
+        }
+
         // Print page trigger
         if (event.target.closest('[data-print-page]')) {
             window.print();
@@ -540,12 +579,38 @@ function syncPermanentSearchInputs() {
     });
 }
 
+function setInvoicePageRule(mode) {
+    let styleEl = document.getElementById('pos-print-page-style');
+    if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'pos-print-page-style';
+        document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = mode === 'thermal'
+        ? '@page { size: 80mm auto; margin: 2mm 4mm; }'
+        : '@page { size: A4 portrait; margin: 10mm; }';
+}
+
+function syncInvoiceViewMode() {
+    const a4Sheet = document.getElementById('invoice-a4-sheet');
+    const thermalSheet = document.getElementById('invoice-thermal-sheet');
+    if (!a4Sheet || !thermalSheet) {
+        document.body.classList.remove('print-mode-thermal');
+        return;
+    }
+
+    const isThermal = !thermalSheet.classList.contains('hidden');
+    document.body.classList.toggle('print-mode-thermal', isThermal);
+    setInvoicePageRule(isThermal ? 'thermal' : 'a4');
+}
+
 export function initAdminEditor() {
     leaving = false;
     setupDraftBridge();
     bindAdminDelegation();
     purgeStaleDrafts();
     syncPermanentSearchInputs();
+    syncInvoiceViewMode();
     initUniversalImageUploaders();
     restoreFormDrafts();
 }
@@ -561,6 +626,7 @@ function bindLifecycle() {
     }
     window.addEventListener('load', initAdminEditor);
     window.addEventListener('popstate', initAdminEditor);
+    window.addEventListener('afterprint', syncInvoiceViewMode);
 
     if (window.Blazor) {
         window.Blazor.addEventListener('enhancedload', initAdminEditor);

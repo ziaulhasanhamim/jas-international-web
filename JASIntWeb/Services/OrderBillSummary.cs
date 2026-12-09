@@ -30,6 +30,11 @@ public sealed record OrderBillSummary(
     string? PaymentReferenceCode,
     string ShortToken)
 {
+    public string InvoiceDateText => CreatedAtBdt.ToString("dd/MM/yyyy");
+    public string InvoiceTimeText => CreatedAtBdt.ToString("hh:mm:ss tt");
+    public string ThermalDateTimeText => CreatedAtBdt.ToString("dd.MM.yyyy hh:mm:ss tt");
+    public string BarcodeLabel => $"JAS {OrderId}";
+
     public static OrderBillSummary FromOrder(Order order)
     {
         var itemsSubtotal = order.Items.Count > 0

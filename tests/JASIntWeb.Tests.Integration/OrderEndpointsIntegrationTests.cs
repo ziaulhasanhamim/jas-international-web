@@ -316,19 +316,24 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         using var admin = AdminClient;
         var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
         await a4Html.Should().Contain($"INVOICE : {order.OrderId}");
-        await a4Html.Should().Contain("JAS INTERNATIONAL");
+        await a4Html.Should().Contain("JAS International");
         await a4Html.Should().Contain("Store Management");
-        await a4Html.Should().Contain("Total Qnty");
+        await a4Html.Should().Contain("/jas-logo.png");
+        await a4Html.Should().Contain("info@jasinternational.com.bd");
+        await a4Html.Should().Contain("TOTAL QNTY");
+        await a4Html.Should().Contain("Mini Invoice");
+        await a4Html.Should().Contain("barcode-code128");
+        await a4Html.Should().Contain($"JAS {order.OrderId}");
+        await a4Html.Should().Contain("data-view-mode=\"a4\"");
+        await a4Html.Should().Contain("data-view-mode=\"thermal\"");
+        await a4Html.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet rounded-xl p-8 sm:p-10 border border-slate-200 relative block\"");
+        await a4Html.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet rounded-xl p-5 border border-slate-200 relative hidden\"");
         await a4Html.Should().Contain("size: A4 portrait");
 
-        var thermal80Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal80");
-        await thermal80Html.Should().Contain($"INVOICE #: {order.OrderId}");
-        await thermal80Html.Should().Contain("pos-bill-thermal");
-        await thermal80Html.Should().Contain("size: 80mm auto");
-
-        var thermal58Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal58");
-        await thermal58Html.Should().Contain("w-[58mm]");
-        await thermal58Html.Should().Contain("size: 58mm auto");
+        var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
+        await thermalHtml.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet rounded-xl p-8 sm:p-10 border border-slate-200 relative hidden\"");
+        await thermalHtml.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet rounded-xl p-5 border border-slate-200 relative block\"");
+        await thermalHtml.Should().Contain("size: 80mm auto");
     }
 
     private async Task<CheckoutResult> PlaceOrderAsync(string paymentMethod)

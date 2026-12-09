@@ -46,12 +46,12 @@
     <div class="flex flex-wrap items-center gap-2">
         @if (order is not null)
         {
-            <a href="/admin/orders/@order.Id/invoice?format=a4" target="_blank" rel="noopener" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
+            <a href="/admin/orders/@order.Id/invoice" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
                 <Icon Name="receipt" Class="size-4 text-sky-600" />
-                <span>Print A4 Bill</span>
+                <span>Invoice (A4)</span>
             </a>
-            <a href="/admin/orders/@order.Id/invoice?format=thermal80" target="_blank" rel="noopener" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
-                <span>🧾 Thermal POS</span>
+            <a href="/admin/orders/@order.Id/invoice?format=thermal" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
+                <span>Thermal Receipt</span>
             </a>
             @if (!string.IsNullOrWhiteSpace(order.DeliveryAddress?.PhoneNumber))
             {

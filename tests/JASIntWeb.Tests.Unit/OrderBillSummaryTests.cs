@@ -105,4 +105,23 @@ public class OrderBillSummaryTests
         await bill.CollectAmount.Should().BeEqualTo(0m);
         await bill.BalanceStatusLabel.Should().BeEqualTo("ORDER CANCELLED");
     }
+
+    [Test]
+    public async Task Code128Barcode_RenderSvg_GeneratesDeterministicSvg()
+    {
+        var svg1 = Code128Barcode.RenderSvg("JAS 42");
+        var svg2 = Code128Barcode.RenderSvg("JAS 42");
+
+        await svg1.Should().Contain("<svg");
+        await svg1.Should().Contain("barcode-code128");
+        await svg1.Should().Contain("<rect");
+        await svg1.Should().BeEqualTo(svg2);
+    }
+
+    [Test]
+    public async Task Code128Barcode_RenderSvg_ReturnsEmptyForBlankInput()
+    {
+        await Code128Barcode.RenderSvg("").Should().BeEqualTo(string.Empty);
+        await Code128Barcode.RenderSvg("   ").Should().BeEqualTo(string.Empty);
+    }
 }

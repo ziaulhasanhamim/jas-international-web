@@ -189,6 +189,31 @@ a.guide-product-btn:hover {
 }
 
 /* Print Invoices & Thermal POS Bills */
+.invoice-sheet {
+    max-width: 210mm;
+    margin: 0 auto;
+    background: #ffffff;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+    border-radius: 6px;
+}
+
+.thermal-sheet {
+    width: 80mm;
+    max-width: 100%;
+    margin: 0 auto;
+    background: #ffffff;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.barcode-wrapper svg {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+}
+
 @media print {
     html, body {
         background: #ffffff !important;
@@ -197,15 +222,66 @@ a.guide-product-btn:hover {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
-    .no-print {
+
+    nav,
+    aside,
+    header,
+    footer,
+    .admin-topbar,
+    .admin-footer,
+    .admin-breadcrumbs,
+    .sidebar,
+    .page-heading,
+    .no-print,
+    #navigation-progress,
+    #navigation-capsule,
+    #components-reconnect-modal {
         display: none !important;
     }
-    .pos-print-shell {
-        background: #ffffff !important;
+
+    .admin-shell,
+    .admin-workspace,
+    .admin-main {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
         min-height: 0 !important;
+        width: 100% !important;
+        max-width: none !important;
+        background: #ffffff !important;
     }
-    #pos-bill-sheet {
+
+    .invoice-sheet,
+    .thermal-sheet {
         box-shadow: none !important;
         border: none !important;
+        border-radius: 0 !important;
+    }
+
+    body:not(.print-mode-thermal) #invoice-a4-sheet {
+        display: block !important;
+        width: 100% !important;
+        max-width: 210mm !important;
+        margin: 0 auto !important;
+    }
+
+    body:not(.print-mode-thermal) #invoice-thermal-sheet {
+        display: none !important;
+    }
+
+    body.print-mode-thermal #invoice-a4-sheet {
+        display: none !important;
+    }
+
+    body.print-mode-thermal #invoice-thermal-sheet {
+        display: block !important;
+        width: 80mm !important;
+        margin: 0 auto !important;
+    }
+
+    .invoice-table tr,
+    .invoice-totals {
+        break-inside: avoid;
+        page-break-inside: avoid;
     }
 }
