@@ -46,103 +46,13 @@
     <div class="flex flex-wrap items-center gap-2">
         @if (order is not null)
         {
-            <details class="relative inline-block">
-                <summary class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs list-none [&::-webkit-details-marker]:hidden cursor-pointer">
-                    <Icon Name="receipt" Class="size-4 text-slate-600" />
-                    <span>Print Packing Slip / Invoice</span>
-                </summary>
-                <div data-details-backdrop class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-                    <div class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-left">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <div class="flex items-center gap-2">
-                                <PictureImage Src="/jas-logo.png" Alt="JAS International" Class="size-8 rounded-lg" Width="32" Height="32" />
-                                <div>
-                                    <h3 class="text-sm font-bold text-slate-900">JAS International · Packing Slip</h3>
-                                    <p class="text-[10px] text-slate-400">Order #@order.Id · Helpline: 01711465078</p>
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <button type="button" data-print-page class="btn-primary px-3! py-1! text-xs cursor-pointer">🖨️ Print Now</button>
-                                <button type="button" data-close-details class="text-slate-400 hover:text-slate-600 font-bold p-1 cursor-pointer" aria-label="Close">✕</button>
-                            </div>
-                        </div>
-
-                        <!-- Packing Slip Printable Content -->
-                        <div id="printable-slip" class="text-xs text-slate-800 space-y-3 font-sans p-4 border border-slate-200 rounded-xl bg-slate-50/50">
-                            <div class="flex justify-between items-start border-b border-slate-200 pb-2">
-                                <div>
-                                    <p class="font-bold text-slate-900">JAS International</p>
-                                    <p class="text-[11px] text-slate-500">Khulna, Bangladesh</p>
-                                    <p class="text-[11px] text-slate-500">Phone: 01711465078 &bull; info@jasinternational.com.bd</p>
-                                </div>
-                                <div class="text-right">
-                                    <p class="font-bold text-slate-900">Invoice / Consignment</p>
-                                    <p class="font-mono font-bold text-blue-700">Order #@order.Id</p>
-                                    <p class="text-[10px] text-slate-400">@order.CreatedAt.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt")</p>
-                                </div>
-                            </div>
-
-                            <!-- Customer Details -->
-                            <div class="bg-white p-3 rounded-lg border border-slate-200">
-                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Deliver To:</p>
-                                <p class="font-bold text-slate-900">@order.DeliveryAddress?.CustomerName</p>
-                                <p class="text-slate-700 font-mono font-bold">@order.DeliveryAddress?.PhoneNumber</p>
-                                <p class="text-slate-600">@order.DeliveryAddress?.FullAddress</p>
-                                <p class="text-slate-600">@order.DeliveryAddress?.City, @order.DeliveryAddress?.District</p>
-                            </div>
-
-                            <!-- Items Table -->
-                            <table class="w-full text-xs border-collapse">
-                                <thead>
-                                    <tr class="border-b border-slate-300 text-slate-600 text-left">
-                                        <th class="py-1">Item Description</th>
-                                        <th class="py-1 text-center">Qty</th>
-                                        <th class="py-1 text-right">Price</th>
-                                        <th class="py-1 text-right">Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var item in order.Items)
-                                    {
-                                        <tr class="border-b border-slate-200">
-                                            <td class="py-1.5 font-medium">@item.ProductName <span class="text-slate-400 font-mono">(@item.VariantName)</span></td>
-                                            <td class="py-1.5 text-center font-bold">@item.Quantity</td>
-                                            <td class="py-1.5 text-right font-mono">৳@item.UnitPrice.ToString("N0")</td>
-                                            <td class="py-1.5 text-right font-mono font-bold">৳@item.LineTotal.ToString("N0")</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-
-                            <!-- Financial Breakdown -->
-                            <div class="flex justify-between items-center bg-slate-100 p-2.5 rounded-lg text-xs font-semibold">
-                                <div>
-                                    <p class="text-slate-600">Payment Status: <span class="font-bold text-slate-900">@OrderPaymentState.Label(order)</span></p>
-                                    @if (!string.IsNullOrEmpty(order.CourierName))
-                                    {
-                                        <p class="text-slate-600">Courier: <span class="font-bold text-slate-900">@order.CourierName</span></p>
-                                    }
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-slate-500">Order Total: ৳@order.Total.ToString("N0")</p>
-                                    @if (OrderPaymentState.RequiresPaymentBeforeDispatch(order))
-                                    {
-                                        <p class="text-amber-800">COD amount pending bKash payment</p>
-                                    }
-                                    else if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled))
-                                    {
-                                        <p class="text-sm font-extrabold text-slate-900">COD to collect ৳@OrderPaymentState.BalanceAfterBkash(order).ToString("N2")</p>
-                                    }
-                                </div>
-                            </div>
-
-                            <div class="pt-2 text-[10px] text-slate-400 text-center">
-                                Thank you for choosing JAS International! For warranty &amp; service, contact 01711465078 or info@jasinternational.com.bd.
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </details>
+            <a href="/admin/orders/@order.Id/invoice?format=a4" target="_blank" rel="noopener" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
+                <Icon Name="receipt" Class="size-4 text-sky-600" />
+                <span>Print A4 Bill</span>
+            </a>
+            <a href="/admin/orders/@order.Id/invoice?format=thermal80" target="_blank" rel="noopener" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
+                <span>🧾 Thermal POS</span>
+            </a>
             @if (!string.IsNullOrWhiteSpace(order.DeliveryAddress?.PhoneNumber))
             {
                 <a href="@GetWhatsAppUrl(order.DeliveryAddress.PhoneNumber)" target="_blank" rel="noopener" class="btn-secondary text-emerald-700! bg-emerald-50! hover:bg-emerald-100! border-emerald-200! text-xs inline-flex items-center gap-1.5 shadow-2xs">

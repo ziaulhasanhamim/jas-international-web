@@ -1,0 +1,447 @@
+@page "/admin/orders/{Id:int}/invoice"
+@layout JASIntWeb.Components.Layout.PrintLayout
+@inject IServiceScopeFactory ScopeFactory
+@inject IConfiguration Config
+
+<PageTitle>Invoice #@Id · JAS International</PageTitle>
+
+@if (normalizedFormat == "thermal80")
+{
+    <style>@@page { size: 80mm auto; margin: 2mm 3mm; }</style>
+}
+else if (normalizedFormat == "thermal58")
+{
+    <style>@@page { size: 58mm auto; margin: 2mm; }</style>
+}
+else
+{
+    <style>@@page { size: A4 portrait; margin: 12mm; }</style>
+}
+
+<!-- Non-printing POS Toolbar -->
+<div class="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs shadow-2xs">
+    <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-3">
+            <a href="/admin/orders/@Id" class="btn-secondary !px-3 !py-1.5 text-xs inline-flex items-center gap-1.5">
+                <Icon Name="back" Class="size-3.5" />
+                <span>Order #@Id</span>
+            </a>
+            <div>
+                <h1 class="text-sm font-bold text-slate-900">POS Bill Generator</h1>
+                <p class="text-[11px] text-slate-500">Choose A4 invoice or thermal roll width, then print or save PDF.</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-semibold" role="group" aria-label="Receipt format">
+                <a href="/admin/orders/@Id/invoice?format=a4" class="rounded-lg px-3 py-1.5 transition @(normalizedFormat == "a4" ? "bg-white text-sky-700 shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900")">
+                    A4 Invoice
+                </a>
+                <a href="/admin/orders/@Id/invoice?format=thermal80" class="rounded-lg px-3 py-1.5 transition @(normalizedFormat == "thermal80" ? "bg-white text-sky-700 shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900")">
+                    Thermal 80mm
+                </a>
+                <a href="/admin/orders/@Id/invoice?format=thermal58" class="rounded-lg px-3 py-1.5 transition @(normalizedFormat == "thermal58" ? "bg-white text-sky-700 shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900")">
+                    Thermal 58mm
+                </a>
+            </div>
+
+            @if (bill is not null)
+            {
+                <button type="button" data-print-page class="btn-primary !px-4 !py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
+                    <span>🖨️ Print @(normalizedFormat == "a4" ? "A4 Bill" : normalizedFormat == "thermal58" ? "58mm Receipt" : "80mm Receipt")</span>
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@if (order is null || bill is null)
+{
+    <div class="mx-auto my-12 max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+        <Icon Name="alert" Class="size-10 text-slate-300 mx-auto mb-3" />
+        <h2 class="text-base font-bold text-slate-900">Order #@Id Not Found</h2>
+        <p class="text-xs text-slate-500 mt-1 mb-4">Unable to generate a bill for this order ID.</p>
+        <a href="/admin/orders" class="btn-primary text-xs">Back to Orders</a>
+    </div>
+}
+else if (normalizedFormat is "thermal80" or "thermal58")
+{
+    var is58 = normalizedFormat == "thermal58";
+    <div class="py-6 print:py-0 flex justify-center">
+        <article id="pos-bill-sheet" class="pos-bill-thermal @(is58 ? "w-[58mm] px-2 py-2.5 text-[10px]" : "w-[80mm] px-3.5 py-4 text-[11px]") bg-white text-black shadow-lg print:shadow-none print:w-full leading-snug font-mono">
+            <!-- Centered Store Header -->
+            <header class="text-center space-y-0.5 pb-2 border-b border-dashed border-black">
+                <p class="text-sm font-black tracking-wide uppercase">JAS INTERNATIONAL</p>
+                <p class="font-sans text-[10px] font-semibold uppercase tracking-wider">One Stop Tech Shop</p>
+                <p class="font-sans text-[10px]">Khulna Shopping Complex, 3rd Floor</p>
+                <p class="font-sans text-[10px]">Dakbangla, Khulna 9100</p>
+                <p class="text-[10px] font-bold">Tel: @StorePhone</p>
+            </header>
+
+            <!-- Invoice Meta -->
+            <section class="py-2 border-b border-dashed border-black space-y-0.5">
+                <div class="flex justify-between font-bold text-xs">
+                    <span>INVOICE #: @bill.OrderId</span>
+                    <span>@(bill.IsCancelled ? "CANCELLED" : bill.IsDelivered ? "DELIVERED" : "ORDER")</span>
+                </div>
+                <div class="flex justify-between text-[10px]">
+                    <span>Date: @bill.CreatedAtBdt.ToString("dd/MM/yyyy")</span>
+                    <span>@bill.CreatedAtBdt.ToString("hh:mm tt")</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(bill.PaymentReferenceCode))
+                {
+                    <div class="flex justify-between text-[10px]">
+                        <span>Ref: @bill.PaymentReferenceCode</span>
+                        <span>Token: @bill.ShortToken</span>
+                    </div>
+                }
+            </section>
+
+            <!-- Customer Block -->
+            <section class="py-2 border-b border-dashed border-black space-y-0.5 font-sans">
+                <p class="font-bold uppercase text-[10px]">Customer:</p>
+                <p class="font-bold text-xs">@bill.CustomerName</p>
+                <p class="font-mono font-bold">@bill.CustomerPhone</p>
+                <p class="leading-tight">@bill.StreetAddress</p>
+                @if (!string.IsNullOrWhiteSpace(bill.RegionLine))
+                {
+                    <p>@bill.RegionLine</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(bill.CourierName))
+                {
+                    <p class="pt-0.5 font-semibold">Courier: @bill.CourierName @(!string.IsNullOrWhiteSpace(bill.CourierTrackingId) ? $"({bill.CourierTrackingId})" : "")</p>
+                }
+            </section>
+
+            <!-- Items -->
+            <section class="py-2 border-b border-dashed border-black">
+                <div class="flex justify-between font-bold border-b border-black pb-1 mb-1.5 text-[10px]">
+                    <span>ITEM / QTY x PRICE</span>
+                    <span>TOTAL</span>
+                </div>
+                <div class="space-y-1.5">
+                    @for (var idx = 0; idx < order.Items.Count; idx++)
+                    {
+                        var item = order.Items.ElementAt(idx);
+                        <div>
+                            <p class="font-sans font-semibold leading-tight">
+                                @(idx + 1). @item.ProductName
+                                @if (!string.IsNullOrWhiteSpace(item.VariantName))
+                                {
+                                    <span class="font-normal">(@item.VariantName)</span>
+                                }
+                            </p>
+                            <div class="flex justify-between pl-2 tabular-nums">
+                                <span>@item.Quantity x @item.UnitPrice.ToString("N2")</span>
+                                <span class="font-bold">@item.LineTotal.ToString("N2")</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <!-- Totals -->
+            <section class="py-2 border-b border-dashed border-black space-y-1 tabular-nums">
+                <div class="flex justify-between">
+                    <span>TOTAL QTY</span>
+                    <span class="font-bold">@bill.TotalQuantity</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>SUB TOTAL</span>
+                    <span>@bill.SubTotal.ToString("N2")</span>
+                </div>
+                @if (bill.DiscountAmount > 0m)
+                {
+                    <div class="flex justify-between">
+                        <span>DISCOUNT @(bill.CouponCode is not null ? $"({bill.CouponCode})" : "")</span>
+                        <span>-@bill.DiscountAmount.ToString("N2")</span>
+                    </div>
+                }
+                <div class="flex justify-between">
+                    <span>DELIVERY</span>
+                    <span>@bill.DeliveryCharge.ToString("N2")</span>
+                </div>
+                <div class="flex justify-between border-t border-black pt-1 text-xs font-black">
+                    <span>GRAND TOTAL</span>
+                    <span>৳@bill.GrandTotal.ToString("N2")</span>
+                </div>
+
+                @foreach (var pay in bill.PaymentLines)
+                {
+                    <div class="flex justify-between text-[10px]">
+                        <span>@pay.Label</span>
+                        <span>@pay.Amount.ToString("N2")</span>
+                    </div>
+                }
+                @if (bill.TotalPaid > 0m)
+                {
+                    <div class="flex justify-between font-bold">
+                        <span>PAID TOTAL</span>
+                        <span>৳@bill.TotalPaid.ToString("N2")</span>
+                    </div>
+                }
+            </section>
+
+            <!-- Collection / Status Box -->
+            <section class="py-2">
+                <div class="border-2 border-black px-2 py-1.5 text-center">
+                    @if (bill.IsCancelled)
+                    {
+                        <p class="font-black text-xs">ORDER CANCELLED</p>
+                    }
+                    else if (bill.IsAwaitingVerification)
+                    {
+                        <p class="font-black text-[11px]">PENDING BKASH REVIEW</p>
+                        <p class="text-[10px]">Due: ৳@bill.CollectAmount.ToString("N2")</p>
+                    }
+                    else if (bill.CollectAmount > 0m)
+                    {
+                        <p class="font-black text-[10px] tracking-wide">CASH ON DELIVERY, COLLECT</p>
+                        <p class="font-black text-sm tabular-nums">৳@bill.CollectAmount.ToString("N2")</p>
+                    }
+                    else
+                    {
+                        <p class="font-black text-xs">PAID IN FULL · DUE ৳0.00</p>
+                    }
+                </div>
+            </section>
+
+            <!-- Footer -->
+            <footer class="pt-1.5 border-t border-dashed border-black text-center font-sans text-[9px] space-y-0.5">
+                <p class="font-semibold">Status: @bill.PaymentStatusLabel</p>
+                <p>7-Day Replacement &amp; Official Warranty Support</p>
+                <p>@StoreEmail · @StorePhone</p>
+                <p class="pt-1 font-mono font-bold">* Thank You For Shopping With Us *</p>
+            </footer>
+        </article>
+    </div>
+}
+else
+{
+    <!-- A4 POS Invoice (matches reference layout) -->
+    <div class="py-8 px-4 print:p-0 flex justify-center">
+        <article id="pos-bill-sheet" class="pos-bill-a4 w-full max-w-[210mm] min-h-[260mm] print:min-h-0 bg-white px-8 py-8 sm:px-12 sm:py-10 print:px-2 print:py-2 shadow-lg print:shadow-none text-slate-900 flex flex-col justify-between">
+            <div>
+                <!-- Header -->
+                <header class="flex flex-wrap items-start justify-between gap-6 pb-5 border-b-2 border-sky-400">
+                    <div class="flex items-center gap-3.5">
+                        <img src="/jas-logo.png" alt="JAS International logo" class="size-12 rounded-xl object-contain" width="48" height="48" />
+                        <div>
+                            <p class="text-2xl font-extrabold tracking-tight text-slate-950 leading-none">JAS INTERNATIONAL</p>
+                            <p class="mt-1.5 text-xs font-bold tracking-[0.14em] text-sky-600 uppercase">Store Management</p>
+                        </div>
+                    </div>
+
+                    <div class="text-right text-xs leading-relaxed text-slate-700">
+                        <p class="text-sm font-bold text-slate-950">JAS International</p>
+                        <p>Khulna Shopping Complex, 3rd Floor, Dakbangla</p>
+                        <p>Khulna 9100, Bangladesh</p>
+                        <p class="font-bold text-slate-950">Phone: @StorePhone</p>
+                        <p class="text-sky-600 font-medium">@StoreEmail</p>
+                    </div>
+                </header>
+
+                <!-- Invoice To + Invoice Meta -->
+                <section class="mt-6 mb-7 flex flex-wrap items-start justify-between gap-6">
+                    <div class="border-l-4 border-slate-900 pl-3.5 max-w-sm space-y-0.5">
+                        <p class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Invoice To:</p>
+                        <p class="text-xl font-extrabold text-slate-950 leading-snug">@bill.CustomerName</p>
+                        <p class="text-xs text-slate-600 leading-relaxed">@bill.StreetAddress</p>
+                        @if (!string.IsNullOrWhiteSpace(bill.RegionLine))
+                        {
+                            <p class="text-xs text-slate-600">@bill.RegionLine</p>
+                        }
+                        <p class="text-sm font-bold text-slate-950 font-mono pt-0.5">@bill.CustomerPhone</p>
+                        @if (!string.IsNullOrWhiteSpace(bill.CustomerEmail))
+                        {
+                            <p class="text-xs text-slate-500">@bill.CustomerEmail</p>
+                        }
+                    </div>
+
+                    <div class="text-right space-y-1">
+                        <p class="text-3xl font-extrabold tracking-tight text-sky-500">INVOICE : @bill.OrderId</p>
+                        <p class="text-xs font-medium text-slate-700">Date of Invoice: <strong class="font-bold text-slate-950">@bill.CreatedAtBdt.ToString("dd/MM/yyyy")</strong></p>
+                        <p class="text-xs text-slate-500">Time: @bill.CreatedAtBdt.ToString("hh:mm:ss tt") &bull; Ref: @(bill.PaymentReferenceCode ?? bill.ShortToken)</p>
+                        @if (!string.IsNullOrWhiteSpace(bill.CourierName) || !string.IsNullOrWhiteSpace(bill.CourierTrackingId))
+                        {
+                            <p class="text-xs font-semibold text-slate-700 pt-1">
+                                Courier: <span class="text-slate-950">@(bill.CourierName ?? "Assigned")</span>
+                                @if (!string.IsNullOrWhiteSpace(bill.CourierTrackingId))
+                                {
+                                    <span class="font-mono text-slate-600"> · #@bill.CourierTrackingId</span>
+                                }
+                            </p>
+                        }
+                    </div>
+                </section>
+
+                <!-- Line Items Table -->
+                <section>
+                    <table class="w-full border-collapse text-xs">
+                        <thead>
+                            <tr class="border-t-2 border-b-2 border-slate-900 text-slate-900 uppercase tracking-wider">
+                                <th class="py-2.5 px-2 text-left w-10 font-bold">#</th>
+                                <th class="py-2.5 px-2 text-left font-bold">Description</th>
+                                <th class="py-2.5 px-3 text-center w-24 font-bold">Quantity</th>
+                                <th class="py-2.5 px-3 text-right w-32 font-bold">Unit Price</th>
+                                <th class="py-2.5 px-2 text-right w-32 font-bold">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                            @for (var idx = 0; idx < order.Items.Count; idx++)
+                            {
+                                var item = order.Items.ElementAt(idx);
+                                <tr>
+                                    <td class="py-3 px-2 font-medium text-slate-700 align-top tabular-nums">@(idx + 1)</td>
+                                    <td class="py-3 px-2 align-top">
+                                        <p class="font-semibold text-slate-900">@item.ProductName</p>
+                                        @if (!string.IsNullOrWhiteSpace(item.VariantName))
+                                        {
+                                            <p class="text-[11px] text-slate-500 mt-0.5">@item.VariantName</p>
+                                        }
+                                    </td>
+                                    <td class="py-3 px-3 text-center font-medium text-slate-800 align-top tabular-nums">@item.Quantity</td>
+                                    <td class="py-3 px-3 text-right font-mono text-slate-800 align-top tabular-nums">@item.UnitPrice.ToString("N2")</td>
+                                    <td class="py-3 px-2 text-right font-mono font-semibold text-slate-900 align-top tabular-nums">@item.LineTotal.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr class="border-t-2 border-b-2 border-slate-900 bg-slate-50/60 text-slate-950">
+                                <td colspan="2" class="py-2.5 px-2 text-right text-xs font-extrabold uppercase tracking-wider">Total Qnty</td>
+                                <td class="py-2.5 px-3 text-center font-extrabold text-sm tabular-nums">@bill.TotalQuantity</td>
+                                <td class="py-2.5 px-3"></td>
+                                <td class="py-2.5 px-2 text-right font-mono font-bold text-sm tabular-nums">@bill.SubTotal.ToString("N2")</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </section>
+
+                <!-- Right-Aligned POS Financial Summary -->
+                <section class="mt-6 flex justify-end">
+                    <div class="w-full max-w-sm space-y-2 text-xs tabular-nums">
+                        <div class="flex items-center justify-between text-slate-700">
+                            <span class="uppercase font-medium tracking-wide">Sub Total</span>
+                            <span class="font-mono font-bold text-slate-900">@bill.SubTotal.ToString("N2")</span>
+                        </div>
+
+                        <div class="flex items-center justify-between @(bill.DiscountAmount > 0m ? "text-emerald-700 font-semibold" : "text-slate-400")">
+                            <span class="uppercase tracking-wide">Discount @(bill.CouponCode is not null ? $"({bill.CouponCode})" : "")</span>
+                            <span class="font-mono">@(bill.DiscountAmount > 0m ? $"-{bill.DiscountAmount:N2}" : "0.00")</span>
+                        </div>
+
+                        <div class="flex items-center justify-between text-slate-700">
+                            <span class="uppercase font-medium tracking-wide">Delivery Charge</span>
+                            <span class="font-mono font-bold text-slate-900">@bill.DeliveryCharge.ToString("N2")</span>
+                        </div>
+
+                        <div class="flex items-center justify-between border-t border-slate-200 pt-2 text-slate-950">
+                            <span class="uppercase font-extrabold tracking-wide">Grand Total</span>
+                            <span class="font-mono font-extrabold text-sm">@bill.GrandTotal.ToString("N2")</span>
+                        </div>
+
+                        @if (bill.PaymentLines.Count > 0)
+                        {
+                            <div class="pt-1 space-y-1">
+                                @foreach (var pay in bill.PaymentLines)
+                                {
+                                    <div class="flex items-center justify-between text-slate-500">
+                                        <span>&#8627; @pay.Label</span>
+                                        <span class="font-mono">@pay.Amount.ToString("N2")</span>
+                                    </div>
+                                }
+                                <div class="flex items-center justify-between border-t border-slate-200 pt-1.5 font-bold text-slate-900">
+                                    <span class="uppercase tracking-wide">Payment</span>
+                                    <span class="font-mono">@bill.TotalPaid.ToString("N2")</span>
+                                </div>
+                            </div>
+                        }
+
+                        <div class="pt-2 border-t border-slate-200 space-y-1">
+                            @if (bill.IsCancelled)
+                            {
+                                <div class="flex items-center justify-between text-sm font-extrabold text-rose-700">
+                                    <span>ORDER CANCELLED</span>
+                                    <span class="font-mono">0.00</span>
+                                </div>
+                            }
+                            else if (bill.IsAwaitingVerification)
+                            {
+                                <div class="flex items-center justify-between text-sm font-extrabold text-amber-700">
+                                    <span>PENDING BKASH REVIEW</span>
+                                    <span class="font-mono">@bill.CollectAmount.ToString("N2")</span>
+                                </div>
+                            }
+                            else if (bill.CollectAmount > 0m)
+                            {
+                                <div class="flex items-center justify-between text-sm font-extrabold text-amber-700">
+                                    <span>CASH ON DELIVERY, COLLECT</span>
+                                    <span class="font-mono">@bill.CollectAmount.ToString("N2")</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex items-center justify-between text-sm font-extrabold text-emerald-700">
+                                    <span>PAID IN FULL</span>
+                                    <span class="font-mono">0.00</span>
+                                </div>
+                            }
+
+                            <div class="flex items-center justify-between text-xs font-extrabold text-emerald-700">
+                                <span class="uppercase tracking-wide">Payment Status</span>
+                                <span class="uppercase">@bill.PaymentStatusLabel</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Footer -->
+            <footer class="mt-10 border-t border-slate-200 pt-4 flex flex-wrap items-center justify-between gap-4 text-[11px] text-slate-500">
+                <div>
+                    <p class="font-semibold text-slate-700">Thank you for shopping with JAS International!</p>
+                    <p>Warranty &amp; support: Khulna Shopping Complex (3rd Floor), Dakbangla · @StorePhone · @StoreEmail</p>
+                </div>
+                <div class="text-right font-mono text-[10px] text-slate-400">
+                    Order Token: @bill.ShortToken · @bill.CreatedAtBdt.ToString("dd MMM yyyy")
+                </div>
+            </footer>
+        </article>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "format")]
+    public string? FormatQuery { get; set; }
+
+    private Order? order;
+    private OrderBillSummary? bill;
+    private string normalizedFormat = "a4";
+
+    private string StorePhone => Config["Contact:Hotline"] ?? "01711465078";
+    private string StoreEmail => Config["Contact:Email"] ?? "info@jasinternational.com.bd";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        normalizedFormat = (FormatQuery ?? "a4").Trim().ToLowerInvariant() switch
+        {
+            "thermal" or "thermal80" or "pos" or "80mm" => "thermal80",
+            "thermal58" or "58mm" => "thermal58",
+            _ => "a4"
+        };
+
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        order = await db.Orders.AsNoTracking()
+            .Include(o => o.DeliveryAddress)
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(o => o.Id == Id);
+
+        bill = order is not null ? OrderBillSummary.FromOrder(order) : null;
+    }
+}

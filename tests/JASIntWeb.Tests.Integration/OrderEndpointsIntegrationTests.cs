@@ -301,6 +301,36 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await receipt.Status.Should().BeEqualTo(PaymentStatus.Completed);
     }
 
+    [Test]
+    public async Task AdminInvoice_RequiresAdmin_AndRendersA4AndThermalFormats()
+    {
+        var order = await PlaceOrderAsync("COD");
+
+        using var anon = Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+        var anonRes = await anon.GetAsync($"/admin/orders/{order.OrderId}/invoice");
+        await (anonRes.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden).Should().BeTrue();
+
+        using var admin = AdminClient;
+        var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+        await a4Html.Should().Contain($"INVOICE : {order.OrderId}");
+        await a4Html.Should().Contain("JAS INTERNATIONAL");
+        await a4Html.Should().Contain("Store Management");
+        await a4Html.Should().Contain("Total Qnty");
+        await a4Html.Should().Contain("size: A4 portrait");
+
+        var thermal80Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal80");
+        await thermal80Html.Should().Contain($"INVOICE #: {order.OrderId}");
+        await thermal80Html.Should().Contain("pos-bill-thermal");
+        await thermal80Html.Should().Contain("size: 80mm auto");
+
+        var thermal58Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal58");
+        await thermal58Html.Should().Contain("w-[58mm]");
+        await thermal58Html.Should().Contain("size: 58mm auto");
+    }
+
     private async Task<CheckoutResult> PlaceOrderAsync(string paymentMethod)
     {
         var usesBkash = paymentMethod != "COD";

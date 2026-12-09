@@ -135,9 +135,14 @@
                 <PropertyColumn Property="@(o => o.Total)" Title="Total Amount" Format="N0" Sortable="false" Align="Align.End" Class="text-right font-bold text-slate-900 tabular-nums" ><HeaderTemplate><AdminSortHeader Label="Total Amount" SortKey="Total" /></HeaderTemplate></PropertyColumn>
 
                 <TemplateColumn Title="Action" Align="Align.End">
-                    <a href="/admin/orders/@context.Id" class="btn-secondary !px-2.5 !py-1 text-xs">
-                        View &amp; Fulfill
-                    </a>
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                        <a href="/admin/orders/@context.Id/invoice?format=a4" target="_blank" rel="noopener" class="btn-secondary !px-2.5 !py-1 text-xs" title="Open POS Bill Generator (A4 / Thermal)">
+                            Bill
+                        </a>
+                        <a href="/admin/orders/@context.Id" class="btn-secondary !px-2.5 !py-1 text-xs">
+                            View &amp; Fulfill
+                        </a>
+                    </div>
                 </TemplateColumn>
             </QuickGrid>
         </div>

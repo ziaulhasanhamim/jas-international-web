@@ -63,6 +63,11 @@ function handleStorefrontClick(event) {
         const selector = dismissButton.getAttribute('data-dismiss-target');
         const alert = selector ? dismissButton.closest(selector) : dismissButton.parentElement;
         alert?.remove();
+        return;
+    }
+
+    if (target.closest('[data-print-page]')) {
+        window.print();
     }
 }
 

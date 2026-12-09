@@ -188,28 +188,24 @@ a.guide-product-btn:hover {
     vertical-align: middle !important;
 }
 
-/* Print Invoices & Packing Slips */
+/* Print Invoices & Thermal POS Bills */
 @media print {
-    body * {
-        visibility: hidden !important;
-    }
-    #printable-slip, #printable-slip * {
-        visibility: visible !important;
-    }
-    #printable-slip {
-        position: absolute !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        margin: 0 !important;
-        padding: 1.5rem !important;
-        border: none !important;
+    html, body {
         background: #ffffff !important;
-        box-shadow: none !important;
-        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
-    header, aside, footer, nav, button, .btn-primary, .btn-secondary, details summary {
+    .no-print {
         display: none !important;
+    }
+    .pos-print-shell {
+        background: #ffffff !important;
+        min-height: 0 !important;
+    }
+    #pos-bill-sheet {
+        box-shadow: none !important;
+        border: none !important;
     }
 }
