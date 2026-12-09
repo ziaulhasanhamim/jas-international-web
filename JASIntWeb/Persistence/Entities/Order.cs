@@ -89,7 +89,9 @@ public enum PaymentMethod
 {
     Card,
     Bkash,
-    CashOnDelivery
+    CashOnDelivery,
+    BankTransfer,
+    Online
 }
 
 public enum PaymentStatus

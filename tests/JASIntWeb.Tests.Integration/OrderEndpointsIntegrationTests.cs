@@ -317,8 +317,10 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
         await a4Html.Should().Contain($"INVOICE : {order.OrderId}");
         await a4Html.Should().Contain("JAS International");
-        await a4Html.Should().Contain("Authentic Tech &amp; Gadgets");
+        await a4Html.Should().Contain("www.jasinternational.com.bd");
+        await a4Html.Should().NotContain("Authentic Tech &amp; Gadgets");
         await a4Html.Should().NotContain("Store Management");
+        await a4Html.Should().NotContain("PAYMENT STATUS");
         await a4Html.Should().Contain("/jas-logo.png");
         await a4Html.Should().Contain("info@jasinternational.com.bd");
         await a4Html.Should().Contain("TOTAL QNTY");
@@ -332,9 +334,46 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await a4Html.Should().Contain("size: A4 portrait");
 
         var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
+        await thermalHtml.Should().Contain("www.jasinternational.com.bd");
+        await thermalHtml.Should().NotContain("Payment Status");
         await thermalHtml.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet rounded-xl p-8 sm:p-10 border border-slate-200 relative hidden\"");
         await thermalHtml.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet rounded-xl p-5 border border-slate-200 relative block\"");
         await thermalHtml.Should().Contain("size: 80mm auto");
+    }
+
+    [Test]
+    public async Task AdminInvoice_ShowsRecordedBankTransferAndOnlineAdvancePayments()
+    {
+        var order = await PlaceOrderAsync("COD");
+
+        await using (var scope = CreateScope())
+        {
+            var adminService = scope.ServiceProvider.GetRequiredService<AdminService>();
+            await adminService.RecordAdvancePaymentAsync(order.OrderId, PaymentMethod.BankTransfer, 1000m, "EBL-99881");
+            await adminService.RecordAdvancePaymentAsync(order.OrderId, PaymentMethod.Online, 500m, "SSL-7721");
+        }
+
+        decimal expectedCollect;
+        await using (var verifyScope = CreateScope())
+        {
+            var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var updated = await db.Orders.SingleAsync(o => o.Id == order.OrderId);
+            expectedCollect = Math.Max(0m, updated.Total - 1500m);
+        }
+
+        using var admin = AdminClient;
+        var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+        await a4Html.Should().Contain("Paid via Bank Transfer (EBL-99881)");
+        await a4Html.Should().Contain("Paid via Online Payment (SSL-7721)");
+        await a4Html.Should().Contain("1,500.00");
+        await a4Html.Should().Contain("CASH ON DELIVERY, COLLECT");
+        await a4Html.Should().Contain(expectedCollect.ToString("N2"));
+
+        var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
+        await thermalHtml.Should().Contain("Paid via Bank Transfer (EBL-99881)");
+        await thermalHtml.Should().Contain("Paid via Online Payment (SSL-7721)");
+        await thermalHtml.Should().Contain("1,500.00");
+        await thermalHtml.Should().Contain(expectedCollect.ToString("N2"));
     }
 
     private async Task<CheckoutResult> PlaceOrderAsync(string paymentMethod)

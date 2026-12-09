@@ -124,4 +124,61 @@ public class OrderBillSummaryTests
         await Code128Barcode.RenderSvg("").Should().BeEqualTo(string.Empty);
         await Code128Barcode.RenderSvg("   ").Should().BeEqualTo(string.Empty);
     }
+
+    [Test]
+    public async Task FromOrder_BankTransferCardAndOnlineAdvances_ItemizeAndReduceCollectAmount()
+    {
+        var bankOrder = CreateOrder(
+            subtotal: 5000m,
+            delivery: 150m,
+            paidAmount: 2000m,
+            payments:
+            [
+                new Payment { OrderId = 10, Method = PaymentMethod.BankTransfer, Status = PaymentStatus.Completed, Amount = 2000m, ExternalReference = "DBBL-1122" }
+            ]);
+
+        var bankBill = OrderBillSummary.FromOrder(bankOrder);
+        await bankBill.TotalPaid.Should().BeEqualTo(2000m);
+        await bankBill.CollectAmount.Should().BeEqualTo(3150m);
+        await bankBill.PaymentLines.Count.Should().BeEqualTo(1);
+        await bankBill.PaymentLines[0].Label.Should().BeEqualTo("Paid via Bank Transfer (DBBL-1122)");
+        await OrderPaymentState.Label(bankOrder).Should().BeEqualTo("Advance received");
+
+        var cardOrder = CreateOrder(
+            subtotal: 5000m,
+            delivery: 150m,
+            paidAmount: 5150m,
+            payments:
+            [
+                new Payment { OrderId = 10, Method = PaymentMethod.Card, Status = PaymentStatus.Completed, Amount = 5150m, ExternalReference = "VISA-4242" }
+            ]);
+
+        var cardBill = OrderBillSummary.FromOrder(cardOrder);
+        await cardBill.TotalPaid.Should().BeEqualTo(5150m);
+        await cardBill.CollectAmount.Should().BeEqualTo(0m);
+        await cardBill.PaymentLines[0].Label.Should().BeEqualTo("Paid via Card (VISA-4242)");
+        await cardBill.BalanceStatusLabel.Should().BeEqualTo("PAID IN FULL");
+    }
+
+    [Test]
+    public async Task FromOrder_CombinedAdvancePayments_SumAllCompletedMethods()
+    {
+        var order = CreateOrder(
+            subtotal: 4000m,
+            delivery: 100m,
+            paidAmount: 2500m,
+            payments:
+            [
+                new Payment { Id = 1, OrderId = 10, Method = PaymentMethod.BankTransfer, Status = PaymentStatus.Completed, Amount = 1500m, ExternalReference = "EBL-101" },
+                new Payment { Id = 2, OrderId = 10, Method = PaymentMethod.Online, Status = PaymentStatus.Completed, Amount = 1000m, ExternalReference = "PGW-202" }
+            ]);
+
+        var bill = OrderBillSummary.FromOrder(order);
+
+        await bill.TotalPaid.Should().BeEqualTo(2500m);
+        await bill.CollectAmount.Should().BeEqualTo(1600m);
+        await bill.PaymentLines.Count.Should().BeEqualTo(2);
+        await bill.PaymentLines[0].Label.Should().BeEqualTo("Paid via Bank Transfer (EBL-101)");
+        await bill.PaymentLines[1].Label.Should().BeEqualTo("Paid via Online Payment (PGW-202)");
+    }
 }

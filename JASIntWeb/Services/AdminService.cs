@@ -720,6 +720,117 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         }
     }
 
+    public async Task RecordAdvancePaymentAsync(int orderId, PaymentMethod method, decimal amount, string? reference)
+    {
+        if (!OrderPaymentState.IsAdvanceMethod(method))
+        {
+            throw new InvalidOperationException("Unsupported advance payment method.");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {orderId} FOR UPDATE");
+        var order = (await db.Orders
+            .Include(o => o.Payments)
+            .SingleOrDefaultAsync(o => o.Id == orderId)) ?? throw new InvalidOperationException("Order not found.");
+
+        await db.Entry(order).ReloadAsync();
+        foreach (var existing in order.Payments)
+        {
+            await db.Entry(existing).ReloadAsync();
+        }
+
+        if (order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Cannot record advance payment on a delivered or cancelled order.");
+        }
+
+        var remaining = OrderPaymentState.BalanceAfterBkash(order);
+        if (amount <= 0m || amount > remaining)
+        {
+            throw new InvalidOperationException($"Advance amount must be between ৳1.00 and ৳{remaining:N2}.");
+        }
+
+        var cleanRef = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
+        if (cleanRef?.Length > 100)
+        {
+            cleanRef = cleanRef[..100];
+        }
+
+        order.Payments.Add(new Payment
+        {
+            OrderId = order.Id,
+            Method = method,
+            Status = PaymentStatus.Completed,
+            Amount = amount,
+            ExternalReference = cleanRef
+        });
+
+        order.PaidAmount = OrderPaymentState.TotalAdvancePaid(order);
+        order.CodAmountToCollect = Math.Max(0m, order.Total - order.PaidAmount);
+        order.UpdatedAt = DateTimeOffset.UtcNow;
+
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            Title = "Advance Payment Recorded",
+            Description = $"Recorded ৳{amount:N2} via {OrderPaymentState.MethodLabel(method)}{(cleanRef is not null ? $" (Ref: {cleanRef})" : "")}.",
+            Actor = "Admin",
+            BadgeColor = "emerald"
+        });
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task RemoveAdvancePaymentAsync(int orderId, int paymentId)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {orderId} FOR UPDATE");
+        var order = (await db.Orders
+            .Include(o => o.Payments)
+            .SingleOrDefaultAsync(o => o.Id == orderId)) ?? throw new InvalidOperationException("Order not found.");
+
+        await db.Entry(order).ReloadAsync();
+        foreach (var existing in order.Payments)
+        {
+            await db.Entry(existing).ReloadAsync();
+        }
+
+        if (order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Cannot modify payments on a delivered or cancelled order.");
+        }
+
+        var payment = order.Payments.FirstOrDefault(p =>
+            p.Id == paymentId
+            && p.Status == PaymentStatus.Completed
+            && OrderPaymentState.IsAdvanceMethod(p.Method))
+            ?? throw new InvalidOperationException("Advance payment record not found.");
+
+        var methodLabel = OrderPaymentState.MethodLabel(payment.Method);
+        var removedAmount = payment.Amount;
+        var cleanRef = string.IsNullOrWhiteSpace(payment.ExternalReference) ? null : payment.ExternalReference.Trim();
+
+        order.Payments.Remove(payment);
+        db.Payments.Remove(payment);
+
+        order.PaidAmount = OrderPaymentState.TotalAdvancePaid(order);
+        order.CodAmountToCollect = Math.Max(0m, order.Total - order.PaidAmount);
+        order.UpdatedAt = DateTimeOffset.UtcNow;
+
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            Title = "Advance Payment Removed",
+            Description = $"Removed ৳{removedAmount:N2} via {methodLabel}{(cleanRef is not null ? $" (Ref: {cleanRef})" : "")}.",
+            Actor = "Admin",
+            BadgeColor = "amber"
+        });
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
     public async Task<int> SaveCategoryAsync(CategoryEditForm input)
     {
         Validate(input);

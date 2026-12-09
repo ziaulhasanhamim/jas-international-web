@@ -79,7 +79,7 @@ else
                 <img src="/jas-logo.png" alt="JAS International logo" class="h-14 w-14 rounded-xl object-contain shrink-0" width="56" height="56" />
                 <div>
                     <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase font-sans leading-none">JAS International</h2>
-                    <p class="text-xs font-bold text-sky-600 tracking-wider uppercase mt-1">Authentic Tech &amp; Gadgets</p>
+                    <p class="text-xs font-bold text-sky-600 tracking-wide mt-1">@StoreWebsite</p>
                 </div>
             </div>
 
@@ -198,21 +198,7 @@ else
                 </table>
 
                 <div class="mt-2.5 pt-2 border-t-2 border-black space-y-1">
-                    @if (bill.IsCancelled)
-                    {
-                        <div class="flex justify-between items-center text-rose-700">
-                            <span class="text-base font-black tracking-tight uppercase">ORDER CANCELLED</span>
-                            <span class="text-base font-black font-mono tabular-nums">0.00</span>
-                        </div>
-                    }
-                    else if (bill.IsAwaitingVerification)
-                    {
-                        <div class="flex justify-between items-center text-amber-700">
-                            <span class="text-base font-black tracking-tight uppercase">PENDING BKASH REVIEW</span>
-                            <span class="text-base font-black font-mono tabular-nums">@bill.CollectAmount.ToString("N2")</span>
-                        </div>
-                    }
-                    else if (bill.CollectAmount > 0m)
+                    @if (bill.CollectAmount > 0m)
                     {
                         <div class="flex justify-between items-center text-amber-700">
                             <span class="text-base font-black tracking-tight uppercase">CASH ON DELIVERY, COLLECT</span>
@@ -226,11 +212,6 @@ else
                             <span class="text-base font-black font-mono tabular-nums">0.00</span>
                         </div>
                     }
-
-                    <div class="flex justify-between items-center text-xs font-bold text-emerald-700">
-                        <span class="uppercase">PAYMENT STATUS</span>
-                        <span class="uppercase">@bill.PaymentStatusLabel</span>
-                    </div>
                 </div>
             </div>
         </div>
@@ -265,6 +246,7 @@ else
                 <img src="/jas-logo.png" alt="JAS International logo" class="h-8 w-8 rounded-lg object-contain shrink-0" width="32" height="32" />
                 <span class="text-lg font-black tracking-tight uppercase">JAS International</span>
             </div>
+            <p class="text-[11px] font-semibold leading-tight text-sky-700">@StoreWebsite</p>
             <p class="text-xs leading-tight">Khulna Shopping Complex, 3rd Floor, Dakbangla, Khulna 9100</p>
             <p class="text-xs leading-tight font-semibold">Phone: @StorePhone</p>
             <p class="text-[11px] leading-tight text-slate-600">@StoreEmail</p>
@@ -340,21 +322,7 @@ else
                 </div>
             }
 
-            @if (bill.IsCancelled)
-            {
-                <div class="flex justify-between items-center text-xs font-bold text-rose-600 border-t border-dotted border-neutral-300 pt-1">
-                    <span>Order Cancelled</span>
-                    <span class="font-mono tabular-nums">0.00</span>
-                </div>
-            }
-            else if (bill.IsAwaitingVerification)
-            {
-                <div class="flex justify-between items-center text-xs font-bold text-amber-700 border-t border-dotted border-neutral-300 pt-1">
-                    <span>Pending bKash Review</span>
-                    <span class="font-mono tabular-nums">@bill.CollectAmount.ToString("N2")</span>
-                </div>
-            }
-            else if (bill.CollectAmount > 0m)
+            @if (bill.CollectAmount > 0m)
             {
                 <div class="flex justify-between items-center text-xs font-bold text-amber-700 border-t border-dotted border-neutral-300 pt-1">
                     <span>Cash on Delivery, Collect</span>
@@ -368,11 +336,6 @@ else
                     <span class="font-mono tabular-nums">0.00</span>
                 </div>
             }
-
-            <div class="flex justify-between items-center text-xs font-bold text-emerald-700">
-                <span>Payment Status</span>
-                <span>@bill.PaymentStatusLabel</span>
-            </div>
         </div>
 
         <div class="mt-4 text-center text-[10px] leading-tight text-neutral-600">
@@ -401,6 +364,10 @@ else
 
     private string StorePhone => Config["Contact:Hotline"] ?? "01711465078";
     private string StoreEmail => Config["Contact:Email"] ?? "info@jasinternational.com.bd";
+    private string StoreWebsite =>
+        Uri.TryCreate(Config["PublicBaseUrl"], UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host)
+            ? uri.Host
+            : "www.jasinternational.com.bd";
 
     protected override async Task OnParametersSetAsync()
     {

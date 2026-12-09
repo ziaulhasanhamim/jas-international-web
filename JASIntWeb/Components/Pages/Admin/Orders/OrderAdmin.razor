@@ -186,6 +186,9 @@ else
                     var paymentHold = OrderPaymentState.RequiresPaymentBeforeDispatch(order);
                     var codBalance = OrderPaymentState.BalanceAfterBkash(order);
                     var codCollected = OrderPaymentState.RecordedCodCollection(order);
+                    var totalAdvance = OrderPaymentState.TotalAdvancePaid(order);
+                    var completedAdvances = OrderPaymentState.CompletedAdvancePayments(order).ToList();
+                    var verifiedBkash = OrderPaymentState.VerifiedBkash(order);
                     var pendingPayment = order.Payments.FirstOrDefault(payment => payment.Method == PaymentMethod.Bkash && payment.Status == PaymentStatus.Pending);
                     var openOrder = order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled);
                 }
@@ -197,7 +200,7 @@ else
                     </div>
                     <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 border-y border-slate-200 py-3 text-xs">
                         <div><dt class="text-slate-500">Order total</dt><dd class="font-semibold tabular-nums">৳@order.Total.ToString("N2")</dd></div>
-                        <div><dt class="text-slate-500">bKash received</dt><dd class="font-semibold tabular-nums">৳@((verified ? order.PaidAmount : 0m).ToString("N2"))</dd></div>
+                        <div><dt class="text-slate-500">Advance received</dt><dd class="font-semibold tabular-nums">৳@totalAdvance.ToString("N2")</dd></div>
                         @if (openOrder)
                         {
                             <div><dt class="text-slate-500">@(paymentHold ? "COD after payment review" : "Collect on delivery")</dt>
@@ -208,6 +211,36 @@ else
                             <div><dt class="text-slate-500">COD collected</dt><dd class="font-semibold tabular-nums">@(codCollected == 0m && codBalance > 0m ? "Amount not recorded" : $"৳{codCollected:N2}")</dd></div>
                         }
                     </dl>
+
+                    @if (completedAdvances.Count > 0)
+                    {
+                        <form method="post" @formname="remove-advance-payment" @onsubmit="RemoveAdvancePaymentAsync" data-enhance class="space-y-1.5 border-b border-slate-200 pb-3 text-xs">
+                            <AntiforgeryToken />
+                            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Recorded Advance Payments</div>
+                            @foreach (var pay in completedAdvances)
+                            {
+                                var displayAmount = pay.Amount > 0m ? pay.Amount : (pay.Method == PaymentMethod.Bkash ? order.PaidAmount : 0m);
+                                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 border border-slate-200/80">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-semibold text-slate-800">@OrderPaymentState.MethodLabel(pay.Method)</span>
+                                        @if (!string.IsNullOrWhiteSpace(pay.ExternalReference))
+                                        {
+                                            <code class="font-mono text-[11px] text-slate-500">@pay.ExternalReference</code>
+                                        }
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <span class="font-mono font-bold text-emerald-700 tabular-nums">৳@displayAmount.ToString("N2")</span>
+                                        @if (openOrder)
+                                        {
+                                            <button type="submit" name="RemovePaymentId" value="@pay.Id" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">
+                                                Remove
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </form>
+                    }
 
                     @if (awaitingVerification || verified)
                     {
@@ -222,7 +255,7 @@ else
                         </dl>
                     }
 
-                    @if (awaitingVerification || (verified && openOrder))
+                    @if (awaitingVerification || (verifiedBkash is not null && openOrder))
                     {
                         <form method="post" @formname="order-payment-action" @onsubmit="HandlePaymentActionAsync" data-enhance class="space-y-2">
                             <AntiforgeryToken />
@@ -256,6 +289,36 @@ else
                     else if (order.Status == OrderStatus.Cancelled && verified)
                     {
                         <p class="text-xs text-slate-600">Review the bKash receipt and handle any refund separately.</p>
+                    }
+
+                    @if (openOrder && codBalance > 0m)
+                    {
+                        <details class="border-t border-slate-200 pt-2.5 text-xs">
+                            <summary class="font-semibold text-slate-700 cursor-pointer hover:text-blue-600">Record advance payment (Bank / Online / Card / bKash)</summary>
+                            <form method="post" @formname="record-advance-payment" @onsubmit="RecordAdvancePaymentAsync" data-enhance class="mt-2.5 grid gap-2 sm:grid-cols-4 items-end">
+                                <AntiforgeryToken />
+                                <div>
+                                    <label class="field-label text-[11px]">Method</label>
+                                    <select name="AdvanceMethod" class="field text-xs">
+                                        <option value="@PaymentMethod.BankTransfer">Bank Transfer</option>
+                                        <option value="@PaymentMethod.Online">Online Payment</option>
+                                        <option value="@PaymentMethod.Card">Card</option>
+                                        <option value="@PaymentMethod.Bkash">bKash</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="field-label text-[11px]">Amount (৳)</label>
+                                    <input type="number" name="AdvanceAmount" step="0.01" min="1" max="@codBalance" value="@codBalance" required class="field text-xs font-mono" />
+                                </div>
+                                <div>
+                                    <label class="field-label text-[11px]">Reference / TrxID</label>
+                                    <input type="text" name="AdvanceReference" maxlength="100" placeholder="Optional reference" class="field text-xs font-mono" />
+                                </div>
+                                <div>
+                                    <button type="submit" class="btn-primary w-full text-xs cursor-pointer">Record advance</button>
+                                </div>
+                            </form>
+                        </details>
                     }
                 </section>
 
@@ -591,6 +654,18 @@ else
     [SupplyParameterFromForm(FormName = "order-payment-action")]
     private string? PaymentAction { get; set; }
 
+    [SupplyParameterFromForm(FormName = "record-advance-payment")]
+    private PaymentMethod? AdvanceMethod { get; set; }
+
+    [SupplyParameterFromForm(FormName = "record-advance-payment")]
+    private decimal? AdvanceAmount { get; set; }
+
+    [SupplyParameterFromForm(FormName = "record-advance-payment")]
+    private string? AdvanceReference { get; set; }
+
+    [SupplyParameterFromForm(FormName = "remove-advance-payment")]
+    private int? RemovePaymentId { get; set; }
+
     [SupplyParameterFromForm(FormName = "change-status")]
     private string? Status { get; set; }
 
@@ -717,6 +792,54 @@ else
 
         var notice = verify ? "bKash receipt verified." : "bKash receipt returned to verification.";
         Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(notice)}&type={(verify ? "emerald" : "amber")}");
+    }
+
+    private async Task RecordAdvancePaymentAsync()
+    {
+        if (AdvanceMethod is not { } method || AdvanceAmount is not > 0m)
+        {
+            error = "Enter a valid advance payment method and amount.";
+            await ReloadOrderAsync();
+            return;
+        }
+
+        try
+        {
+            error = null;
+            var amount = AdvanceAmount.Value;
+            await Session.RunAsync(s => s.RecordAdvancePaymentAsync(Id, method, amount, AdvanceReference));
+            var notice = $"Recorded ৳{amount:N2} via {OrderPaymentState.MethodLabel(method)}.";
+            Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(notice)}&type=emerald");
+            return;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        await ReloadOrderAsync();
+    }
+
+    private async Task RemoveAdvancePaymentAsync()
+    {
+        if (RemovePaymentId is not > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            error = null;
+            var paymentId = RemovePaymentId.Value;
+            await Session.RunAsync(s => s.RemoveAdvancePaymentAsync(Id, paymentId));
+            var notice = "Advance payment record removed.";
+            Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(notice)}&type=amber");
+            return;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        await ReloadOrderAsync();
     }
 
     private async Task UpdateTrackingAsync()

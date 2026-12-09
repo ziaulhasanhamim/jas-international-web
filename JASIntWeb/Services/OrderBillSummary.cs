@@ -42,16 +42,29 @@ public sealed record OrderBillSummary(
             : order.Subtotal;
         var totalQty = order.Items.Sum(i => i.Quantity);
 
-        var verifiedBkash = OrderPaymentState.IsVerified(order) ? order.PaidAmount : 0m;
         var codCollected = OrderPaymentState.RecordedCodCollection(order);
 
         var paymentLines = new List<OrderBillPaymentLine>();
-        if (verifiedBkash > 0m)
+        foreach (var payment in OrderPaymentState.CompletedAdvancePayments(order))
         {
-            var bkashLabel = !string.IsNullOrWhiteSpace(order.TransactionId)
-                ? $"Paid via bKash ({order.TransactionId})"
-                : "Paid via bKash";
-            paymentLines.Add(new OrderBillPaymentLine(bkashLabel, verifiedBkash));
+            var amount = payment.Amount > 0m
+                ? payment.Amount
+                : (payment.Method == PaymentMethod.Bkash ? order.PaidAmount : 0m);
+            if (amount <= 0m) continue;
+
+            var reference = !string.IsNullOrWhiteSpace(payment.ExternalReference)
+                ? payment.ExternalReference.Trim()
+                : (payment.Method == PaymentMethod.Bkash && !string.IsNullOrWhiteSpace(order.TransactionId)
+                    ? order.TransactionId.Trim()
+                    : null);
+            var methodName = OrderPaymentState.MethodLabel(payment.Method);
+            var label = reference is not null ? $"Paid via {methodName} ({reference})" : $"Paid via {methodName}";
+            paymentLines.Add(new OrderBillPaymentLine(label, amount));
+        }
+
+        if (paymentLines.Count == 0 && order.PaidAmount > 0m)
+        {
+            paymentLines.Add(new OrderBillPaymentLine("Paid in Advance", order.PaidAmount));
         }
 
         if (codCollected > 0m)
@@ -59,7 +72,7 @@ public sealed record OrderBillSummary(
             paymentLines.Add(new OrderBillPaymentLine("Paid via Cash on Delivery", codCollected));
         }
 
-        var totalPaid = verifiedBkash + codCollected;
+        var totalPaid = paymentLines.Sum(l => l.Amount);
         var isCancelled = order.Status == OrderStatus.Cancelled;
         var isDelivered = order.Status == OrderStatus.Delivered;
         var isAwaiting = OrderPaymentState.IsAwaitingVerification(order);
