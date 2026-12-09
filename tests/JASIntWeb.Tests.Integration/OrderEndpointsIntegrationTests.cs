@@ -317,7 +317,8 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
         await a4Html.Should().Contain($"INVOICE : {order.OrderId}");
         await a4Html.Should().Contain("JAS International");
-        await a4Html.Should().Contain("Store Management");
+        await a4Html.Should().Contain("Authentic Tech &amp; Gadgets");
+        await a4Html.Should().NotContain("Store Management");
         await a4Html.Should().Contain("/jas-logo.png");
         await a4Html.Should().Contain("info@jasinternational.com.bd");
         await a4Html.Should().Contain("TOTAL QNTY");
