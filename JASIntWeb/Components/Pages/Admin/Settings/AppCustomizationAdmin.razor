@@ -10,7 +10,7 @@
 
 <AdminPageHeader
     Title="App Settings &amp; Customization"
-    Description="Customize printed bill options, store branding, contact details, storefront banner, SEO tags, and email identity. Blank fields fall back to environment variables and built-in defaults."
+    Description="Customize printed bill options, store branding, contact details, storefront banner, SEO tags, and email identity. Fields are pre-filled with your current JAS International details and can be updated anytime."
 />
 
 @if (saved)
@@ -33,7 +33,6 @@
 else
 {
     <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="app-customization" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-8">
-        <AntiforgeryToken />
         <DataAnnotationsValidator />
         <ValidationSummary class="form-error" />
 
@@ -227,54 +226,55 @@ else
     [SupplyParameterFromQuery(Name = "saved")]
     public string? SavedQuery { get; set; }
 
-    [SupplyParameterFromForm(FormName = "app-customization")]
-    private AppCustomizationFormModel? form { get; set; }
+    [SupplyParameterFromForm(FormName = "app-customization", Name = "form")]
+    public AppCustomizationFormModel? FormInput { get; set; }
 
-    [CascadingParameter]
-    private HttpContext? HttpContext { get; set; }
-
+    private AppCustomizationFormModel? form;
     private bool saved;
     private string? error;
 
     protected override async Task OnInitializedAsync()
     {
         saved = SavedQuery == "1";
-        var isPost = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
-        if (isPost && form is not null) return;
+        if (FormInput is not null)
+        {
+            form = FormInput;
+            return;
+        }
 
         var existing = await Db.DeliverySettings.AsNoTracking().FirstOrDefaultAsync();
-        var c = existing?.Customization ?? new AppCustomization();
+        var resolved = AppCustomizationService.Resolve(existing, Config);
 
-        form ??= new AppCustomizationFormModel
+        form = new AppCustomizationFormModel
         {
-            StoreName = c.StoreName,
-            StoreShortName = c.StoreShortName,
-            EstablishedText = c.EstablishedText,
-            StoreTagline = c.StoreTagline,
-            StoreLogoUrl = c.StoreLogoUrl,
-            PublicWebsiteUrl = c.PublicWebsiteUrl,
-            SupportHotline = c.SupportHotline,
-            SupportEmail = c.SupportEmail,
-            WhatsAppNumber = c.WhatsAppNumber ?? (existing?.WhatsAppNumber != AppCustomizationService.DefaultWhatsAppNumber ? existing?.WhatsAppNumber : null),
-            MessengerPageId = c.MessengerPageId ?? (existing?.MessengerPageId != AppCustomizationService.DefaultMessengerPageId ? existing?.MessengerPageId : null),
-            FacebookPageUrl = c.FacebookPageUrl,
-            ShowroomAddressLine1 = c.ShowroomAddressLine1,
-            ShowroomAddressLine2 = c.ShowroomAddressLine2,
-            ShowroomHours = c.ShowroomHours,
-            ShowPaymentBreakdownInBill = c.ShowPaymentBreakdownInBill,
-            InvoiceHeaderSubtitle = c.InvoiceHeaderSubtitle,
-            InvoiceFooterNote = c.InvoiceFooterNote,
-            ShowSignaturesOnA4Bill = c.ShowSignaturesOnA4Bill,
-            AnnouncementBarEnabled = c.AnnouncementBarEnabled,
-            AnnouncementBarText = c.AnnouncementBarText,
-            AnnouncementBarHref = c.AnnouncementBarHref,
-            GoogleSiteVerification = existing?.GoogleSearchConsoleVerification,
-            FacebookDomainVerification = existing?.FacebookDomainVerification,
-            FacebookAppId = c.FacebookAppId,
-            DefaultOgImageUrl = c.DefaultOgImageUrl,
-            VisitorRetentionDays = c.VisitorRetentionDays,
-            MailDisplayName = c.MailDisplayName,
-            MailReplyToEmail = c.MailReplyToEmail
+            StoreName = resolved.StoreName,
+            StoreShortName = resolved.StoreShortName,
+            EstablishedText = resolved.EstablishedText,
+            StoreTagline = resolved.StoreTagline,
+            StoreLogoUrl = resolved.StoreLogoUrl,
+            PublicWebsiteUrl = resolved.PublicWebsiteUrl,
+            SupportHotline = resolved.SupportHotline,
+            SupportEmail = resolved.SupportEmail,
+            WhatsAppNumber = resolved.WhatsAppNumber,
+            MessengerPageId = resolved.MessengerPageId,
+            FacebookPageUrl = resolved.FacebookPageUrl,
+            ShowroomAddressLine1 = resolved.ShowroomAddressLine1,
+            ShowroomAddressLine2 = resolved.ShowroomAddressLine2,
+            ShowroomHours = resolved.ShowroomHours,
+            ShowPaymentBreakdownInBill = resolved.ShowPaymentBreakdownInBill,
+            InvoiceHeaderSubtitle = resolved.InvoiceSubtitle,
+            InvoiceFooterNote = resolved.InvoiceFooterNote,
+            ShowSignaturesOnA4Bill = resolved.ShowSignaturesOnA4Bill,
+            AnnouncementBarEnabled = resolved.AnnouncementBarEnabled,
+            AnnouncementBarText = resolved.AnnouncementBarText,
+            AnnouncementBarHref = resolved.AnnouncementBarHref,
+            GoogleSiteVerification = resolved.GoogleSiteVerification,
+            FacebookDomainVerification = resolved.FacebookDomainVerification,
+            FacebookAppId = resolved.FacebookAppId,
+            DefaultOgImageUrl = resolved.DefaultOgImageUrl,
+            VisitorRetentionDays = resolved.VisitorRetentionDays,
+            MailDisplayName = resolved.MailDisplayName,
+            MailReplyToEmail = resolved.MailReplyToEmail
         };
     }
 

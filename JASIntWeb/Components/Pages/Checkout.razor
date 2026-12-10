@@ -132,7 +132,7 @@
                                         autocomplete="shipping name"
                                         @bind="customerName"
                                         @bind:event="oninput"
-                                        placeholder="e.g. Tanvir Ahmed"
+                                        placeholder="e.g. Nafis Rahman"
                                     />
                                     @if (hasValidated && !IsCustomerNameValid)
                                     {
@@ -149,7 +149,7 @@
                                         @bind="phoneNumber"
                                         @bind:event="oninput"
                                         @bind:after="OnPhoneInputAfter"
-                                        placeholder="017xxxxxxxx (11 digits)"
+                                        placeholder="e.g. 01712345678"
                                     />
                                     @if (hasValidated && !IsPhoneValid)
                                     {
@@ -169,7 +169,7 @@
                                     autocomplete="email"
                                     @bind="email"
                                     @bind:event="oninput"
-                                    placeholder="name@example.com"
+                                    placeholder="e.g. nafis.rahman@example.com"
                                 />
                                 @if (hasValidated && !IsEmailValid)
                                 {
@@ -227,7 +227,7 @@
                                     autocomplete="shipping street-address"
                                     @bind="streetAddress"
                                     @bind:event="oninput"
-                                    placeholder="e.g. House 14, Road 3, Sector 9, or local landmark / market name"
+                                    placeholder="e.g. Flat 4B, House 28, KDA Avenue, near Shib Bari More"
                                 ></textarea>
                                 @if (hasValidated && !IsAddressValid)
                                 {

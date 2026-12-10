@@ -450,6 +450,60 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         var html = await admin.GetStringAsync("/admin/settings/customization");
         await html.Should().Contain("App Settings &amp; Customization");
         await html.Should().Contain("ShowPaymentBreakdownInBill");
+        await html.Should().Contain("JAS International");
+        await html.Should().Contain("01711465078");
+        await html.Should().Contain("info@jasinternational.com.bd");
+        await html.Should().Contain("Khulna Shopping Complex, 3rd Floor, Dakbangla");
+        await html.Should().Contain("8801711465078");
+        await html.Should().Contain("www.jasinternational.com.bd");
+    }
+
+    [Test]
+    public async Task AppCustomizationAdmin_RealAntiforgeryPost_SavesSettingsAndHasSingleToken()
+    {
+        using var factory = new RealAntiforgeryFactory();
+        using var admin = factory.CreateAdminClient();
+
+        try
+        {
+            var html = await admin.GetStringAsync("/admin/settings/customization");
+            var formHtml = Regex.Matches(html, @"<form\b[\s\S]*?</form>")
+                .Single(match => match.Value.Contains("value=\"app-customization\"")).Value;
+
+            // Ensure Blazor SSR did not emit a duplicate __RequestVerificationToken input (which triggers HTTP 400)
+            var tokenCount = Regex.Matches(formHtml, "name=\"__RequestVerificationToken\"").Count;
+            await tokenCount.Should().BeEqualTo(1);
+
+            var fields = Regex.Matches(formHtml, @"<input\b[^>]*>")
+                .Select(input => (
+                    Name: Regex.Match(input.Value, "name=\"([^\"]+)\"").Groups[1].Value,
+                    Value: WebUtility.HtmlDecode(Regex.Match(input.Value, "value=\"([^\"]*)\"").Groups[1].Value),
+                    Type: Regex.Match(input.Value, "type=\"([^\"]*)\"").Groups[1].Value,
+                    Checked: Regex.IsMatch(input.Value, @"\schecked(\b|=)")))
+                .Where(field => field.Name.Length > 0 && (field.Type != "checkbox" || field.Checked))
+                .GroupBy(field => field.Name)
+                .ToDictionary(group => group.Key, group => group.First().Value);
+
+            fields["form.ShowPaymentBreakdownInBill"] = "true";
+            fields["form.StoreName"] = "JAS International";
+
+            using var response = await admin.PostAsync("/admin/settings/customization", new FormUrlEncodedContent(fields));
+            await response.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+            var responseHtml = await response.Content.ReadAsStringAsync();
+            await responseHtml.Should().Contain("Customization Saved!");
+
+            await using var scope = CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = await db.DeliverySettings.AsNoTracking().SingleAsync();
+            await saved.Customization.ShowPaymentBreakdownInBill.Should().BeTrue();
+            await saved.Customization.StoreName.Should().BeEqualTo("JAS International");
+        }
+        finally
+        {
+            await using var resetScope = CreateScope();
+            var adminService = resetScope.ServiceProvider.GetRequiredService<AdminService>();
+            await adminService.SaveAppCustomizationAsync(new AppCustomization(), null, null);
+        }
     }
 
     [Test]
