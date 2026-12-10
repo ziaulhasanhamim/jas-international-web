@@ -98,7 +98,8 @@ public sealed class CollectionService(
     public async Task<List<ProductSummaryDto>> GetCollectionProductsAsync(
         int collectionId,
         int? limit = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool applyCampaignPricing = true)
     {
         var ids = await GetCollectionProductIdsAsync(collectionId, ct);
         if (ids.Count == 0)
@@ -109,7 +110,7 @@ public sealed class CollectionService(
         var targetIds = limit.HasValue && limit.Value > 0 ? ids.Take(limit.Value).ToList() : ids;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var items = await LoadOrderedProductSummariesAsync(db, targetIds, ct);
-        var pricing = services?.GetService<CampaignPricingService>();
+        var pricing = applyCampaignPricing ? services?.GetService<CampaignPricingService>() : null;
         return pricing is not null && items.Count > 0
             ? await pricing.ApplyCampaignPricingAsync(items, ct)
             : items;
@@ -421,6 +422,9 @@ public sealed class CollectionService(
         var rawProducts = await db.Products.AsNoTracking()
             .Where(p => orderedIds.Contains(p.Id)
                 && !p.IsDeleted
+                && p.Category != null
+                && !p.Category.IsDeleted
+                && (p.Category.ParentCategoryId == null || !p.Category.ParentCategory!.IsDeleted)
                 && p.ProductVariants.Any(v => v.IsActive && !v.IsDeleted))
             .Select(p => new
             {

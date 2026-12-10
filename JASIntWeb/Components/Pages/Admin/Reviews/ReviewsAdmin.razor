@@ -119,7 +119,7 @@
                             @(context.Title ?? "Product Review")
                         </strong>
                         <span class="text-[11px] text-slate-400 block">
-                            @context.CreatedAt.ToString("dd MMM yyyy")
+                            @BangladeshTime.ToBdt(context.CreatedAt).ToString("dd MMM yyyy")
                         </span>
                     </div>
                 </ChildContent></TemplateColumn>

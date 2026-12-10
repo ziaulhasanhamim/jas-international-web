@@ -376,6 +376,71 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await thermalHtml.Should().Contain(expectedCollect.ToString("N2"));
     }
 
+    [Test]
+    public async Task PaymentSse_TrailingSlashWithNumericId_Returns404ForAnonymous()
+    {
+        var order = await PlaceOrderAsync("COD");
+
+        using var anon = AnonymousClient;
+        var numericTrailing = await anon.GetAsync($"/api/orders/payment-sse/?orderid={order.OrderId}");
+        await numericTrailing.StatusCode.Should().BeEqualTo(HttpStatusCode.NotFound);
+
+        using var tokenReq = new HttpRequestMessage(HttpMethod.Get, $"/api/orders/payment-sse/?token={order.PublicToken}");
+        var tokenRes = await anon.SendAsync(tokenReq, HttpCompletionOption.ResponseHeadersRead);
+        await tokenRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task OrderStatusAndPaymentStatus_RecognizeBankTransferAdvanceAsVerified()
+    {
+        var order = await PlaceOrderAsync("COD");
+
+        await using (var scope = CreateScope())
+        {
+            var adminService = scope.ServiceProvider.GetRequiredService<AdminService>();
+            await adminService.RecordAdvancePaymentAsync(order.OrderId, PaymentMethod.BankTransfer, 1000m, "EBL-5544");
+        }
+
+        using var anon = AnonymousClient;
+        var anonPaymentStatus = await anon.GetAsync($"/api/orders/{order.OrderId}/payment-status");
+        await anonPaymentStatus.StatusCode.Should().BeEqualTo(HttpStatusCode.NotFound);
+
+        var statusJson = await anon.GetFromJsonAsync<JsonElement>($"/api/orders/{order.PublicToken}/status");
+        await statusJson.GetProperty("isPaymentVerified").GetBoolean().Should().BeTrue();
+        await statusJson.GetProperty("paidAmount").GetDecimal().Should().BeEqualTo(1000m);
+
+        using var admin = AdminClient;
+        var adminPaymentStatus = await admin.GetFromJsonAsync<JsonElement>($"/api/orders/{order.OrderId}/payment-status");
+        await adminPaymentStatus.GetProperty("isPaid").GetBoolean().Should().BeTrue();
+        await adminPaymentStatus.GetProperty("paidAmount").GetDecimal().Should().BeEqualTo(1000m);
+    }
+
+    [Test]
+    public async Task SalesMetricsService_SubtractsOrderDiscountFromSalesAndRevenue()
+    {
+        var order = await PlaceOrderAsync("COD");
+        decimal expectedNetSales;
+
+        await using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var entity = await db.Orders.SingleAsync(o => o.Id == order.OrderId);
+            entity.DiscountAmount = 250m;
+            entity.Total = Math.Max(0m, entity.Subtotal + entity.DeliveryCharge - 250m);
+            entity.Status = OrderStatus.Delivered;
+            entity.DeliveredAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+
+            expectedNetSales = entity.Subtotal - 250m;
+
+            var metrics = scope.ServiceProvider.GetRequiredService<SalesMetricsService>();
+            var summary = await metrics.GetSummaryAsync(DateTimeOffset.UtcNow.AddMinutes(1));
+            var allTime = summary.Select("all-time");
+            await allTime.Totals.Sales.Should().BeEqualTo(expectedNetSales);
+            await allTime.Totals.Revenue.Should().BeEqualTo(expectedNetSales + entity.DeliveryCharge);
+        }
+    }
+
     private async Task<CheckoutResult> PlaceOrderAsync(string paymentMethod)
     {
         var usesBkash = paymentMethod != "COD";

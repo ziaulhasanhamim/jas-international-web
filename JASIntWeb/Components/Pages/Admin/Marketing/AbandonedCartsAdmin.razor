@@ -87,7 +87,7 @@
 
                 <TemplateColumn Title="Last Active" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Last Active" SortKey="LastActive" /></HeaderTemplate><ChildContent>
                     <span class="text-2xs text-slate-500 whitespace-nowrap">
-                        @context.LastActive.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+                        @BangladeshTime.ToBdt(context.LastActive).ToString("dd MMM yyyy, hh:mm tt")
                     </span>
                 </ChildContent></TemplateColumn>
 
@@ -170,7 +170,7 @@
 
     private static string GetWhatsAppRecoveryUrl(AbandonedCartDto c)
     {
-        var cleanPhone = c.Phone.Trim();
+        var cleanPhone = new string(c.Phone.Where(char.IsDigit).ToArray());
         if (cleanPhone.StartsWith("01")) cleanPhone = "88" + cleanPhone;
         else if (!cleanPhone.StartsWith("880")) cleanPhone = "880" + cleanPhone;
 

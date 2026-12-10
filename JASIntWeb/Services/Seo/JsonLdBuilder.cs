@@ -315,7 +315,7 @@ public static class JsonLdBuilder
                         ["worstRating"] = 1
                     },
                     ["reviewBody"] = r.Comment,
-                    ["datePublished"] = r.Date.ToString("yyyy-MM-dd")
+                    ["datePublished"] = BangladeshTime.ToBdt(r.Date).ToString("yyyy-MM-dd")
                 });
             }
             if (revList.Count > 0)

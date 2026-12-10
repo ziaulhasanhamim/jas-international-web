@@ -219,7 +219,7 @@ async function handleReviewSubmit(event) {
                 alertContainer.innerHTML = `
                     <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 font-semibold flex items-center justify-between animate-fadeIn">
                         <span>✓ ${escapeHtml(data.message || 'Thank you! Your review has been submitted and is awaiting moderation.')}</span>
-                        <button type="button" data-dismiss-parent class="text-emerald-600 hover:text-emerald-950 font-bold p-1 cursor-pointer" aria-label="Dismiss">✕</button>
+                        <button type="button" data-dismiss-target class="text-emerald-600 hover:text-emerald-950 font-bold p-1 cursor-pointer" aria-label="Dismiss">✕</button>
                     </div>
                 `;
             }

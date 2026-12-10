@@ -1,3 +1,4 @@
+using JASIntWeb.Client.Dtos;
 using JASIntWeb.Services;
 using JASIntWeb.Tests.Integration.Infrastructure;
 using Microsoft.AspNetCore.Identity;
@@ -69,5 +70,52 @@ public class AccountRegistrationIntegrationTests : JasIntegrationTestBase
         }
         var winners = await Task.WhenAll(Verify(), Verify());
         await winners.Count(success => success).Should().BeEqualTo(1);
+    }
+
+    [Test]
+    public async Task LoginLockout_TriggersOnRepeatedFailures_AndAdminResetPreservesPasswordOnPolicyError()
+    {
+        const string email = "lockout.regression@example.test";
+        await using (var scope = CreateScope())
+        {
+            var registration = scope.ServiceProvider.GetRequiredService<AccountRegistrationService>();
+            await registration.RegisterAsync(email, "Shopper", "ValidPass123!");
+            var code = (await scope.ServiceProvider.GetRequiredService<EmailVerificationService>().GetDevCodeAsync(email))!;
+            await registration.VerifyAsync(email, code);
+        }
+
+        await using (var scope = CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var signIn = scope.ServiceProvider.GetRequiredService<SignInManager<User>>();
+            var user = (await users.FindByEmailAsync(email))!;
+
+            SignInResult? lastResult = null;
+            for (var i = 0; i < 5; i++)
+            {
+                lastResult = await signIn.CheckPasswordSignInAsync(user, "WrongPassword!", lockoutOnFailure: true);
+            }
+            await lastResult!.IsLockedOut.Should().BeTrue();
+            await (await users.IsLockedOutAsync(user)).Should().BeTrue();
+
+            var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+            Exception? policyError = null;
+            try
+            {
+                await admin.AdminResetPasswordAsync(new AdminUserPasswordResetForm
+                {
+                    Id = user.Id,
+                    NewPassword = "NoDigitsHere"
+                });
+            }
+            catch (Exception ex)
+            {
+                policyError = ex;
+            }
+            await policyError.Should().NotBeNull();
+            var reloaded = (await users.FindByEmailAsync(email))!;
+            await (await users.HasPasswordAsync(reloaded)).Should().BeTrue();
+            await (await users.CheckPasswordAsync(reloaded, "ValidPass123!")).Should().BeTrue();
+        }
     }
 }

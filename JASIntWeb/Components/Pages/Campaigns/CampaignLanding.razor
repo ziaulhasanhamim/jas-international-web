@@ -174,7 +174,7 @@ else
                     <div class="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs sm:text-sm text-indigo-900 flex items-center gap-2.5 shadow-2xs">
                         <span class="text-base shrink-0">🕒</span>
                         <span>
-                            <strong>Campaign starts @(campaign.StartDate?.ToLocalTime().ToString("MMM dd, hh:mm tt")):</strong>
+                            <strong>Campaign starts @(BangladeshTime.ToBdt(campaign.StartDate)?.ToString("MMM dd, hh:mm tt")):</strong>
                             Regular prices apply now; each deal card below previews the exact offer price that activates automatically at launch.
                         </span>
                     </div>

@@ -787,6 +787,7 @@
     private string transactionId = "";
     private bool copiedNumber;
     private bool copiedRef;
+    private Guid? checkoutAttemptToken;
 
     // Lists
     private IReadOnlyList<string> availableDistricts = [];
@@ -903,6 +904,8 @@
             isHubDistrict = PersistedState.IsHubDistrict;
             initiateCheckoutEventId = PersistedState.InitiateCheckoutEventId;
             initiateCheckoutSent = PersistedState.InitiateCheckoutSent;
+            UpdateDeliveryAndTotal();
+            selectedPaymentMode = CodPaymentMode;
             cartReady = true;
 
             _ = Task.Run(async () =>
@@ -939,7 +942,9 @@
                     {
                         await using var scope = ScopeFactory.CreateAsyncScope();
                         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                        var addr = await db.DeliveryAddresses.AsNoTracking().FirstOrDefaultAsync(d => d.CustomerId == userId.Value);
+                        var addr = await db.DeliveryAddresses.AsNoTracking()
+                            .OrderByDescending(d => d.Id)
+                            .FirstOrDefaultAsync(d => d.CustomerId == userId.Value);
                         if (addr != null)
                         {
                             customerName = addr.CustomerName;
@@ -1103,6 +1108,7 @@
 
     private void OnCartChanged()
     {
+        checkoutAttemptToken = null;
         UpdateDeliveryAndTotal();
         _ = InvokeAsync(StateHasChanged);
     }
@@ -1125,7 +1131,7 @@
 
     private void OnThanaChanged()
     {
-        // Thana updated
+        UpdateDeliveryAndTotal();
     }
 
     private static string GetPaymentMethodCode(PaymentModeOption mode) => mode switch
@@ -1441,6 +1447,7 @@
         }
 
         isSubmitting = true;
+        var navigated = false;
 
         try
         {
@@ -1464,7 +1471,8 @@
                 return;
             }
 
-            var checkoutToken = await Cart.CheckoutTokenAsync();
+            checkoutAttemptToken ??= await Cart.CheckoutTokenAsync();
+            var checkoutToken = checkoutAttemptToken.Value;
             var checkoutRequest = CreateCheckoutRequest(checkoutToken, paymentMethod);
 
             // Retrieve client-side Meta Ads attribution if available
@@ -1514,10 +1522,10 @@
                 case Error err:
                     error = err.Message;
                     await TrackCheckoutAsync("checkout_error", "checkout_rejected");
-                    isSubmitting = false;
                     return;
             }
             await Cart.CompleteCheckoutAsync(checkoutToken);
+            checkoutAttemptToken = null;
 
             try
             {
@@ -1539,6 +1547,7 @@
                 // ignore
             }
 
+            navigated = true;
             if (checkoutRequest.PaymentMethod is "BkashAdvance" or "FullPayment")
             {
                 Nav.NavigateTo($"/payment-verification?token={result.PublicToken}");
@@ -1553,7 +1562,13 @@
             Console.WriteLine($"[Checkout] Unexpected error during checkout: {ex}");
             error = "An unexpected error occurred while placing your order. Please try again.";
             await TrackCheckoutAsync("checkout_error", "network_error");
-            isSubmitting = false;
+        }
+        finally
+        {
+            if (!navigated)
+            {
+                isSubmitting = false;
+            }
         }
     }
 

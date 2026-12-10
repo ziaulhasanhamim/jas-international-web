@@ -116,7 +116,7 @@
             <div class="mb-2.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center">
                 <span class="inline-flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-700">
                     <Icon Name="clock" Class="size-3 text-slate-500" />
-                    <span>Offer Price@(upcomingOffer.StartsAt.HasValue ? $" · {upcomingOffer.StartsAt.Value.ToLocalTime():MMM dd}" : "")</span>
+                    <span>Offer Price@(upcomingOffer.StartsAt.HasValue ? $" · {BangladeshTime.ToBdt(upcomingOffer.StartsAt.Value):MMM dd}" : "")</span>
                 </span>
                 <span class="text-xs font-black text-indigo-950 tabular-nums">
                     ৳@upcomingOffer.EffectivePrice.ToString("N0")

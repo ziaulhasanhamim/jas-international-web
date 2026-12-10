@@ -85,7 +85,9 @@ public static class MetaFeedEndpoints
             .Include(v => v.Product).ThenInclude(p => p!.Category)
             .Include(v => v.Product).ThenInclude(p => p!.ProductImages)
             .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition)
-            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted)
+            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted
+                && v.Product.Category != null && !v.Product.Category.IsDeleted
+                && (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted))
             .OrderBy(v => v.ProductId)
             .ThenBy(v => v.Id)
             .ToListAsync();
@@ -214,7 +216,9 @@ public static class MetaFeedEndpoints
             .Include(v => v.Product).ThenInclude(p => p!.Category)
             .Include(v => v.Product).ThenInclude(p => p!.ProductImages)
             .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition)
-            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted)
+            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted
+                && v.Product.Category != null && !v.Product.Category.IsDeleted
+                && (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted))
             .OrderBy(v => v.ProductId)
             .ThenBy(v => v.Id)
             .ToListAsync();
@@ -290,7 +294,9 @@ public static class MetaFeedEndpoints
             .Include(v => v.Product).ThenInclude(p => p!.Category)
             .Include(v => v.Product).ThenInclude(p => p!.ProductImages)
             .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition)
-            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted)
+            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted
+                && v.Product.Category != null && !v.Product.Category.IsDeleted
+                && (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted))
             .OrderBy(v => v.ProductId)
             .ThenBy(v => v.Id)
             .ToListAsync();

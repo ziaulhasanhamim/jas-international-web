@@ -751,7 +751,13 @@ else
                 AdminNotes = order.AdminNotes
             };
 
-            await Session.RunAsync(s => s.ChangeOrderAsync(editForm));
+            var actionResult = await Session.RunAsync(s => s.ChangeOrderAsync(editForm));
+            if (actionResult.TryGetError(out var failure))
+            {
+                error = failure.Message;
+                await ReloadOrderAsync();
+                return;
+            }
             alertType = "emerald";
             alertMessage = $"Order #{Id} status changed to {targetStatus} successfully!";
             Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
@@ -807,7 +813,13 @@ else
         {
             error = null;
             var amount = AdvanceAmount.Value;
-            await Session.RunAsync(s => s.RecordAdvancePaymentAsync(Id, method, amount, AdvanceReference));
+            var actionResult = await Session.RunAsync(s => s.RecordAdvancePaymentAsync(Id, method, amount, AdvanceReference));
+            if (actionResult.TryGetError(out var failure))
+            {
+                error = failure.Message;
+                await ReloadOrderAsync();
+                return;
+            }
             var notice = $"Recorded ৳{amount:N2} via {OrderPaymentState.MethodLabel(method)}.";
             Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(notice)}&type=emerald");
             return;
@@ -830,7 +842,13 @@ else
         {
             error = null;
             var paymentId = RemovePaymentId.Value;
-            await Session.RunAsync(s => s.RemoveAdvancePaymentAsync(Id, paymentId));
+            var actionResult = await Session.RunAsync(s => s.RemoveAdvancePaymentAsync(Id, paymentId));
+            if (actionResult.TryGetError(out var failure))
+            {
+                error = failure.Message;
+                await ReloadOrderAsync();
+                return;
+            }
             var notice = "Advance payment record removed.";
             Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(notice)}&type=amber");
             return;
@@ -878,7 +896,13 @@ else
                 AdminNotes = order.AdminNotes
             };
 
-            await Session.RunAsync(s => s.ChangeOrderAsync(editForm));
+            var actionResult = await Session.RunAsync(s => s.ChangeOrderAsync(editForm));
+            if (actionResult.TryGetError(out var failure))
+            {
+                error = failure.Message;
+                await ReloadOrderAsync();
+                return;
+            }
             alertType = "emerald";
             alertMessage = $"Courier & tracking details updated for Order #{Id}!";
             Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
@@ -912,7 +936,13 @@ else
                 AdminNotes = AdminNotes?.Trim()
             };
 
-            await Session.RunAsync(s => s.ChangeOrderAsync(editForm));
+            var actionResult = await Session.RunAsync(s => s.ChangeOrderAsync(editForm));
+            if (actionResult.TryGetError(out var failure))
+            {
+                error = failure.Message;
+                await ReloadOrderAsync();
+                return;
+            }
             alertType = "emerald";
             alertMessage = $"Fulfillment notes for Order #{Id} saved successfully!";
             Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");

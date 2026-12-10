@@ -107,7 +107,7 @@
                     <PropertyColumn Property="@(g => g.Author)" Title="Author" Class="text-xs text-slate-600" />
 
                     <TemplateColumn Title="Published" Class="text-xs text-slate-500 w-32">
-                        @context.PublishedAt.ToString("dd MMM yyyy")
+                        @BangladeshTime.ToBdt(context.PublishedAt).ToString("dd MMM yyyy")
                     </TemplateColumn>
 
                     <TemplateColumn Title="Actions" Class="text-right w-36">

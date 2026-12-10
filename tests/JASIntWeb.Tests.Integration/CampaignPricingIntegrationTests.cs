@@ -283,5 +283,35 @@ public class CampaignPricingIntegrationTests : JasIntegrationTestBase
         var upcomingHtml = await AnonymousClient.GetStringAsync($"/offers/{futureCampaign.Slug}");
         await upcomingHtml.Contains("৳1,500").Should().BeTrue();
         await upcomingHtml.Contains("৳750").Should().BeTrue();
+
+        // Verify HomepageSections applies campaign pricing exactly ONCE (not compounded twice)
+        var colSection = new HomepageSection
+        {
+            Title = $"Sale Section {suffix}",
+            CollectionId = saleCollection.Id,
+            IsActive = true,
+            SortOrder = 1,
+            ItemLimit = 8
+        };
+        var catSection = new HomepageSection
+        {
+            Title = $"Cat Section {suffix}",
+            CategorySlug = cat.Slug,
+            IsActive = true,
+            SortOrder = 2,
+            ItemLimit = 8
+        };
+        db.HomepageSections.AddRange(colSection, catSection);
+        await db.SaveChangesAsync();
+        await catalogSvc.InvalidateHomepageSectionsCacheAsync();
+
+        var homeSections = await catalogSvc.GetHomepageSectionsAsync();
+        var colItem = homeSections.Single(s => s.Id == colSection.Id).Products.Single(p => p.Id == pDefault.Id);
+        await colItem.Price.Should().BeEqualTo(1780m);
+        await colItem.OriginalPrice.Should().BeEqualTo(2000m);
+
+        var catItem = homeSections.Single(s => s.Id == catSection.Id).Products.Single(p => p.Id == pDefault.Id);
+        await catItem.Price.Should().BeEqualTo(1780m);
+        await catItem.OriginalPrice.Should().BeEqualTo(2000m);
     }
 }

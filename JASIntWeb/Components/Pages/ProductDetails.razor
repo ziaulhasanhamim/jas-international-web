@@ -276,7 +276,7 @@ else
                                 Discounted under <strong class="text-slate-900">@activeDeal.CampaignName</strong>
                                 @if (activeDeal.EndsAt.HasValue)
                                 {
-                                    <span> · Ends @activeDeal.EndsAt.Value.ToLocalTime().ToString("MMM dd, hh:mm tt")</span>
+                                    <span> · Ends @BangladeshTime.ToBdt(activeDeal.EndsAt.Value).ToString("MMM dd, hh:mm tt")</span>
                                 }
                             </p>
                         </div>
@@ -528,7 +528,7 @@ else
                                             </span>
                                             <strong class="text-xs font-bold text-slate-900">@(rev.Title ?? "Customer Review")</strong>
                                         </div>
-                                        <span class="text-[11px] text-slate-400">@rev.CreatedAt.ToString("dd MMM yyyy")</span>
+                                        <span class="text-[11px] text-slate-400">@BangladeshTime.ToBdt(rev.CreatedAt).ToString("dd MMM yyyy")</span>
                                     </div>
                                     <p class="text-xs text-slate-700 leading-relaxed">@rev.Comment</p>
                                     <div class="mt-2 flex items-center gap-2 text-[11px] text-slate-500">

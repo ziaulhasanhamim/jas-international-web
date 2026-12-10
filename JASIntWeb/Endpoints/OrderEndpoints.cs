@@ -1,5 +1,6 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Security.Claims;
 using JASIntWeb.Client.Dtos;
 using JASIntWeb.Persistence;
 using JASIntWeb.Services;
@@ -48,12 +49,12 @@ public static class OrderEndpoints
             return Results.Ok(orders);
         });
 
-        group.MapGet("/{ref}/status", async (string @ref, AppDbContext db) =>
+        group.MapGet("/{ref}/status", async (string @ref, HttpContext context, AppDbContext db) =>
         {
             var q = db.Orders.AsNoTracking().Include(o => o.Payments).AsQueryable();
             if (int.TryParse(@ref, out int id))
             {
-                q = q.Where(o => o.Id == id);
+                q = q.ForUser(context.User).Where(o => o.Id == id);
             }
             else if (Guid.TryParse(@ref, out Guid token))
             {
@@ -71,7 +72,9 @@ public static class OrderEndpoints
                 Status = o.Status.ToString(),
                 PaidAmount = o.PaidAmount,
                 UpdatedAt = o.UpdatedAt ?? o.CreatedAt,
-                IsPaymentVerified = o.PaidAmount > 0 && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed),
+                IsPaymentVerified = o.PaidAmount > 0 && o.Payments.Any(p =>
+                    (p.Method == PaymentMethod.Bkash || p.Method == PaymentMethod.BankTransfer || p.Method == PaymentMethod.Card || p.Method == PaymentMethod.Online)
+                    && p.Status == PaymentStatus.Completed),
                 IsCancelled = o.Status == OrderStatus.Cancelled,
                 HasSubmittedTrx = !string.IsNullOrEmpty(o.TransactionId),
                 TransactionId = o.TransactionId
@@ -81,44 +84,46 @@ public static class OrderEndpoints
             return Results.Ok(order);
         });
 
-        group.MapGet("/{ref}/sse", (string @ref, IServiceScopeFactory scopeFactory, CancellationToken ct) =>
+        group.MapGet("/{ref}/sse", (string @ref, HttpContext context, IServiceScopeFactory scopeFactory, CancellationToken ct) =>
         {
-            return TypedResults.ServerSentEvents(StreamOrderEvents(@ref, scopeFactory, stopAfterPayment: false, ct));
+            return TypedResults.ServerSentEvents(StreamOrderEvents(@ref, context.User, scopeFactory, stopAfterPayment: false, ct));
         });
 
         group.MapGet("/payment-sse", (HttpContext context, IServiceScopeFactory scopeFactory, CancellationToken ct) =>
         {
             var @ref = context.Request.Query["orderid"].ToString();
             if (string.IsNullOrWhiteSpace(@ref)) @ref = context.Request.Query["token"].ToString();
-            return TypedResults.ServerSentEvents(StreamOrderEvents(@ref, scopeFactory, stopAfterPayment: true, ct));
+            return TypedResults.ServerSentEvents(StreamOrderEvents(@ref, context.User, scopeFactory, stopAfterPayment: true, ct));
         });
 
         return endpoints;
     }
     }
 
-    private static async Task<IResult> GetPaymentStatus(int id, AppDbContext db)
+    private static async Task<IResult> GetPaymentStatus(int id, HttpContext context, AppDbContext db)
     {
-        var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id);
+        var order = await db.Orders.AsNoTracking().ForUser(context.User).FirstOrDefaultAsync(o => o.Id == id);
         if (order == null) return Results.NotFound();
         return Results.Ok(new
         {
             id = order.Id,
             status = order.Status.ToString(),
-            isPaid = order.PaidAmount > 0 && await db.Payments.AnyAsync(p => p.OrderId == id && p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed),
+            isPaid = order.PaidAmount > 0 && await db.Payments.AnyAsync(p => p.OrderId == id
+                && (p.Method == PaymentMethod.Bkash || p.Method == PaymentMethod.BankTransfer || p.Method == PaymentMethod.Card || p.Method == PaymentMethod.Online)
+                && p.Status == PaymentStatus.Completed),
             paidAmount = order.PaidAmount,
             trxId = order.TransactionId
         });
     }
 
     private static async Task<OrderPaymentSseDto?> FetchStatusAsync(
-        string reference, IServiceScopeFactory scopes, CancellationToken ct)
+        string reference, ClaimsPrincipal user, IServiceScopeFactory scopes, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var orders = db.Orders.AsNoTracking();
         if (int.TryParse(reference, out var id))
-            orders = orders.Where(o => o.Id == id);
+            orders = orders.ForUser(user).Where(o => o.Id == id);
         else if (Guid.TryParse(reference, out var token))
             orders = orders.Where(o => o.PublicToken == token);
         else
@@ -127,7 +132,9 @@ public static class OrderEndpoints
         return await orders.Select(o => new OrderPaymentSseDto(
             o.Id,
             o.PublicToken,
-            o.PaidAmount > 0 && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Completed),
+            o.PaidAmount > 0 && o.Payments.Any(p =>
+                (p.Method == PaymentMethod.Bkash || p.Method == PaymentMethod.BankTransfer || p.Method == PaymentMethod.Card || p.Method == PaymentMethod.Online)
+                && p.Status == PaymentStatus.Completed),
             o.Status == OrderStatus.Cancelled,
             o.Status.ToString(),
             o.UpdatedAt ?? o.CreatedAt))
@@ -136,13 +143,14 @@ public static class OrderEndpoints
 
     private static async IAsyncEnumerable<SseItem<OrderPaymentSseDto>> StreamOrderEvents(
         string? orderRef,
+        ClaimsPrincipal user,
         IServiceScopeFactory scopeFactory,
         bool stopAfterPayment,
         [EnumeratorCancellation] CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(orderRef)) yield break;
 
-        var previous = await FetchStatusAsync(orderRef, scopeFactory, ct);
+        var previous = await FetchStatusAsync(orderRef, user, scopeFactory, ct);
         if (previous is null) yield break;
         yield return new SseItem<OrderPaymentSseDto>(previous);
 
@@ -150,7 +158,7 @@ public static class OrderEndpoints
         var tick = 0;
         while (!IsComplete(previous) && await timer.WaitForNextTickAsync(ct))
         {
-            var current = await FetchStatusAsync(orderRef, scopeFactory, ct);
+            var current = await FetchStatusAsync(orderRef, user, scopeFactory, ct);
             if (current is null) yield break;
             if (current != previous)
             {

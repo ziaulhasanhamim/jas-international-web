@@ -574,7 +574,8 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         order.ConsignmentId = input.ConsignmentId;
         order.AdminNotes = input.AdminNotes;
 
-        var statusChanged = status != order.Status;
+        var previousStatus = order.Status;
+        var statusChanged = status != previousStatus;
 
         if (statusChanged)
         {
@@ -688,12 +689,13 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             {
                 try
                 {
-                    if (status == OrderStatus.Processing)
+                    if (!order.MetaPurchaseSent
+                        && (status == OrderStatus.Processing || (previousStatus == OrderStatus.Pending && status == OrderStatus.InTransit)))
                     {
-                        // Confirmation is the conversion milestone; use saved customer attribution.
+                        // Confirmation/direct dispatch is the conversion milestone; use saved customer attribution.
                         await metaApi.EnqueuePurchaseEventAsync(order);
                     }
-                    else if (status == OrderStatus.Delivered)
+                    if (status == OrderStatus.Delivered)
                     {
                         await metaApi.EnqueueDeliveredEventAsync(order);
                     }
@@ -972,14 +974,14 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             .Include(x => x.Products)
             .SingleOrDefaultAsync(x => x.Id == id) ?? throw new InvalidOperationException("Category not found.");
 
-        var activeProductsCount = c.Products.Count(p => !p.IsDeleted);
+        var totalProductsCount = c.Products.Count;
 
-        // If permanent or if already hidden with no active products, perform permanent removal
-        if (permanent || (c.IsDeleted && activeProductsCount == 0))
+        // If permanent or if already hidden with no referenced products, perform permanent removal
+        if (permanent || (c.IsDeleted && totalProductsCount == 0))
         {
-            if (activeProductsCount > 0)
+            if (totalProductsCount > 0)
             {
-                throw new InvalidOperationException($"Cannot permanently delete '{c.Name}' because it contains {activeProductsCount} active products. Please reassign or delete its products first, or click 'Hide' to remove this category from the storefront.");
+                throw new InvalidOperationException($"Cannot permanently delete '{c.Name}' because it is still referenced by {totalProductsCount} product(s) (including archived ones). Reassign those products first, or click 'Hide' to remove this category from the storefront.");
             }
 
             // Re-parent any child categories so FK_Categories_Categories_ParentCategoryId restrict doesn't crash
@@ -1052,7 +1054,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
                     c.DeletedAt = null;
                     break;
                 case "delete":
-                    if (!c.Products.Any(p => !p.IsDeleted))
+                    if (c.Products.Count == 0)
                     {
                         // Detach child categories to avoid FK restriction
                         var childCategories = await db.Categories.Where(x => x.ParentCategoryId == c.Id).ToListAsync();
@@ -1547,19 +1549,11 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         Validate(input);
         var user = await users.FindByIdAsync(input.Id.ToString()) ?? throw new InvalidOperationException("User not found.");
 
-        if (await users.HasPasswordAsync(user))
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var result = await users.ResetPasswordAsync(user, token, input.NewPassword);
+        if (!result.Succeeded)
         {
-            var removeResult = await users.RemovePasswordAsync(user);
-            if (!removeResult.Succeeded)
-            {
-                throw new InvalidOperationException(string.Join(" ", removeResult.Errors.Select(e => e.Description)));
-            }
-        }
-
-        var addResult = await users.AddPasswordAsync(user, input.NewPassword);
-        if (!addResult.Succeeded)
-        {
-            throw new InvalidOperationException(string.Join(" ", addResult.Errors.Select(e => e.Description)));
+            throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
         }
 
         await users.UpdateSecurityStampAsync(user);
@@ -1612,5 +1606,28 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
         }
         return user.Id;
+    }
+
+    public async Task SaveCatalogFeedTokenAsync(string? token)
+    {
+        var cleanToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
+        if (cleanToken?.Length > 120)
+        {
+            throw new InvalidOperationException("Feed token must be 120 characters or fewer.");
+        }
+
+        var settings = await db.DeliverySettings.FirstOrDefaultAsync();
+        if (settings is null)
+        {
+            settings = new DeliverySettings { CatalogFeedToken = cleanToken };
+            db.DeliverySettings.Add(settings);
+        }
+        else
+        {
+            settings.CatalogFeedToken = cleanToken;
+        }
+
+        await db.SaveChangesAsync();
+        await DeliverySettingsService.InvalidateCacheAsync(cache);
     }
 }

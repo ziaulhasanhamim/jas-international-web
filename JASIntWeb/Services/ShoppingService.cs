@@ -935,7 +935,7 @@ public sealed class ShoppingService(
         var amount = verifiedAmount ?? (submittedAmount is > 0m ? submittedAmount.Value
             : order.RequiredAdvanceAmount ?? dSettings.AdvanceAmount);
         transactionId ??= NormalizeTrxId(order.TransactionId);
-        if (amount <= 0 || amount > order.Total) return Error.Validation("Payment amount must be positive and cannot exceed the order total.");
+        if (amount <= 0) return Error.Validation("Payment amount must be positive.");
         if (order.RequiredAdvanceAmount is { } minimum && amount < minimum)
             return Error.Validation("Payment is below the required advance for this order.");
         if ((dSettings.RequireTransactionId && string.IsNullOrWhiteSpace(transactionId))
@@ -951,24 +951,15 @@ public sealed class ShoppingService(
             }
             return Error.Conflict("This order already has a verified payment. Review it manually.");
         }
+        var remainingBalance = OrderPaymentState.BalanceAfterBkash(order);
+        if (amount > remainingBalance)
+            return Error.Validation($"Payment amount exceeds remaining balance of ৳{remainingBalance:N2}.");
         if (order.Status == OrderStatus.Delivered)
             return Error.Conflict("The order has already been delivered. Review the payment separately.");
         if (!string.IsNullOrWhiteSpace(transactionId) && await db.Payments.AnyAsync(p => p.OrderId != orderId && p.Method == PaymentMethod.Bkash
             && p.Status == PaymentStatus.Completed && p.ExternalReference == transactionId))
             return Error.Conflict("This transaction has already been verified against another order.");
         order.TransactionId = transactionId;
-        order.PaidAmount = amount;
-        order.CodAmountToCollect = Math.Max(0m, order.Total - amount);
-        order.UpdatedAt = DateTimeOffset.UtcNow;
-
-        db.OrderTimelineEvents.Add(new OrderTimelineEvent
-        {
-            OrderId = order.Id,
-            Title = "Payment Verified",
-            Description = $"Verified payment of ৳{amount:N0} (TrxID: {order.TransactionId ?? "N/A"}).",
-            Actor = "Admin / Cashier",
-            BadgeColor = "emerald"
-        });
 
         var bkashPayment = order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.Bkash);
         if (bkashPayment != null)
@@ -988,6 +979,19 @@ public sealed class ShoppingService(
                 ExternalReference = order.TransactionId
             });
         }
+
+        order.PaidAmount = OrderPaymentState.TotalAdvancePaid(order);
+        order.CodAmountToCollect = Math.Max(0m, order.Total - order.PaidAmount);
+        order.UpdatedAt = DateTimeOffset.UtcNow;
+
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            Title = "Payment Verified",
+            Description = $"Verified payment of ৳{amount:N0} (TrxID: {order.TransactionId ?? "N/A"}).",
+            Actor = "Admin / Cashier",
+            BadgeColor = "emerald"
+        });
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -1051,8 +1055,8 @@ public sealed class ShoppingService(
             return Error.Conflict("There is no verified bKash payment to reverse.");
 
         verified.Status = PaymentStatus.Pending;
-        order.PaidAmount = 0m;
-        order.CodAmountToCollect = order.Total;
+        order.PaidAmount = OrderPaymentState.TotalAdvancePaid(order);
+        order.CodAmountToCollect = Math.Max(0m, order.Total - order.PaidAmount);
         order.UpdatedAt = DateTimeOffset.UtcNow;
 
         db.OrderTimelineEvents.Add(new OrderTimelineEvent

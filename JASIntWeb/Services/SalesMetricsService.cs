@@ -12,7 +12,7 @@ public sealed class SalesMetricsService(AppDbContext db)
         // Npgsql translates DateTimeOffset.DateTime to AT TIME ZONE 'UTC', then
         // shifts to Bangladesh before truncation. This does not depend on the DB session timezone.
         var orderDays = await orders.GroupBy(o => (o.DeliveredAt ?? o.UpdatedAt ?? o.CreatedAt).DateTime.AddHours(6).Date)
-            .Select(g => new { Date = g.Key, Orders = g.Count(), DeliveryFees = g.Sum(o => o.DeliveryCharge) })
+            .Select(g => new { Date = g.Key, Orders = g.Count(), DeliveryFees = g.Sum(o => o.DeliveryCharge), Discounts = g.Sum(o => o.DiscountAmount) })
             .ToListAsync();
         var itemDays = await db.OrderItems.AsNoTracking().Where(i => i.Order!.Status == OrderStatus.Delivered
                 && (i.Order.DeliveredAt ?? i.Order.UpdatedAt ?? i.Order.CreatedAt) <= now)
@@ -28,8 +28,9 @@ public sealed class SalesMetricsService(AppDbContext db)
         var days = orderDays.Select(o =>
         {
             var items = itemDays.GetValueOrDefault(o.Date);
+            var netSales = Math.Max(0m, (items?.Sales ?? 0m) - o.Discounts);
             return new SalesBucket(DateOnly.FromDateTime(o.Date),
-                new(o.Orders, items?.Units ?? 0, items?.Sales ?? 0, items?.Cost ?? 0, o.DeliveryFees, items?.EstimatedUnits ?? 0));
+                new(o.Orders, items?.Units ?? 0, netSales, items?.Cost ?? 0, o.DeliveryFees, items?.EstimatedUnits ?? 0));
         }).ToArray();
         return SalesSummary.Create(days, now);
     }

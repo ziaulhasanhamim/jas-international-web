@@ -109,7 +109,7 @@ else
             </h1>
 
             <div class="flex items-center gap-3 text-xs text-slate-500 border-b border-slate-100 pb-4 flex-wrap">
-                <span>@(isBangla ? "প্রকাশিত:" : "Published:") <strong>@guide.PublishedAt.ToString("dd MMMM yyyy")</strong></span>
+                <span>@(isBangla ? "প্রকাশিত:" : "Published:") <strong>@BangladeshTime.ToBdt(guide.PublishedAt).ToString("dd MMMM yyyy")</strong></span>
                 <span>•</span>
                 <span>@(isBangla ? "লেখক:" : "Author:") <strong>@guide.Author</strong></span>
                 <span>•</span>

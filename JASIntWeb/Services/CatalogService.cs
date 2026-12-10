@@ -356,7 +356,7 @@ public sealed class CatalogService(
     }
 
     // Homepage sections don't need COUNT queries. Prices and stock remain live, never cached.
-    public async Task<List<ProductSummaryDto>> LatestAsync(string? category, int take = 4, int? excludeProductId = null)
+    public async Task<List<ProductSummaryDto>> LatestAsync(string? category, int take = 4, int? excludeProductId = null, bool applyCampaignPricing = true)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var q = await InCategoryAsync(VisibleProducts(db), category);
@@ -392,7 +392,7 @@ public sealed class CatalogService(
             })
             .ToListAsync();
 
-        return campaignPricing is not null
+        return applyCampaignPricing && campaignPricing is not null
             ? await campaignPricing.ApplyCampaignPricingAsync(latestItems)
             : latestItems;
     }
@@ -417,7 +417,7 @@ public sealed class CatalogService(
 
                     if (s.CollectionId.HasValue && collectionService != null)
                     {
-                        products = await collectionService.GetCollectionProductsAsync(s.CollectionId.Value, s.ItemLimit, ct);
+                        products = await collectionService.GetCollectionProductsAsync(s.CollectionId.Value, s.ItemLimit, ct, applyCampaignPricing: false);
                         if (string.IsNullOrWhiteSpace(viewAllHref) || viewAllHref == "/products")
                         {
                             var colPageSlug = await collectionService.GetPublishedPageSlugForCollectionAsync(s.CollectionId.Value, ct);
@@ -426,7 +426,7 @@ public sealed class CatalogService(
                     }
                     else
                     {
-                        products = await LatestAsync(s.CategorySlug, s.ItemLimit);
+                        products = await LatestAsync(s.CategorySlug, s.ItemLimit, applyCampaignPricing: false);
                     }
 
                     if (products.Count > 0)

@@ -9,6 +9,7 @@
 @using JASIntWeb.Client.Dtos
 @using JASIntWeb.Services
 @inject AppDbContext Db
+@inject IDbContextFactory<AppDbContext> DbFactory
 @inject CollectionService CollectionSvc
 @inject CampaignService CampaignSvc
 @inject CatalogService Catalog
@@ -706,16 +707,26 @@ else
         }
     }
 
+    private bool _disposed;
+
     private void OnProductSearchInput()
     {
         _pickerDebounce?.Dispose();
         _pickerDebounce = new System.Threading.Timer(_ =>
         {
-            InvokeAsync(async () =>
+            if (_disposed) return;
+            try
             {
-                await ResetAndSearchPickerAsync();
-                StateHasChanged();
-            });
+                _ = InvokeAsync(async () =>
+                {
+                    if (_disposed) return;
+                    await ResetAndSearchPickerAsync();
+                    StateHasChanged();
+                });
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }, null, 250, Timeout.Infinite);
     }
 
@@ -739,7 +750,8 @@ else
 
     private async Task SearchPickerProductsAsync()
     {
-        var q = Db.Products.AsNoTracking()
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Products.AsNoTracking()
             .Where(p => !p.IsDeleted && p.ProductVariants.Any(v => v.IsActive && !v.IsDeleted));
 
         if (int.TryParse(pickerCategoryId, out var catId) && catId > 0)
@@ -749,7 +761,7 @@ else
 
         if (pickerInStockOnly)
         {
-            q = q.Where(p => Db.InventoryItems.Any(i =>
+            q = q.Where(p => db.InventoryItems.Any(i =>
                 i.ProductVariant!.ProductId == p.Id &&
                 i.ProductVariant.IsActive &&
                 !i.ProductVariant.IsDeleted &&
@@ -774,7 +786,7 @@ else
                 p.Id,
                 p.Name,
                 p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).Select(v => v.SellingPrice).FirstOrDefault(),
-                Db.InventoryItems.Where(i => i.ProductVariant!.ProductId == p.Id && i.ProductVariant.IsDefault && i.ProductVariant.IsActive && !i.ProductVariant.IsDeleted).Select(i => i.QuantityOnHand - i.QuantityReserved).FirstOrDefault(),
+                db.InventoryItems.Where(i => i.ProductVariant!.ProductId == p.Id && i.ProductVariant.IsDefault && i.ProductVariant.IsActive && !i.ProductVariant.IsDeleted).Select(i => i.QuantityOnHand - i.QuantityReserved).FirstOrDefault(),
                 p.MainImageUrl,
                 p.Category != null ? p.Category.Name : "",
                 p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted).OrderByDescending(v => v.IsDefault).Select(v => v.SKU).FirstOrDefault()
@@ -841,11 +853,19 @@ else
         _excludedDebounce?.Dispose();
         _excludedDebounce = new System.Threading.Timer(_ =>
         {
-            InvokeAsync(async () =>
+            if (_disposed) return;
+            try
             {
-                await SearchExcludedCandidatesAsync();
-                StateHasChanged();
-            });
+                _ = InvokeAsync(async () =>
+                {
+                    if (_disposed) return;
+                    await SearchExcludedCandidatesAsync();
+                    StateHasChanged();
+                });
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }, null, 250, Timeout.Infinite);
     }
 
@@ -857,7 +877,8 @@ else
 
     private async Task SearchExcludedCandidatesAsync()
     {
-        var q = Db.Products.AsNoTracking()
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Products.AsNoTracking()
             .Where(p => !p.IsDeleted && p.ProductVariants.Any(v => v.IsActive && !v.IsDeleted));
 
         if (!string.IsNullOrWhiteSpace(excludedSearch))
@@ -1023,6 +1044,7 @@ else
 
     public void Dispose()
     {
+        _disposed = true;
         _pickerDebounce?.Dispose();
         _excludedDebounce?.Dispose();
     }

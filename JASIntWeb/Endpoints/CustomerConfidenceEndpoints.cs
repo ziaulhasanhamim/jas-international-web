@@ -100,7 +100,7 @@ public static class CustomerConfidenceEndpoints
                             rating = rating,
                             title = title.Length == 0 ? null : title,
                             comment = comment,
-                            createdAt = DateTimeOffset.UtcNow.ToString("dd MMM yyyy"),
+                            createdAt = BangladeshTime.Now.ToString("dd MMM yyyy"),
                             isApproved = false,
                             isVerifiedPurchase = verified
                         }

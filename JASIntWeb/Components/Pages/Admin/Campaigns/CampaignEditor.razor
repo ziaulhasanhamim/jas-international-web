@@ -567,6 +567,9 @@ else
     [PersistentState]
     public CampaignFormModel? Input { get; set; }
 
+    [PersistentState]
+    public List<CampaignProductEditorRow>? PersistedOfferRows { get; set; }
+
     private string? errorMessage;
     private bool loading = true;
     private bool saving;
@@ -734,8 +737,8 @@ else
                     Description = existing.Description,
                     BannerImageUrl = existing.BannerImageUrl,
                     MobileBannerImageUrl = existing.MobileBannerImageUrl,
-                    StartDate = existing.StartDate?.ToLocalTime().DateTime,
-                    EndDate = existing.EndDate?.ToLocalTime().DateTime,
+                    StartDate = existing.StartDate.HasValue ? BangladeshTime.ToBdtDateTime(existing.StartDate.Value) : null,
+                    EndDate = existing.EndDate.HasValue ? BangladeshTime.ToBdtDateTime(existing.EndDate.Value) : null,
                     ShowCountdown = existing.ShowCountdown,
                     ThemeColor = existing.ThemeColor,
                     DiscountScenario = existing.DiscountScenario,
@@ -777,11 +780,17 @@ else
                         };
                     })
                     .ToList();
+                PersistedOfferRows = offerRows;
             }
             else
             {
                 Input = new CampaignFormModel();
+                PersistedOfferRows = offerRows;
             }
+        }
+        else if (PersistedOfferRows is not null)
+        {
+            offerRows = PersistedOfferRows;
         }
 
         if (Input.CollectionId is > 0)
@@ -936,16 +945,17 @@ else
         }
 
         DateTimeOffset? startOffset = Input.StartDate.HasValue
-            ? new DateTimeOffset(DateTime.SpecifyKind(Input.StartDate.Value, DateTimeKind.Local)).ToUniversalTime()
+            ? BangladeshTime.FromBdtLocalToUtc(Input.StartDate.Value)
             : null;
 
         DateTimeOffset? endOffset = Input.EndDate.HasValue
-            ? new DateTimeOffset(DateTime.SpecifyKind(Input.EndDate.Value, DateTimeKind.Local)).ToUniversalTime()
+            ? BangladeshTime.FromBdtLocalToUtc(Input.EndDate.Value)
             : null;
 
         saving = true;
         try
         {
+            await using var tx = await Db.Database.BeginTransactionAsync();
             Campaign targetCampaign;
             if (Id == 0)
             {
@@ -1015,7 +1025,11 @@ else
                 targetCampaign.MetaDescription = string.IsNullOrWhiteSpace(Input.MetaDescription) ? null : Input.MetaDescription.Trim();
                 targetCampaign.OgImageUrl = string.IsNullOrWhiteSpace(Input.OgImageUrl) ? null : Input.OgImageUrl.Trim();
 
-                Db.CampaignProducts.RemoveRange(targetCampaign.CampaignProducts);
+                if (targetCampaign.CampaignProducts.Count > 0)
+                {
+                    Db.CampaignProducts.RemoveRange(targetCampaign.CampaignProducts);
+                    await Db.SaveChangesAsync();
+                }
             }
 
             for (var i = 0; i < offerRows.Count; i++)
@@ -1034,6 +1048,7 @@ else
             }
 
             await Db.SaveChangesAsync();
+            await tx.CommitAsync();
             await PricingSvc.InvalidateCacheAsync();
             await CampaignSvc.InvalidateCacheAsync(cleanSlug);
             await CatalogSvc.InvalidateAllAsync();

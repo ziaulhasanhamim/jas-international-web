@@ -122,8 +122,22 @@
         var user = await Users.FindByEmailAsync(email);
         if (user is not null)
         {
-            var passwordValid = await Users.CheckPasswordAsync(user, Input.Password);
-            if (passwordValid)
+            if (await Users.IsLockedOutAsync(user))
+            {
+                error = "Your account is temporarily locked due to multiple failed login attempts. Please try again later.";
+                Input.Password = "";
+                return;
+            }
+
+            var check = await SignIn.CheckPasswordSignInAsync(user, Input.Password, lockoutOnFailure: true);
+            if (check.IsLockedOut)
+            {
+                error = "Your account is temporarily locked due to multiple failed login attempts. Please try again later.";
+                Input.Password = "";
+                return;
+            }
+
+            if (check.Succeeded)
             {
                 if (!user.EmailConfirmed)
                 {
@@ -132,17 +146,9 @@
                     return;
                 }
 
-                var result = await SignIn.PasswordSignInAsync(user, Input.Password, Input.Remember, lockoutOnFailure: true);
-                if (result.Succeeded)
-                {
-                    Navigation.NavigateTo(AccountNavigation.SafeReturn(ReturnUrl), forceLoad: true);
-                    return;
-                }
-                if (result.IsLockedOut)
-                {
-                    error = "Your account is temporarily locked due to multiple failed login attempts. Please try again later.";
-                    return;
-                }
+                await SignIn.SignInAsync(user, Input.Remember);
+                Navigation.NavigateTo(AccountNavigation.SafeReturn(ReturnUrl), forceLoad: true);
+                return;
             }
         }
 

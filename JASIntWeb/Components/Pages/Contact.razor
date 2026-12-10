@@ -201,6 +201,9 @@
     [SupplyParameterFromQuery(Name = "success")]
     public string? Success { get; set; }
 
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     [SupplyParameterFromForm(FormName = "contact-form")]
     public string? Name { get; set; }
 
@@ -221,7 +224,8 @@
     protected override void OnInitialized()
     {
         Subject ??= "Product Inquiry";
-        if (Success == "1" && !string.Equals(Nav.Uri.Split('?')[0], Nav.Uri, StringComparison.Ordinal))
+        var isPost = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+        if (!isPost && Success == "1" && !string.Equals(Nav.Uri.Split('?')[0], Nav.Uri, StringComparison.Ordinal))
         {
             Name = null;
             Phone = null;

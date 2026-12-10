@@ -275,7 +275,7 @@ else
 
                             <label class="shop-label">
                                 Publish Date
-                                <input type="datetime-local" value="@Input.PublishedAt.ToString("yyyy-MM-ddTHH:mm")" @onchange="OnPublishedAtChanged" class="shop-input" />
+                                <input type="datetime-local" value="@BangladeshTime.ToBdt(Input.PublishedAt).ToString("yyyy-MM-ddTHH:mm")" @onchange="OnPublishedAtChanged" class="shop-input" />
                                 <small class="text-slate-400 text-[11px]">Controls the date stamp displayed in structured data and article header.</small>
                             </label>
                         </section>
@@ -337,9 +337,9 @@ else
 
     private void OnPublishedAtChanged(ChangeEventArgs e)
     {
-        if (DateTimeOffset.TryParse(e.Value?.ToString(), out var dt))
+        if (DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var localDt))
         {
-            Input!.PublishedAt = dt;
+            Input!.PublishedAt = BangladeshTime.FromBdtLocalToUtc(localDt);
             MarkEdited();
         }
     }

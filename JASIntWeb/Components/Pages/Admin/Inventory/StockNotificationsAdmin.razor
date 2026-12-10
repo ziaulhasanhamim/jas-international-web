@@ -48,7 +48,7 @@
                     </TemplateColumn>
 
                     <TemplateColumn Title="Delivery Info" Class="text-xs text-slate-500">
-                        @(context.LastError ?? (context.NotificationSentAt?.ToString("dd MMM yyyy HH:mm") ?? "Awaiting restock"))
+                        @(context.LastError ?? (BangladeshTime.ToBdt(context.NotificationSentAt)?.ToString("dd MMM yyyy HH:mm") ?? "Awaiting restock"))
                     </TemplateColumn>
 
                     <TemplateColumn Title="Action" Class="text-right w-32">

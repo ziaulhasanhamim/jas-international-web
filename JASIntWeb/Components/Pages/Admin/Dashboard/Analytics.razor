@@ -224,11 +224,12 @@
     protected override async Task OnInitializedAsync()
     {
         allOrders = await Db.Orders.AsNoTracking().Include(o => o.Payments).ToListAsync();
-        bkashOrders = allOrders.Where(o => o.Payments.Any(p => p.Method == PaymentMethod.Bkash) || !string.IsNullOrEmpty(o.TransactionId) || !string.IsNullOrEmpty(o.PaymentReferenceCode)).ToList();
-        codOrders = allOrders.Where(o => o.Payments.Any(p => p.Method == PaymentMethod.CashOnDelivery) || (string.IsNullOrEmpty(o.TransactionId) && string.IsNullOrEmpty(o.PaymentReferenceCode))).ToList();
-        bkashRevenue = bkashOrders.Sum(o => o.Total);
-        codRevenue = codOrders.Sum(o => o.Total);
-        bkashVerified = bkashOrders.Count(o => o.PaidAmount > 0 || o.Payments.Any(p => p.Status == PaymentStatus.Completed));
+        var activeOrders = allOrders.Where(o => o.Status != OrderStatus.Cancelled).ToList();
+        bkashOrders = activeOrders.Where(o => o.Payments.Any(p => OrderPaymentState.IsAdvanceMethod(p.Method)) || !string.IsNullOrEmpty(o.TransactionId)).ToList();
+        codOrders = activeOrders.Where(o => OrderPaymentState.BalanceAfterBkash(o) > 0m || o.Payments.Any(p => p.Method == PaymentMethod.CashOnDelivery)).ToList();
+        bkashRevenue = activeOrders.Sum(o => OrderPaymentState.TotalAdvancePaid(o));
+        codRevenue = activeOrders.Sum(o => OrderPaymentState.BalanceAfterBkash(o));
+        bkashVerified = bkashOrders.Count(o => OrderPaymentState.IsVerified(o));
 
         statusPending = allOrders.Count(o => o.Status == OrderStatus.Pending);
         statusConfirmed = allOrders.Count(o => o.Status == OrderStatus.Processing);
@@ -236,7 +237,7 @@
         statusDelivered = allOrders.Count(o => o.Status == OrderStatus.Delivered);
         statusCancelled = allOrders.Count(o => o.Status == OrderStatus.Cancelled);
 
-        averageOrderValue = allOrders.Count > 0 ? (allOrders.Where(o => o.Status != OrderStatus.Cancelled).Average(o => (decimal?)o.Total) ?? 0m) : 0m;
+        averageOrderValue = activeOrders.Count > 0 ? activeOrders.Average(o => o.Total) : 0m;
         registeredAccounts = allOrders.Count(o => o.UserId.HasValue);
         guestAccounts = allOrders.Count(o => !o.UserId.HasValue);
 

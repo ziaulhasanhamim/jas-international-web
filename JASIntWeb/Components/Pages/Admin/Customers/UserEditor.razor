@@ -160,7 +160,7 @@ else
                                 {
                                     <tr class="hover:bg-slate-50/70 transition">
                                         <td class="py-2.5 font-bold text-slate-900">#@o.Id</td>
-                                        <td class="py-2.5 text-slate-500 font-mono text-[11px]">@o.CreatedAt.ToString("MMM dd, yyyy")</td>
+                                        <td class="py-2.5 text-slate-500 font-mono text-[11px]">@BangladeshTime.ToBdt(o.CreatedAt).ToString("MMM dd, yyyy")</td>
                                         <td class="py-2.5">
                                             <span class="badge @StatusBadge(o.Status)">@o.Status</span>
                                         </td>

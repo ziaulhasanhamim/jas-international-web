@@ -143,15 +143,15 @@
                     }
                     @if (isEnded)
                     {
-                        <span class="text-xs text-slate-400">Ended @context.EndDate?.ToString("MMM dd, yyyy")</span>
+                        <span class="text-xs text-slate-400">Ended @BangladeshTime.ToBdt(context.EndDate)?.ToString("MMM dd, yyyy")</span>
                     }
                     else if (isUpcoming)
                     {
-                        <span class="text-xs text-blue-600 font-semibold">Starts @context.StartDate?.ToString("MMM dd, yyyy")</span>
+                        <span class="text-xs text-blue-600 font-semibold">Starts @BangladeshTime.ToBdt(context.StartDate)?.ToString("MMM dd, yyyy")</span>
                     }
                     else if (context.EndDate.HasValue)
                     {
-                        <span class="text-xs text-emerald-700 font-bold">Ends @context.EndDate?.ToString("MMM dd, yyyy")</span>
+                        <span class="text-xs text-emerald-700 font-bold">Ends @BangladeshTime.ToBdt(context.EndDate)?.ToString("MMM dd, yyyy")</span>
                     }
                     else
                     {

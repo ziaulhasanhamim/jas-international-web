@@ -103,7 +103,7 @@
                             </span>
                         }
                         <span class="inline-flex items-center gap-1 text-xs font-extrabold px-2.5 py-1 rounded-full @(primaryUpcoming ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-rose-50 text-rose-700 border border-rose-200")">
-                            @(primaryUpcoming ? $"🕒 Starts {primary.StartDate!.Value.ToLocalTime():MMM dd}" : "🔥 Live Now")
+                            @(primaryUpcoming ? $"🕒 Starts {BangladeshTime.ToBdt(primary.StartDate!.Value):MMM dd}" : "🔥 Live Now")
                         </span>
                         @if (primary.DiscountScenario != CampaignDiscountScenario.MarketingOnly)
                         {

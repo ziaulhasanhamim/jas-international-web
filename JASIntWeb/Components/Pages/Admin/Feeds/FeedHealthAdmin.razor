@@ -8,6 +8,7 @@
 @using Microsoft.EntityFrameworkCore
 @inject AppDbContext Db
 @inject DeliverySettingsService SettingsService
+@inject AdminSession Session
 @inject ISeoService Seo
 @inject NavigationManager Nav
 
@@ -103,9 +104,20 @@
             If you wish to restrict feed access exclusively to Meta and Google, set a private security token below.
         </p>
 
-        <form method="post" action="/admin/settings/delivery" class="flex flex-wrap items-center gap-3">
+        @if (!string.IsNullOrEmpty(feedError))
+        {
+            <div class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">@feedError</div>
+        }
+        else if (TokenSaved == "1")
+        {
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">Feed security token saved successfully.</div>
+        }
+
+        <form method="post" @formname="save-feed-token" @onsubmit="SaveFeedTokenAsync" data-enhance class="flex flex-wrap items-center gap-3">
+            <AntiforgeryToken />
             <input type="text" name="CatalogFeedToken" value="@feedToken" placeholder="Optional token (e.g. jas_feed_secret_2026)" class="w-80 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono text-slate-900 shadow-2xs focus:border-blue-500 focus:outline-none" />
-            <a href="/admin/settings/delivery" class="btn-primary !px-4 !py-2 text-xs font-semibold">Manage Settings</a>
+            <button type="submit" class="btn-primary !px-4 !py-2 text-xs font-semibold cursor-pointer">Save Token</button>
+            <a href="/admin/settings/delivery" class="btn-secondary !px-4 !py-2 text-xs font-semibold">Manage Settings</a>
         </form>
     </div>
 </div>
@@ -117,11 +129,18 @@
     private int missingImagesCount;
     private int missingBarcodesCount;
     private string? feedToken;
+    private string? feedError;
+
+    [SupplyParameterFromQuery(Name = "saved")]
+    public string? TokenSaved { get; set; }
+
+    [SupplyParameterFromForm(FormName = "save-feed-token")]
+    private string? CatalogFeedToken { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         var settings = await SettingsService.GetSettingsAsync();
-        feedToken = settings.CatalogFeedToken;
+        feedToken = CatalogFeedToken ?? settings.CatalogFeedToken;
 
         var prods = await Db.Products.AsNoTracking()
             .Include(p => p.ProductVariants)
@@ -147,5 +166,17 @@
             return $"{baseUrl}{relativePath}?token={Uri.EscapeDataString(feedToken)}";
         }
         return $"{baseUrl}{relativePath}";
+    }
+
+    private async Task SaveFeedTokenAsync()
+    {
+        feedError = null;
+        var res = await Session.RunAsync(s => s.SaveCatalogFeedTokenAsync(CatalogFeedToken));
+        if (res.TryGetError(out var failure))
+        {
+            feedError = failure.Message;
+            return;
+        }
+        Nav.NavigateTo("/admin/feeds?saved=1");
     }
 }

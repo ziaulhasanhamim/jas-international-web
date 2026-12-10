@@ -313,7 +313,7 @@ public sealed class ServerAdminCatalogBackend(AdminSession session, IServiceScop
                 MetaTitle = string.IsNullOrWhiteSpace(input.MetaTitle) ? null : input.MetaTitle.Trim(),
                 MetaDescription = string.IsNullOrWhiteSpace(input.MetaDescription) ? null : input.MetaDescription.Trim(),
                 IsPublished = input.IsPublished,
-                PublishedAt = input.PublishedAt
+                PublishedAt = input.PublishedAt.ToUniversalTime()
             };
             db.Guides.Add(guide);
         }
@@ -337,7 +337,7 @@ public sealed class ServerAdminCatalogBackend(AdminSession session, IServiceScop
             existing.MetaTitle = string.IsNullOrWhiteSpace(input.MetaTitle) ? null : input.MetaTitle.Trim();
             existing.MetaDescription = string.IsNullOrWhiteSpace(input.MetaDescription) ? null : input.MetaDescription.Trim();
             existing.IsPublished = input.IsPublished;
-            existing.PublishedAt = input.PublishedAt;
+            existing.PublishedAt = input.PublishedAt.ToUniversalTime();
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             guide = existing;
         }

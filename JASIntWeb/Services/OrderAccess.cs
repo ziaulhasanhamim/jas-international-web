@@ -16,21 +16,23 @@ public static class OrderAccess
     public static async Task ProtectAsync(HttpContext context, RequestDelegate next)
     {
         var path = context.Request.Path.Value?.ToLowerInvariant() ?? "";
-        if (path.StartsWith("/order/", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/orders", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/payment", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/stock-notifications", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/track-order", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/admin", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/webhooks", StringComparison.OrdinalIgnoreCase))
+        var normalizedPath = path.TrimEnd('/');
+        if (normalizedPath.StartsWith("/order/", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath == "/order"
+            || normalizedPath.StartsWith("/api/orders", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith("/payment", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith("/stock-notifications", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith("/track-order", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith("/api/admin", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith("/api/webhooks", StringComparison.OrdinalIgnoreCase))
         {
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.Pragma = "no-cache";
             string? reference = null;
-            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var parts = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 2 && parts[0] == "order") reference = parts[1];
             if (parts.Length >= 3 && parts[0] == "api" && parts[1] == "orders") reference = parts[2];
-            if (path.StartsWith("/payment", StringComparison.OrdinalIgnoreCase) || path == "/api/orders/payment-sse")
+            if (normalizedPath.StartsWith("/payment", StringComparison.OrdinalIgnoreCase) || normalizedPath == "/api/orders/payment-sse")
             {
                 reference = context.Request.Query["orderid"].ToString();
                 if (string.IsNullOrWhiteSpace(reference)) reference = context.Request.Query["token"].ToString();

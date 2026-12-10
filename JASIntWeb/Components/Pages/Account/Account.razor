@@ -137,7 +137,7 @@
 
                         <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-500">
                             <span>Delivery to: <strong>@(o.DeliveryAddress?.CustomerName ?? customerName ?? "You")</strong>, @(o.DeliveryAddress?.FullAddress ?? "") (@(o.DeliveryAddress?.City ?? ""))</span>
-                            <span>Payment: <strong>Cash on Delivery (COD)</strong></span>
+                            <span>Payment: <strong>@OrderPaymentState.Label(o)</strong></span>
                         </div>
                     </div>
                 }
@@ -262,6 +262,9 @@
     [CascadingParameter]
     private Task<AuthenticationState> AuthStateTask { get; set; } = default!;
 
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         if (SavedQuery == "1")
@@ -271,6 +274,7 @@
                 : "Your profile and default delivery address have been updated successfully.";
         }
 
+        var isPost = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
         profileForm ??= new();
         passwordForm ??= new();
         var authState = await AuthStateTask;
@@ -284,18 +288,23 @@
             var claims = await Users.GetClaimsAsync(currentUser);
             customerName = claims.FirstOrDefault(c => c.Type == "name")?.Value ?? currentUser.UserName;
 
-            var defaultAddress = await Db.DeliveryAddresses.FirstOrDefaultAsync(d => d.CustomerId == currentUser.Id);
+            var defaultAddress = await Db.DeliveryAddresses
+                .OrderByDescending(d => d.Id)
+                .FirstOrDefaultAsync(d => d.CustomerId == currentUser.Id);
             if (defaultAddress is not null)
             {
                 customerName ??= defaultAddress.CustomerName;
                 phoneNumber ??= defaultAddress.PhoneNumber;
-                profileForm.FullName = defaultAddress.CustomerName;
-                profileForm.PhoneNumber = defaultAddress.PhoneNumber;
-                profileForm.StreetAddress = defaultAddress.FullAddress;
-                profileForm.District = defaultAddress.District;
-                profileForm.City = defaultAddress.City;
+                if (!isPost)
+                {
+                    profileForm.FullName = defaultAddress.CustomerName;
+                    profileForm.PhoneNumber = defaultAddress.PhoneNumber;
+                    profileForm.StreetAddress = defaultAddress.FullAddress;
+                    profileForm.District = defaultAddress.District;
+                    profileForm.City = defaultAddress.City;
+                }
             }
-            else
+            else if (!isPost)
             {
                 profileForm.FullName = customerName ?? "";
                 profileForm.PhoneNumber = phoneNumber ?? "";
@@ -330,8 +339,11 @@
             await Users.AddClaimAsync(currentUser, new System.Security.Claims.Claim("name", FormProfile.FullName.Trim()));
         }
 
-        var defaultAddress = await Db.DeliveryAddresses.FirstOrDefaultAsync(d => d.CustomerId == currentUser.Id);
-        if (defaultAddress is null)
+        var defaultAddress = await Db.DeliveryAddresses
+            .OrderByDescending(d => d.Id)
+            .FirstOrDefaultAsync(d => d.CustomerId == currentUser.Id);
+        var referencedByOrder = defaultAddress is not null && await Db.Orders.AnyAsync(o => o.DeliveryAddressId == defaultAddress.Id);
+        if (defaultAddress is null || referencedByOrder)
         {
             defaultAddress = new DeliveryAddress
             {
@@ -340,7 +352,10 @@
                 PhoneNumber = FormProfile.PhoneNumber.Trim(),
                 FullAddress = FormProfile.StreetAddress.Trim(),
                 District = FormProfile.District.Trim(),
-                City = FormProfile.City.Trim()
+                City = FormProfile.City.Trim(),
+                Thana = defaultAddress?.Thana,
+                Division = defaultAddress?.Division,
+                Email = currentUser.Email
             };
             Db.DeliveryAddresses.Add(defaultAddress);
         }

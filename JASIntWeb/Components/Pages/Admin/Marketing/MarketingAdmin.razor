@@ -198,7 +198,7 @@
         var now = DateTimeOffset.UtcNow;
         if (period == "today")
         {
-            var startOfDay = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.FromHours(6)).ToUniversalTime();
+            var startOfDay = BangladeshTime.TodayStartUtc(now);
             query = query.Where(o => o.CreatedAt >= startOfDay);
         }
         else if (period == "7d")
