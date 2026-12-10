@@ -61,6 +61,10 @@ function severityBadgeLabel(category) {
             return 'Stock Out';
         case 'stock_low':
             return 'Low Stock';
+        case 'inquiry_restocked':
+            return 'Back in Stock';
+        case 'follow_up_due':
+            return 'Follow-up';
         case 'review':
             return 'Review';
         case 'waitlist':
@@ -206,9 +210,9 @@ function renderSnapshot(snapshot) {
         showLiveToast(orderAlert.title, orderAlert.subtitle, orderAlert.href);
     } else if (prevSnapshot && Array.isArray(prevSnapshot.items)) {
         const prevIds = new Set(prevSnapshot.items.map(i => i.id));
-        const newStockOut = items.find(i => i.category === 'stock_out' && !prevIds.has(i.id));
-        if (newStockOut) {
-            showLiveToast(newStockOut.title, newStockOut.subtitle, newStockOut.href);
+        const liveAlert = items.find(i => (i.category === 'inquiry_restocked' || i.category === 'stock_out') && !prevIds.has(i.id));
+        if (liveAlert) {
+            showLiveToast(liveAlert.title, liveAlert.subtitle, liveAlert.href);
         }
     }
     if (currentLastOrder > 0) {

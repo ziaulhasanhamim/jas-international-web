@@ -3,16 +3,23 @@
 @attribute [StreamRendering]
 @inject AdminCustomerDirectoryService Directory
 
-<PageTitle>Customers · JAS Admin</PageTitle>
+<PageTitle>Customers &amp; Contacts · JAS Admin</PageTitle>
 
 <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-        <p class="eyebrow">CUSTOMER DIRECTORY (ORDERS &amp; GUESTS)</p>
-        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Customers &amp; Order History</h1>
-        <p class="text-sm text-slate-500 mt-1">Built directly from every order's name, phone number, and delivery address — including anonymous guest checkouts, WhatsApp, phone, and showroom orders.</p>
+        <p class="eyebrow">ONE-STOP CUSTOMER DIRECTORY &amp; CRM</p>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Customers, Offline VIPs &amp; Contacts</h1>
+        <p class="text-sm text-slate-500 mt-1">All buyers by name, phone number &amp; delivery address (including anonymous checkouts), saved offline contacts, VIP notes, and stock requests.</p>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2.5">
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/admin/inquiries" class="btn-secondary shadow-2xs text-xs">
+            Stock Requests
+        </a>
+        <a href="/admin/customers/contacts/new" class="btn-secondary shadow-2xs text-xs">
+            <Icon Name="plus" Class="size-3.5" />
+            Save Contact / VIP
+        </a>
         <a href="/admin/users" class="btn-secondary shadow-2xs text-xs">
             User Accounts
         </a>
@@ -26,19 +33,27 @@
 @if (directory is null)
 {
     <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
-        <p class="text-sm font-semibold text-slate-500">Loading customer order directory…</p>
+        <p class="text-sm font-semibold text-slate-500">Loading customer &amp; contact directory…</p>
     </div>
 }
 else
 {
     <!-- KPI Cards -->
-    <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Customers Ordered</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">All Customers</p>
             <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">@directory.Kpis.TotalCustomers.ToString("N0")</p>
         </div>
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-xs">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-800">★ VIP Contacts</p>
+            <p class="mt-1 text-2xl font-bold tracking-tight text-amber-900 tabular-nums">@directory.Kpis.VipCustomers.ToString("N0")</p>
+        </div>
+        <div class="rounded-2xl border border-purple-200 bg-purple-50/40 p-4 shadow-xs">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-purple-700">Waiting for Stock</p>
+            <p class="mt-1 text-2xl font-bold tracking-tight text-purple-900 tabular-nums">@directory.Kpis.CustomersWaitingForStock.ToString("N0")</p>
+        </div>
         <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Repeat Buyers (2+)</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Repeat Buyers</p>
             <p class="mt-1 text-2xl font-bold tracking-tight text-blue-700 tabular-nums">@directory.Kpis.RepeatCustomers.ToString("N0")</p>
         </div>
         <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
@@ -57,17 +72,26 @@ else
             <a href="@FilterUrl(null)" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(string.IsNullOrEmpty(Filter) ? "bg-slate-900 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
                 All Customers
             </a>
+            <a href="@FilterUrl("vip")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "vip" ? "bg-amber-600 text-white shadow-2xs" : "bg-amber-50 text-amber-900 hover:bg-amber-100")">
+                ★ VIP (@directory.Kpis.VipCustomers)
+            </a>
+            <a href="@FilterUrl("saved")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "saved" ? "bg-indigo-600 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
+                Saved Contacts (@directory.Kpis.SavedContacts)
+            </a>
+            <a href="@FilterUrl("waiting")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "waiting" ? "bg-rose-600 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
+                Stock Requests (@directory.Kpis.CustomersWaitingForStock)
+            </a>
             <a href="@FilterUrl("repeat")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "repeat" ? "bg-blue-600 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
                 Repeat Buyers
             </a>
             <a href="@FilterUrl("manual")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "manual" ? "bg-emerald-600 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
                 WhatsApp / Phone / Showroom
             </a>
+            <a href="@FilterUrl("guest")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "guest" ? "bg-slate-700 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
+                Guest Checkout
+            </a>
             <a href="@FilterUrl("registered")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "registered" ? "bg-purple-600 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
                 Registered Account
-            </a>
-            <a href="@FilterUrl("guest")" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition @(Filter == "guest" ? "bg-amber-600 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-100")">
-                Guest Checkout
             </a>
         </div>
 
@@ -77,13 +101,13 @@ else
                 <input type="hidden" name="filter" value="@Filter" />
             }
             <div class="relative flex-1 min-w-[240px]">
-                <input name="q" value="@Query" class="field pr-9" placeholder="Search customer name, phone, email, area, or product ordered..." data-debounce-submit="350" data-permanent />
+                <input name="q" value="@Query" class="field pr-9" placeholder="Search name, phone, company, tags, notes, address, or product..." data-debounce-submit="350" data-permanent />
                 <span class="absolute right-3 top-3 text-slate-400">
                     <Icon Name="search" Class="size-4" />
                 </span>
             </div>
             <select name="sort" class="field w-auto min-w-[170px]">
-                <option value="latest" selected="@(string.IsNullOrWhiteSpace(Sort) || Sort == "latest")">Sort: Latest Order</option>
+                <option value="latest" selected="@(string.IsNullOrWhiteSpace(Sort) || Sort == "latest")">Sort: Latest Activity</option>
                 <option value="orders" selected="@(Sort == "orders")">Sort: Most Orders</option>
                 <option value="spent" selected="@(Sort == "spent")">Sort: Highest Spend</option>
                 <option value="name" selected="@(Sort == "name")">Sort: Name (A–Z)</option>
@@ -112,10 +136,10 @@ else
                         <tr>
                             <th>Customer &amp; Phone</th>
                             <th>Delivery Address</th>
-                            <th>What They Ordered</th>
+                            <th>Orders, Requests &amp; Notes</th>
                             <th class="text-center">Orders</th>
                             <th class="text-right">Total Spent</th>
-                            <th>Last Order</th>
+                            <th>Last Activity</th>
                             <th class="text-right">Actions</th>
                         </tr>
                     </thead>
@@ -124,9 +148,19 @@ else
                         {
                             <tr>
                                 <td>
-                                    <a href="/admin/customers/@c.CustomerKey" class="font-bold text-slate-900 hover:text-blue-600 text-xs block">
-                                        @c.DisplayName
-                                    </a>
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <a href="/admin/customers/@c.CustomerKey" class="font-bold text-slate-900 hover:text-blue-600 text-xs">
+                                            @c.DisplayName
+                                        </a>
+                                        @if (c.IsVip)
+                                        {
+                                            <span class="badge badge-amber !text-[10px]">★ VIP</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(c.CompanyOrShopName))
+                                    {
+                                        <span class="text-[11px] font-medium text-indigo-700 block">@c.CompanyOrShopName</span>
+                                    }
                                     <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-600">
                                         @if (!string.IsNullOrWhiteSpace(c.NormalizedPhone))
                                         {
@@ -141,11 +175,19 @@ else
                                             <a href="https://wa.me/@c.WhatsAppDigits" target="_blank" rel="noopener" class="font-sans font-semibold text-emerald-700 hover:underline">WA ↗</a>
                                         }
                                     </div>
+                                    @if (!string.IsNullOrWhiteSpace(c.MessengerHandle))
+                                    {
+                                        <span class="text-[11px] text-purple-700 block">Messenger: @c.MessengerHandle</span>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(c.Email))
                                     {
                                         <span class="text-[11px] text-slate-400 block truncate max-w-[200px]">@c.Email</span>
                                     }
                                     <div class="flex flex-wrap gap-1 mt-1">
+                                        @if (c.ContactId.HasValue)
+                                        {
+                                            <span class="badge badge-blue !text-[10px]">Saved Contact</span>
+                                        }
                                         @if (c.OrderCount >= 2)
                                         {
                                             <span class="badge badge-blue !text-[10px]">Repeat</span>
@@ -154,7 +196,7 @@ else
                                         {
                                             <span class="badge badge-purple !text-[10px]">Account</span>
                                         }
-                                        else
+                                        else if (c.OrderCount > 0)
                                         {
                                             <span class="badge badge-slate !text-[10px]">Guest</span>
                                         }
@@ -162,13 +204,36 @@ else
                                         {
                                             <span class="badge badge-emerald !text-[10px]">WhatsApp/Phone</span>
                                         }
+                                        @foreach (var tag in c.Tags.Take(3))
+                                        {
+                                            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">#@tag</span>
+                                        }
                                     </div>
                                 </td>
                                 <td>
-                                    <p class="text-xs text-slate-800 leading-snug max-w-[250px] break-words">@c.LatestFullAddress</p>
+                                    @if (!string.IsNullOrWhiteSpace(c.LatestFullAddress))
+                                    {
+                                        <p class="text-xs text-slate-800 leading-snug max-w-[250px] break-words">@c.LatestFullAddress</p>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-slate-400">No street address</span>
+                                    }
                                     <span class="text-[11px] font-medium text-slate-500 block mt-0.5">@c.LatestThana, @c.LatestDistrict (@c.LatestDivision)</span>
                                 </td>
                                 <td>
+                                    @if (c.ReadyToNotifyInquiryCount > 0)
+                                    {
+                                        <a href="/admin/inquiries?filter=ready&q=@Uri.EscapeDataString(c.NormalizedPhone)" class="inline-block mb-1 badge badge-emerald !text-[10px]">
+                                            🟢 @c.ReadyToNotifyInquiryCount Ready / Back in Stock
+                                        </a>
+                                    }
+                                    else if (c.OpenInquiryCount > 0)
+                                    {
+                                        <a href="/admin/inquiries?q=@Uri.EscapeDataString(c.NormalizedPhone)" class="inline-block mb-1 badge badge-amber !text-[10px]">
+                                            ⏳ @c.OpenInquiryCount Waiting for Stock
+                                        </a>
+                                    }
                                     <div class="flex flex-wrap gap-1 max-w-[280px]">
                                         @foreach (var item in c.TopOrderedItems)
                                         {
@@ -182,6 +247,10 @@ else
                                             <span class="text-[11px] text-slate-500 font-medium px-1">+@(c.DistinctProductCount - c.TopOrderedItems.Count) more</span>
                                         }
                                     </div>
+                                    @if (!string.IsNullOrWhiteSpace(c.Notes))
+                                    {
+                                        <p class="text-[11px] text-slate-500 mt-1 line-clamp-2 max-w-[260px]" title="@c.Notes">📝 @c.Notes</p>
+                                    }
                                 </td>
                                 <td class="text-center">
                                     <strong class="block text-xs font-bold text-slate-900 tabular-nums">@c.OrderCount</strong>
@@ -196,7 +265,14 @@ else
                                     <span class="block text-[11px] font-normal text-slate-500">Paid ৳@c.TotalPaid.ToString("N0")</span>
                                 </td>
                                 <td class="whitespace-nowrap">
-                                    <a href="/admin/orders/@c.LastOrderId" class="font-mono text-xs font-bold text-blue-600 hover:underline block">#@c.LastOrderId</a>
+                                    @if (c.LastOrderId > 0)
+                                    {
+                                        <a href="/admin/orders/@c.LastOrderId" class="font-mono text-xs font-bold text-blue-600 hover:underline block">#@c.LastOrderId</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-[11px] font-semibold text-slate-500 block">Contact only</span>
+                                    }
                                     <span class="text-[11px] text-slate-500 block">@BangladeshTime.ToBdt(c.LastOrderAt).ToString("dd MMM yyyy")</span>
                                 </td>
                                 <td class="text-right whitespace-nowrap">
@@ -226,17 +302,10 @@ else
 }
 
 @code {
-    [SupplyParameterFromQuery(Name = "q")]
-    public string? Query { get; set; }
-
-    [SupplyParameterFromQuery(Name = "filter")]
-    public string? Filter { get; set; }
-
-    [SupplyParameterFromQuery(Name = "sort")]
-    public string? Sort { get; set; }
-
-    [SupplyParameterFromQuery(Name = "page")]
-    public int Page { get; set; } = 1;
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "filter")] public string? Filter { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? Sort { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int Page { get; set; } = 1;
 
     private AdminCustomerDirectoryResult? directory;
 

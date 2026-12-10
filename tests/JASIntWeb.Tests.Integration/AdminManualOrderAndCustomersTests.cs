@@ -30,7 +30,7 @@ public class AdminManualOrderAndCustomersTests : JasIntegrationTestBase
         await createHtml.Should().Contain("Create Order on Behalf of Customer");
 
         var customersHtml = await admin.GetStringAsync("/admin/customers");
-        await customersHtml.Should().Contain("Customers &amp; Order History");
+        await customersHtml.Should().Contain("Customers, Offline VIPs &amp; Contacts");
 
         await using var userScope = CreateScope();
         var db = userScope.ServiceProvider.GetRequiredService<AppDbContext>();

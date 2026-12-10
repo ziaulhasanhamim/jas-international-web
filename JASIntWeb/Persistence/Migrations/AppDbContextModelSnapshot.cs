@@ -18,7 +18,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210073615_AddAppCustomizationSettings";
+    public override string LastMigrationId => "20261210210305_AddCustomerCrmAndInquiries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -908,6 +908,190 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("IsActive", "ExpiryDate");
 
                 b.ToTable("Coupons");
+            });
+
+        modelBuilder.Entity("JASIntWeb.Persistence.Entities.CustomerContact", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("AlternatePhone")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<string>("CompanyOrShopName")
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("CreatedByUserId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("District")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)");
+
+                b.Property<string>("Division")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(254)
+                    .HasColumnType("character varying(254)");
+
+                b.Property<string>("FullAddress")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("FullName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<bool>("IsVip")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTimeOffset?>("LastContactedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("MessengerHandle")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<string>("NormalizedPhone")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<string>("PhoneNumber")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<string>("SourceChannel")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.Property<string>("Tags")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<string>("Thana")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
+
+                b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("UpdatedByUserId")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("UserId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("WhatsAppNumber")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IsVip");
+
+                b.HasIndex("NormalizedPhone")
+                    .IsUnique();
+
+                b.HasIndex("SourceChannel");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("CustomerContacts");
+            });
+
+        modelBuilder.Entity("JASIntWeb.Persistence.Entities.CustomerInquiry", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Channel")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.Property<int?>("ConvertedOrderId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("CreatedByUserId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("CustomerContactId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("DesiredQuantity")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly?>("FollowUpDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateTimeOffset?>("NotifiedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("ProductId")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("ProductVariantId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RequestedProductName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("Status")
+                    .HasColumnType("integer");
+
+                b.Property<decimal?>("TargetPrice")
+                    .HasColumnType("numeric");
+
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("UpdatedByUserId")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CustomerContactId");
+
+                b.HasIndex("ProductId");
+
+                b.HasIndex("ProductVariantId");
+
+                b.HasIndex("Status", "FollowUpDate");
+
+                b.ToTable("CustomerInquiries");
             });
 
         modelBuilder.Entity("JASIntWeb.Persistence.Entities.DeliveryAddress", b =>
@@ -2756,6 +2940,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Collection");
             });
 
+        modelBuilder.Entity("JASIntWeb.Persistence.Entities.CustomerInquiry", b =>
+            {
+                b.HasOne("JASIntWeb.Persistence.Entities.CustomerContact", "CustomerContact")
+                    .WithMany("Inquiries")
+                    .HasForeignKey("CustomerContactId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("JASIntWeb.Persistence.Entities.Product", "Product")
+                    .WithMany()
+                    .HasForeignKey("ProductId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("JASIntWeb.Persistence.Entities.ProductVariant", "ProductVariant")
+                    .WithMany()
+                    .HasForeignKey("ProductVariantId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("CustomerContact");
+
+                b.Navigation("Product");
+
+                b.Navigation("ProductVariant");
+            });
+
         modelBuilder.Entity("JASIntWeb.Persistence.Entities.DeliveryAddress", b =>
             {
                 b.HasOne("JASIntWeb.Persistence.Entities.User", null)
@@ -3083,6 +3292,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Items");
 
                 b.Navigation("Pages");
+            });
+
+        modelBuilder.Entity("JASIntWeb.Persistence.Entities.CustomerContact", b =>
+            {
+                b.Navigation("Inquiries");
             });
 
         modelBuilder.Entity("JASIntWeb.Persistence.Entities.Order", b =>

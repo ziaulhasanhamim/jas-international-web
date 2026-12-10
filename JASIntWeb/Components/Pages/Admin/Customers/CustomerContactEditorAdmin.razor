@@ -1,0 +1,521 @@
+@page "/admin/customers/contacts/new"
+@page "/admin/customers/contacts/{Id:int}/edit"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using JASIntWeb.Client.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject AdminSession Session
+@inject AdminCustomerDirectoryService Directory
+@inject NavigationManager Nav
+
+<PageTitle>@(Id > 0 ? "Edit Customer Contact" : "Save Customer Contact / VIP") · JAS Admin</PageTitle>
+
+<AdminPageHeader
+    Title="@(Id > 0 ? "Edit Saved Contact" : "Save Customer Contact & Notes")"
+    Description="Keep offline showroom VIPs, WhatsApp/Messenger buyers, B2B/shop contacts, tags, and custom notes without cluttering your phonebook."
+    ActionHref="@(string.IsNullOrWhiteSpace(ReturnKey) ? "/admin/customers" : $"/admin/customers/{ReturnKey}")"
+    ActionText="Back"
+/>
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-800 flex items-center justify-between gap-2" role="alert">
+        <span>@errorMessage</span>
+        <button type="button" @onclick="() => errorMessage = null" class="font-bold cursor-pointer">✕</button>
+    </div>
+}
+
+@if (loading)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
+        <p class="text-sm font-semibold text-slate-500">Loading contact editor…</p>
+    </div>
+}
+else
+{
+    <div class="grid gap-6 lg:grid-cols-3 items-start">
+        <div class="lg:col-span-2 space-y-6">
+            <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <h2 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">1. Contact &amp; Identity</h2>
+
+                <div>
+                    <label class="field-label">Where Did They Reach Out?</label>
+                    <div class="flex flex-wrap gap-2 mt-1">
+                        @foreach (var src in Sources)
+                        {
+                            var active = string.Equals(sourceChannel, src.Slug, StringComparison.OrdinalIgnoreCase);
+                            <button type="button"
+                                    @onclick="() => sourceChannel = src.Slug"
+                                    class="rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer @(active ? "bg-slate-900 text-white border-slate-900 shadow-xs" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50")">
+                                @src.Label
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="field-label">Customer Full Name *</label>
+                        <input type="text" @bind="fullName" placeholder="e.g. Nafis Rahman" class="field" />
+                    </div>
+                    <div>
+                        <label class="field-label">Primary Phone Number *</label>
+                        <input type="tel" @bind="phoneNumber" placeholder="e.g. 01712345678" class="field font-mono" />
+                    </div>
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="field-label">Alternate Phone <span class="text-slate-400 font-normal">(Optional)</span></label>
+                        <input type="tel" @bind="alternatePhone" placeholder="Second number if any" class="field font-mono" />
+                    </div>
+                    <div>
+                        <label class="field-label">WhatsApp Number <span class="text-slate-400 font-normal">(If different)</span></label>
+                        <input type="tel" @bind="whatsAppNumber" placeholder="Leave blank if same as primary" class="field font-mono" />
+                    </div>
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div>
+                        <label class="field-label">Messenger / Facebook Handle</label>
+                        <input type="text" @bind="messengerHandle" placeholder="e.g. fb.com/nafis or name" class="field" />
+                    </div>
+                    <div>
+                        <label class="field-label">Company / Shop Name</label>
+                        <input type="text" @bind="companyOrShopName" placeholder="e.g. Tech Zone Khulna" class="field" />
+                    </div>
+                    <div>
+                        <label class="field-label">Email Address</label>
+                        <input type="email" @bind="email" placeholder="e.g. nafis@example.com" class="field" />
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-3">
+                    <label class="flex items-center gap-2.5 text-xs font-bold text-amber-950 cursor-pointer select-none">
+                        <input type="checkbox" @bind="isVip" class="size-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500" />
+                        <span>★ Mark as Important / VIP Customer (highlighted in customer lists and alerts)</span>
+                    </label>
+
+                    <div>
+                        <label class="field-label">Tags <span class="text-slate-400 font-normal">(comma-separated)</span></label>
+                        <input type="text" @bind="tags" placeholder="e.g. VIP, Showroom, Wholesale, Apple User" class="field !bg-white text-xs" />
+                        <div class="flex flex-wrap gap-1.5 mt-2">
+                            @foreach (var tagChip in QuickTags)
+                            {
+                                <button type="button" @onclick="() => AppendTag(tagChip)" class="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-blue-400 cursor-pointer">+ @tagChip</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="field-label">Extra Info &amp; Relationship Notes</label>
+                    <textarea rows="4" @bind="notes" placeholder="e.g. Regular showroom customer, prefers official Samsung watches, requested callback for stock arrival, special discount terms..." class="field"></textarea>
+                </div>
+            </section>
+
+            <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                <h2 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">2. Saved Address <span class="text-xs font-normal text-slate-500">(Optional — auto-fills when placing orders)</span></h2>
+
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div>
+                        <label class="field-label">Division</label>
+                        <select value="@division" @onchange="OnDivisionChanged" class="field">
+                            @foreach (var d in BangladeshLocationService.Divisions)
+                            {
+                                <option value="@d">@d</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label">District</label>
+                        <select value="@district" @onchange="OnDistrictChanged" class="field">
+                            @foreach (var dist in availableDistricts)
+                            {
+                                <option value="@dist">@dist</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label">Thana / Upazila</label>
+                        <select @bind="thana" class="field">
+                            @foreach (var th in availableThanas)
+                            {
+                                <option value="@th">@th</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="field-label">Street / Area / Landmark</label>
+                    <input type="text" @bind="fullAddress" placeholder="e.g. Flat 4B, House 28, KDA Avenue" class="field" />
+                </div>
+            </section>
+
+            @if (Id == 0)
+            {
+                <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                    <label class="flex items-center gap-2.5 text-sm font-bold text-slate-900 cursor-pointer select-none">
+                        <input type="checkbox" @bind="alsoLogInquiry" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                        <span>3. Also log a product / out-of-stock request for this customer</span>
+                    </label>
+
+                    @if (alsoLogInquiry)
+                    {
+                        <div class="pt-2 space-y-3 border-t border-slate-100">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="field-label">Search Catalog Product (Optional)</label>
+                                    <input type="text" value="@productSearch" @oninput="OnProductSearchInput" placeholder="Search name or SKU..." class="field text-xs" />
+                                </div>
+                                <div>
+                                    <label class="field-label">Requested Product Name *</label>
+                                    <input type="text" @bind="requestedProductName" placeholder="Or type product they asked for..." class="field text-xs" />
+                                </div>
+                            </div>
+
+                            @if (variantSuggestions.Count > 0)
+                            {
+                                <div class="grid gap-1.5 sm:grid-cols-2 max-h-40 overflow-y-auto">
+                                    @foreach (var v in variantSuggestions)
+                                    {
+                                        var picked = selectedVariantId == v.VariantId;
+                                        <button type="button"
+                                                @onclick="() => PickVariant(v)"
+                                                class="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition cursor-pointer @(picked ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-slate-50 hover:bg-white")">
+                                            <span class="truncate font-semibold text-slate-900">@v.ProductName (@v.VariantLabel)</span>
+                                            <span class="shrink-0 text-[10px] font-bold @(v.AvailableStock > 0 ? "text-emerald-700" : "text-rose-700")">
+                                                @(v.AvailableStock > 0 ? $"{v.AvailableStock} stock" : "Out")
+                                            </span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+
+                            <div class="grid gap-3 sm:grid-cols-3">
+                                <div>
+                                    <label class="field-label">Request Type</label>
+                                    <select @bind="inquiryType" class="field text-xs">
+                                        <option value="@CustomerInquiryType.OutOfStockRequest">Out-of-Stock Request</option>
+                                        <option value="@CustomerInquiryType.ProductInquiry">Product Inquiry</option>
+                                        <option value="@CustomerInquiryType.PreOrder">Pre-Order</option>
+                                        <option value="@CustomerInquiryType.FollowUp">Follow-Up</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="field-label">Quantity</label>
+                                    <input type="number" min="1" max="999" @bind="inquiryQty" class="field text-xs" />
+                                </div>
+                                <div>
+                                    <label class="field-label">Follow-up Date</label>
+                                    <input type="date" @bind="inquiryFollowUpDate" class="field text-xs" />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="field-label">Request Notes</label>
+                                <input type="text" @bind="inquiryNotes" placeholder="e.g. Wants black color when restocked, call after 5 PM" class="field text-xs" />
+                            </div>
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+
+        <aside class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs lg:sticky lg:top-24 space-y-4">
+            <div>
+                <p class="eyebrow">STORE CRM</p>
+                <h2 class="text-lg font-bold text-slate-900">@(Id > 0 ? "Update Contact" : "Save Contact")</h2>
+                <p class="text-xs text-slate-500 mt-1">Stored securely in your store database — searchable across Customers, Inquiries, and Order Creation.</p>
+            </div>
+
+            <button type="button" disabled="@saving" @onclick="SaveAsync" class="btn-primary w-full justify-center py-3 text-sm cursor-pointer disabled:opacity-50">
+                @(saving ? "Saving Contact…" : Id > 0 ? "Save Contact Changes" : "Save Contact Profile")
+            </button>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "phone")] public string? PrefillPhone { get; set; }
+    [SupplyParameterFromQuery(Name = "name")] public string? PrefillName { get; set; }
+    [SupplyParameterFromQuery(Name = "returnKey")] public string? ReturnKey { get; set; }
+
+    private static readonly (string Slug, string Label)[] Sources =
+    [
+        ("whatsapp", "WhatsApp"),
+        ("phone", "Phone Call"),
+        ("messenger", "Messenger"),
+        ("showroom", "Showroom / Offline"),
+        ("website", "Website"),
+        ("referral", "Referral")
+    ];
+
+    private static readonly string[] QuickTags = ["VIP", "Showroom", "Wholesale", "Corporate", "Repeat", "Khulna Local"];
+
+    private sealed record VariantChoice(int VariantId, int ProductId, string ProductName, string VariantLabel, int AvailableStock);
+
+    private bool loading = true;
+    private bool saving;
+    private string? errorMessage;
+
+    private int? editingContactId;
+    private string fullName = "";
+    private string phoneNumber = "";
+    private string? alternatePhone;
+    private string? whatsAppNumber;
+    private string? messengerHandle;
+    private string? companyOrShopName;
+    private string? email;
+    private string sourceChannel = "whatsapp";
+    private bool isVip;
+    private string tags = "";
+    private string notes = "";
+
+    private string division = "Khulna";
+    private string district = "Khulna";
+    private string thana = "Khulna Sadar";
+    private string fullAddress = "";
+    private IReadOnlyList<string> availableDistricts = [];
+    private IReadOnlyList<string> availableThanas = [];
+
+    private bool alsoLogInquiry;
+    private string productSearch = "";
+    private List<VariantChoice> variantSuggestions = [];
+    private int? selectedProductId;
+    private int? selectedVariantId;
+    private string requestedProductName = "";
+    private CustomerInquiryType inquiryType = CustomerInquiryType.OutOfStockRequest;
+    private int inquiryQty = 1;
+    private DateOnly? inquiryFollowUpDate;
+    private string? inquiryNotes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            CustomerContact? existing = null;
+            if (Id > 0)
+            {
+                existing = await db.CustomerContacts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == Id);
+            }
+            else if (!string.IsNullOrWhiteSpace(PrefillPhone))
+            {
+                var norm = AdminCustomerDirectoryService.NormalizePhone(PrefillPhone);
+                if (norm.Length >= 6)
+                {
+                    existing = await db.CustomerContacts.AsNoTracking().FirstOrDefaultAsync(c => c.NormalizedPhone == norm);
+                    if (existing is null)
+                    {
+                        var preset = await Directory.GetCustomerPresetByPhoneAsync(PrefillPhone);
+                        if (preset is not null)
+                        {
+                            fullName = preset.CustomerName;
+                            phoneNumber = preset.PhoneNumber;
+                            email = preset.Email;
+                            division = preset.Division;
+                            district = preset.District;
+                            thana = preset.Thana;
+                            fullAddress = preset.StreetAddress;
+                        }
+                        else
+                        {
+                            phoneNumber = PrefillPhone.Trim();
+                        }
+                    }
+                }
+            }
+
+            if (existing is not null)
+            {
+                editingContactId = existing.Id;
+                fullName = existing.FullName;
+                phoneNumber = existing.PhoneNumber;
+                alternatePhone = existing.AlternatePhone;
+                whatsAppNumber = existing.WhatsAppNumber;
+                messengerHandle = existing.MessengerHandle;
+                companyOrShopName = existing.CompanyOrShopName;
+                email = existing.Email;
+                sourceChannel = existing.SourceChannel;
+                isVip = existing.IsVip;
+                tags = existing.Tags ?? "";
+                notes = existing.Notes ?? "";
+                division = string.IsNullOrWhiteSpace(existing.Division) ? "Khulna" : existing.Division;
+                district = string.IsNullOrWhiteSpace(existing.District) ? "Khulna" : existing.District;
+                thana = string.IsNullOrWhiteSpace(existing.Thana) ? "Khulna Sadar" : existing.Thana;
+                fullAddress = existing.FullAddress ?? "";
+            }
+            else if (string.IsNullOrWhiteSpace(fullName) && !string.IsNullOrWhiteSpace(PrefillName))
+            {
+                fullName = PrefillName.Trim();
+            }
+
+            SyncLocations();
+            await LoadVariantsAsync("");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void SyncLocations()
+    {
+        availableDistricts = BangladeshLocationService.GetDistricts(division);
+        if (!availableDistricts.Contains(district, StringComparer.OrdinalIgnoreCase) && availableDistricts.Count > 0)
+        {
+            district = availableDistricts[0];
+        }
+        availableThanas = BangladeshLocationService.GetThanas(district);
+        if (!availableThanas.Contains(thana, StringComparer.OrdinalIgnoreCase) && availableThanas.Count > 0)
+        {
+            thana = availableThanas[0];
+        }
+    }
+
+    private void OnDivisionChanged(ChangeEventArgs e)
+    {
+        division = e.Value?.ToString() ?? "Khulna";
+        availableDistricts = BangladeshLocationService.GetDistricts(division);
+        district = availableDistricts.Count > 0 ? availableDistricts[0] : "";
+        availableThanas = BangladeshLocationService.GetThanas(district);
+        thana = availableThanas.Count > 0 ? availableThanas[0] : "";
+    }
+
+    private void OnDistrictChanged(ChangeEventArgs e)
+    {
+        district = e.Value?.ToString() ?? "Khulna";
+        availableThanas = BangladeshLocationService.GetThanas(district);
+        thana = availableThanas.Count > 0 ? availableThanas[0] : "";
+    }
+
+    private void AppendTag(string chip)
+    {
+        var current = AdminCustomerDirectoryService.ParseTags(tags).ToList();
+        if (!current.Contains(chip, StringComparer.OrdinalIgnoreCase))
+        {
+            current.Add(chip);
+            tags = string.Join(", ", current);
+        }
+    }
+
+    private async Task OnProductSearchInput(ChangeEventArgs e)
+    {
+        productSearch = e.Value?.ToString() ?? "";
+        await LoadVariantsAsync(productSearch);
+    }
+
+    private async Task LoadVariantsAsync(string query)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.ProductVariants.AsNoTracking()
+            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted);
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim().ToLower();
+            q = q.Where(v => v.Product!.Name.ToLower().Contains(term) || v.SKU.ToLower().Contains(term));
+        }
+
+        var raw = await q
+            .OrderByDescending(v => v.Id)
+            .Take(12)
+            .Select(v => new
+            {
+                v.Id,
+                v.ProductId,
+                ProductName = v.Product!.Name,
+                Stock = db.InventoryItems.Where(i => i.ProductVariantId == v.Id).Select(i => i.QuantityOnHand - i.QuantityReserved).FirstOrDefault(),
+                Options = v.Options.Select(o => o.ProductAttributeOption!.Value).ToList()
+            })
+            .ToListAsync();
+
+        variantSuggestions = raw.Select(r =>
+        {
+            var label = string.Join(" / ", r.Options.Where(o => !string.IsNullOrWhiteSpace(o)));
+            return new VariantChoice(r.Id, r.ProductId, r.ProductName, string.IsNullOrWhiteSpace(label) ? "Standard" : label, r.Stock);
+        }).ToList();
+    }
+
+    private void PickVariant(VariantChoice v)
+    {
+        selectedVariantId = v.VariantId;
+        selectedProductId = v.ProductId;
+        requestedProductName = v.VariantLabel == "Standard" ? v.ProductName : $"{v.ProductName} ({v.VariantLabel})";
+    }
+
+    private async Task SaveAsync()
+    {
+        errorMessage = null;
+        saving = true;
+        try
+        {
+            var result = await Session.RunAsync(async s =>
+            {
+                var saved = await s.SaveCustomerContactAsync(new CustomerContactSaveRequest
+                {
+                    Id = editingContactId,
+                    FullName = fullName,
+                    PhoneNumber = phoneNumber,
+                    AlternatePhone = alternatePhone,
+                    WhatsAppNumber = whatsAppNumber,
+                    MessengerHandle = messengerHandle,
+                    CompanyOrShopName = companyOrShopName,
+                    Email = email,
+                    SourceChannel = sourceChannel,
+                    IsVip = isVip,
+                    Tags = tags,
+                    Division = division,
+                    District = district,
+                    Thana = thana,
+                    FullAddress = fullAddress,
+                    Notes = notes
+                });
+
+                if (alsoLogInquiry && !string.IsNullOrWhiteSpace(requestedProductName))
+                {
+                    await s.CreateCustomerInquiryAsync(new CustomerInquiryCreateRequest
+                    {
+                        CustomerContactId = saved.Id,
+                        ProductId = selectedProductId,
+                        ProductVariantId = selectedVariantId,
+                        RequestedProductName = requestedProductName,
+                        DesiredQuantity = Math.Max(1, inquiryQty),
+                        Channel = sourceChannel,
+                        Type = inquiryType,
+                        FollowUpDate = inquiryFollowUpDate,
+                        Notes = inquiryNotes
+                    });
+                }
+
+                return saved.NormalizedPhone;
+            });
+
+            switch (result)
+            {
+                case string normalized:
+                    Nav.NavigateTo($"/admin/customers/p-{normalized}?saved=1", forceLoad: true);
+                    return;
+                case Error failure:
+                    errorMessage = failure.Message;
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

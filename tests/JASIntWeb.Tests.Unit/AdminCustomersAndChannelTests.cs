@@ -72,4 +72,23 @@ public class AdminCustomersAndChannelTests
         await OrderChannelHelper.GetManualChannel(webOrder).Should().BeNull();
         await OrderChannelHelper.GetDisplayLabel(webOrder).Should().BeEqualTo("Website");
     }
+
+    [Test]
+    public async Task CrmHelpers_BuildBackInStockWhatsAppUrlAndParseTags()
+    {
+        var tags = AdminCustomerDirectoryService.ParseTags("VIP, Showroom, vip, Wholesale , ");
+        await tags.Count.Should().BeEqualTo(3);
+        await tags[0].Should().BeEqualTo("VIP");
+
+        var url = AdminCustomerDirectoryService.BuildBackInStockWhatsAppUrl(
+            "01711465078",
+            "Karim",
+            "Amazfit GTR 4",
+            isBackInStock: true,
+            availableStock: 4);
+        await url.Should().StartWith("https://wa.me/8801711465078?text=");
+        await Uri.UnescapeDataString(url).Should().Contain("back in stock");
+        await Uri.UnescapeDataString(url).Should().Contain("Amazfit GTR 4");
+        await Uri.UnescapeDataString(url).Should().Contain("4 available");
+    }
 }

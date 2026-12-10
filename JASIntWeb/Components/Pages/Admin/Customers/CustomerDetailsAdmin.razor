@@ -1,26 +1,54 @@
 @page "/admin/customers/{CustomerKey}"
 @attribute [Authorize(Roles = "Admin")]
-@attribute [StreamRendering]
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject AdminSession Session
 @inject AdminCustomerDirectoryService Directory
 
 <PageTitle>@(customer?.DisplayName ?? "Customer Details") · JAS Admin</PageTitle>
 
-@if (customer is null)
+@if (loading)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
+        <p class="text-sm font-semibold text-slate-500">Loading customer profile…</p>
+    </div>
+}
+else if (customer is null)
 {
     <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
         <Icon Name="users" Class="size-10 text-slate-300 mx-auto mb-3" />
         <h1 class="text-lg font-bold text-slate-900">Customer not found</h1>
-        <p class="text-xs text-slate-500 mt-1 mb-4">No orders matched this customer identifier.</p>
+        <p class="text-xs text-slate-500 mt-1 mb-4">No orders or saved contacts matched this identifier.</p>
         <a href="/admin/customers" class="btn-secondary text-xs">Back to Customers</a>
     </div>
 }
 else
 {
+    @if (!string.IsNullOrWhiteSpace(bannerMessage))
+    {
+        <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-900 flex items-center justify-between gap-2">
+            <span>@bannerMessage</span>
+            <button type="button" @onclick="() => bannerMessage = null" class="font-bold cursor-pointer">✕</button>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2" role="alert">
+            <span>@errorMessage</span>
+            <button type="button" @onclick="() => errorMessage = null" class="font-bold cursor-pointer">✕</button>
+        </div>
+    }
+
     <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <p class="eyebrow">CUSTOMER ORDER PROFILE</p>
-            <div class="flex flex-wrap items-center gap-2.5">
+            <p class="eyebrow">CUSTOMER PROFILE &amp; CRM</p>
+            <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">@customer.DisplayName</h1>
+                @if (customer.IsVip)
+                {
+                    <span class="badge badge-amber">★ VIP</span>
+                }
                 @if (customer.OrderCount >= 2)
                 {
                     <span class="badge badge-blue">Repeat Buyer</span>
@@ -29,14 +57,26 @@ else
                 {
                     <span class="badge badge-purple">Registered Account</span>
                 }
+                @if (customer.ContactId.HasValue)
+                {
+                    <span class="badge badge-slate">Saved Contact</span>
+                }
             </div>
             <p class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-3">
                 <span class="font-mono font-semibold text-slate-700">@customer.PhoneNumber</span>
+                @if (!string.IsNullOrWhiteSpace(customer.AlternatePhone))
+                {
+                    <span class="font-mono text-slate-600">Alt: @customer.AlternatePhone</span>
+                }
                 @if (!string.IsNullOrWhiteSpace(customer.Email))
                 {
                     <span class="font-mono">@customer.Email</span>
                 }
-                <span>Customer since @BangladeshTime.ToBdt(customer.FirstOrderAt).ToString("dd MMM yyyy")</span>
+                @if (!string.IsNullOrWhiteSpace(customer.CompanyOrShopName))
+                {
+                    <span class="font-semibold text-indigo-700">@customer.CompanyOrShopName</span>
+                }
+                <span>Added @BangladeshTime.ToBdt(customer.FirstOrderAt).ToString("dd MMM yyyy")</span>
             </p>
         </div>
 
@@ -55,6 +95,18 @@ else
             {
                 <a href="https://wa.me/@customer.WhatsAppDigits" target="_blank" rel="noopener" class="btn-secondary text-emerald-700! bg-emerald-50! border-emerald-200! text-xs">
                     WhatsApp ↗
+                </a>
+            }
+            @if (customer.ContactId.HasValue)
+            {
+                <a href="/admin/customers/contacts/@customer.ContactId.Value/edit?returnKey=@Uri.EscapeDataString(customer.CustomerKey)" class="btn-secondary text-xs">
+                    Full Contact Editor
+                </a>
+            }
+            else
+            {
+                <a href="/admin/customers/contacts/new?phone=@Uri.EscapeDataString(customer.NormalizedPhone)&name=@Uri.EscapeDataString(customer.DisplayName)&returnKey=@Uri.EscapeDataString(customer.CustomerKey)" class="btn-secondary text-xs">
+                    Save to Contacts
                 </a>
             }
             @if (customer.UserId.HasValue)
@@ -89,8 +141,209 @@ else
         <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Verified Paid</p>
             <p class="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">৳@customer.TotalPaid.ToString("N0")</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">Last order @BangladeshTime.ToBdt(customer.LastOrderAt).ToString("dd MMM yyyy")</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">@(customer.OrderCount > 0 ? $"Last order {BangladeshTime.ToBdt(customer.LastOrderAt):dd MMM yyyy}" : "No orders placed yet")</p>
         </div>
+    </div>
+
+    <!-- Inline Contact Details, Extra Notes & Tags + Log Stock Request -->
+    <div class="grid gap-6 lg:grid-cols-2 mb-7 items-start">
+        <section class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Contact Info, VIP Status &amp; Extra Notes</h2>
+                    <p class="text-xs text-slate-500">Save custom preferences, shop/company details, Messenger info, or follow-up notes directly here.</p>
+                </div>
+                @if (customer.LastContactedAt.HasValue)
+                {
+                    <span class="text-[11px] text-slate-400">Last contacted @BangladeshTime.ToBdt(customer.LastContactedAt.Value).ToString("dd MMM yyyy")</span>
+                }
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="field-label">Full Name *</label>
+                    <input type="text" @bind="editFullName" class="field text-xs" />
+                </div>
+                <div>
+                    <label class="field-label">Primary Phone *</label>
+                    <input type="tel" @bind="editPhone" class="field font-mono text-xs" />
+                </div>
+                <div>
+                    <label class="field-label">Alternate Phone</label>
+                    <input type="tel" @bind="editAlternatePhone" placeholder="Optional backup number" class="field font-mono text-xs" />
+                </div>
+                <div>
+                    <label class="field-label">Messenger / Facebook</label>
+                    <input type="text" @bind="editMessenger" placeholder="e.g. fb.com/username" class="field text-xs" />
+                </div>
+                <div>
+                    <label class="field-label">Company / Shop Name</label>
+                    <input type="text" @bind="editCompany" placeholder="e.g. Showroom / B2B shop" class="field text-xs" />
+                </div>
+                <div>
+                    <label class="field-label">Channel Source</label>
+                    <select @bind="editChannel" class="field text-xs">
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="phone">Phone Call</option>
+                        <option value="messenger">Messenger</option>
+                        <option value="showroom">Showroom / Offline</option>
+                        <option value="website">Website</option>
+                        <option value="referral">Referral</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2 items-center">
+                <div>
+                    <label class="field-label">Tags (comma-separated)</label>
+                    <input type="text" @bind="editTags" placeholder="VIP, Showroom, Wholesale" class="field text-xs" />
+                </div>
+                <label class="flex items-center gap-2 pt-4 text-xs font-bold text-amber-900 cursor-pointer select-none">
+                    <input type="checkbox" @bind="editIsVip" class="size-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500" />
+                    <span>★ Mark as VIP / Important Customer</span>
+                </label>
+            </div>
+
+            <div>
+                <label class="field-label">Extra Info &amp; Notes</label>
+                <textarea rows="3" @bind="editNotes" placeholder="Store preferences, device model, special price commitment, offline visit summary..." class="field text-xs"></textarea>
+            </div>
+
+            <div class="flex justify-end">
+                <button type="button" disabled="@savingContact" @onclick="SaveContactAsync" class="btn-primary text-xs cursor-pointer disabled:opacity-50">
+                    @(savingContact ? "Saving…" : customer.ContactId.HasValue ? "Update Saved Contact & Notes" : "Save Contact & Notes")
+                </button>
+            </div>
+        </section>
+
+        <!-- Product Requests & Out-of-Stock Inquiries -->
+        <section class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Product Requests &amp; Stock Alerts</h2>
+                    <p class="text-xs text-slate-500">Out-of-stock requests &amp; product inquiries logged for this customer.</p>
+                </div>
+                <button type="button" @onclick="() => showInquiryForm = !showInquiryForm" class="btn-secondary text-xs cursor-pointer">
+                    @(showInquiryForm ? "Cancel" : "+ Log Request")
+                </button>
+            </div>
+
+            @if (showInquiryForm)
+            {
+                <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-3">
+                    <div>
+                        <label class="field-label">Search Catalog Product (Includes Out-of-Stock)</label>
+                        <input type="text" value="@productSearch" @oninput="OnProductSearchInput" placeholder="Search name or SKU..." class="field !bg-white text-xs" />
+                    </div>
+                    @if (variantChoices.Count > 0)
+                    {
+                        <div class="grid gap-1.5 sm:grid-cols-2 max-h-32 overflow-y-auto">
+                            @foreach (var v in variantChoices)
+                            {
+                                var picked = reqVariantId == v.VariantId;
+                                <button type="button" @onclick="() => PickVariant(v)" class="flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-left text-[11px] cursor-pointer @(picked ? "border-blue-600 bg-blue-100" : "border-slate-200 bg-white")">
+                                    <span class="truncate font-semibold text-slate-900">@v.ProductName</span>
+                                    <span class="shrink-0 font-bold @(v.AvailableStock > 0 ? "text-emerald-700" : "text-rose-700")">@(v.AvailableStock > 0 ? $"{v.AvailableStock} st" : "Out")</span>
+                                </button>
+                            }
+                        </div>
+                    }
+                    <div class="grid gap-2.5 sm:grid-cols-2">
+                        <div>
+                            <label class="field-label">Requested Product *</label>
+                            <input type="text" @bind="reqProductName" placeholder="Product name" class="field !bg-white text-xs" />
+                        </div>
+                        <div>
+                            <label class="field-label">Channel</label>
+                            <select @bind="reqChannel" class="field !bg-white text-xs">
+                                <option value="whatsapp">WhatsApp</option>
+                                <option value="phone">Phone Call</option>
+                                <option value="messenger">Messenger</option>
+                                <option value="showroom">Showroom</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label">Request Type</label>
+                            <select @bind="reqType" class="field !bg-white text-xs">
+                                <option value="@CustomerInquiryType.OutOfStockRequest">Out-of-Stock Request</option>
+                                <option value="@CustomerInquiryType.ProductInquiry">Product Inquiry</option>
+                                <option value="@CustomerInquiryType.PreOrder">Pre-Order</option>
+                                <option value="@CustomerInquiryType.FollowUp">Follow-Up</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label">Follow-up Date</label>
+                            <input type="date" @bind="reqFollowUp" class="field !bg-white text-xs" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="field-label">Notes</label>
+                        <input type="text" @bind="reqNotes" placeholder="Color/spec requested or follow-up note" class="field !bg-white text-xs" />
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="button" disabled="@savingInquiry" @onclick="AddInquiryAsync" class="btn-primary text-xs cursor-pointer">
+                            @(savingInquiry ? "Saving…" : "Save Request")
+                        </button>
+                    </div>
+                </div>
+            }
+
+            @if (customer.Inquiries.Count == 0)
+            {
+                <p class="py-6 text-center text-xs text-slate-400">No stock requests or inquiries logged yet for this customer.</p>
+            }
+            else
+            {
+                <div class="space-y-2.5">
+                    @foreach (var inq in customer.Inquiries)
+                    {
+                        var waUrl = AdminCustomerDirectoryService.BuildBackInStockWhatsAppUrl(
+                            inq.WhatsAppDigits, inq.CustomerName, inq.RequestedProductName, inq.IsBackInStockNow, inq.CurrentAvailableStock);
+                        var orderHref = $"/admin/orders/new?phone={Uri.EscapeDataString(customer.NormalizedPhone)}"
+                            + (inq.ProductVariantId is > 0 ? $"&variantId={inq.ProductVariantId}" : "");
+                        <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 text-xs space-y-2">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <strong class="text-slate-900 font-bold block">@inq.RequestedProductName</strong>
+                                    <span class="text-[11px] text-slate-500">
+                                        @AdminCustomerDirectoryService.InquiryTypeLabel(inq.Type) · Qty @inq.DesiredQuantity · via @inq.ChannelLabel
+                                    </span>
+                                </div>
+                                <div class="flex flex-wrap gap-1">
+                                    @if (inq.CurrentAvailableStock.HasValue)
+                                    {
+                                        <span class="badge @(inq.CurrentAvailableStock.Value > 0 ? "badge-emerald" : "badge-rose") !text-[10px]">
+                                            @(inq.CurrentAvailableStock.Value > 0 ? $"🟢 {inq.CurrentAvailableStock.Value} in stock" : "🔴 Out of Stock")
+                                        </span>
+                                    }
+                                    <span class="badge @(inq.Status == CustomerInquiryStatus.ReadyToNotify ? "badge-emerald" : inq.Status == CustomerInquiryStatus.WaitingForStock ? "badge-amber" : "badge-slate") !text-[10px]">
+                                        @AdminCustomerDirectoryService.InquiryStatusLabel(inq.Status)
+                                    </span>
+                                </div>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(inq.Notes))
+                            {
+                                <p class="text-[11px] text-slate-600">@inq.Notes</p>
+                            }
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
+                                <span class="text-[10px] text-slate-400">Logged @BangladeshTime.ToBdt(inq.CreatedAt).ToString("dd MMM yyyy")</span>
+                                <div class="flex flex-wrap gap-1.5">
+                                    @if (!string.IsNullOrWhiteSpace(inq.WhatsAppDigits))
+                                    {
+                                        <a href="@waUrl" target="_blank" rel="noopener" class="btn-secondary !bg-emerald-50 !border-emerald-200 !text-emerald-800 !px-2 !py-0.5 text-[11px]">💬 WhatsApp</a>
+                                    }
+                                    @if (inq.Status is CustomerInquiryStatus.WaitingForStock or CustomerInquiryStatus.ReadyToNotify)
+                                    {
+                                        <button type="button" @onclick="() => MarkInquiryAsync(inq.InquiryId, CustomerInquiryStatus.Contacted)" class="btn-secondary !px-2 !py-0.5 text-[11px] cursor-pointer">✓ Contacted</button>
+                                    }
+                                    <a href="@orderHref" class="btn-primary !px-2 !py-0.5 text-[11px]">+ Order</a>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-3 mb-7 items-start">
@@ -103,41 +356,48 @@ else
                 </div>
                 <span class="text-xs font-semibold text-slate-500">@customer.ProductsOrdered.Count items</span>
             </div>
-            <div class="table-scroll">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Product &amp; Variant</th>
-                            <th class="text-center">Orders</th>
-                            <th class="text-center">Total Qty</th>
-                            <th class="text-right">Total Spend</th>
-                            <th>Last Ordered</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var p in customer.ProductsOrdered)
-                        {
+            @if (customer.ProductsOrdered.Count == 0)
+            {
+                <p class="p-8 text-center text-xs text-slate-400">This saved contact has not placed an order yet.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
                             <tr>
-                                <td>
-                                    <strong class="block text-xs font-semibold text-slate-900">@p.ProductName</strong>
-                                    <span class="block text-[11px] text-slate-500">@p.VariantName</span>
-                                </td>
-                                <td class="text-center text-xs font-semibold text-slate-700 tabular-nums">@p.OrderCount</td>
-                                <td class="text-center">
-                                    <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-900 tabular-nums">×@p.TotalQuantity</span>
-                                </td>
-                                <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">৳@p.TotalSpend.ToString("N0")</td>
-                                <td class="text-xs text-slate-500 whitespace-nowrap">@BangladeshTime.ToBdt(p.LastOrderedAt).ToString("dd MMM yyyy")</td>
+                                <th>Product &amp; Variant</th>
+                                <th class="text-center">Orders</th>
+                                <th class="text-center">Total Qty</th>
+                                <th class="text-right">Total Spend</th>
+                                <th>Last Ordered</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in customer.ProductsOrdered)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong class="block text-xs font-semibold text-slate-900">@p.ProductName</strong>
+                                        <span class="block text-[11px] text-slate-500">@p.VariantName</span>
+                                    </td>
+                                    <td class="text-center text-xs font-semibold text-slate-700 tabular-nums">@p.OrderCount</td>
+                                    <td class="text-center">
+                                        <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-900 tabular-nums">×@p.TotalQuantity</span>
+                                    </td>
+                                    <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">৳@p.TotalSpend.ToString("N0")</td>
+                                    <td class="text-xs text-slate-500 whitespace-nowrap">@BangladeshTime.ToBdt(p.LastOrderedAt).ToString("dd MMM yyyy")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </div>
 
         <!-- Known Delivery Addresses -->
         <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-3">
-            <h2 class="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">Delivery Addresses Used</h2>
+            <h2 class="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">Delivery Addresses</h2>
             @foreach (var addr in customer.Addresses)
             {
                 <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 text-xs space-y-1">
@@ -147,7 +407,7 @@ else
                     </div>
                     <p class="text-slate-700 leading-relaxed">@addr.FullAddress</p>
                     <p class="font-semibold text-slate-600">@addr.Thana, @addr.District (@addr.Division)</p>
-                    <p class="text-[10px] text-slate-400">Last used @BangladeshTime.ToBdt(addr.LastUsedAt).ToString("dd MMM yyyy")</p>
+                    <p class="text-[10px] text-slate-400">Updated @BangladeshTime.ToBdt(addr.LastUsedAt).ToString("dd MMM yyyy")</p>
                 </div>
             }
         </div>
@@ -159,87 +419,283 @@ else
             <h2 class="text-base font-bold text-slate-900">Complete Order History</h2>
             <span class="text-xs font-semibold text-slate-500">@customer.Orders.Count orders</span>
         </div>
-        <div class="table-scroll">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Order #</th>
-                        <th>Date (BDT)</th>
-                        <th>Channel</th>
-                        <th>Items</th>
-                        <th>Status</th>
-                        <th>Payment</th>
-                        <th class="text-right">Total</th>
-                        <th class="text-right">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var o in customer.Orders)
-                    {
+        @if (customer.Orders.Count == 0)
+        {
+            <p class="p-8 text-center text-xs text-slate-400">No orders yet. Click <strong>Create Order</strong> above when ready.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td class="font-mono text-xs font-bold">
-                                <a href="/admin/orders/@o.OrderId" class="text-blue-600 hover:underline">#@o.OrderId</a>
-                            </td>
-                            <td class="text-xs text-slate-500 whitespace-nowrap">
-                                @BangladeshTime.ToBdt(o.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")
-                            </td>
-                            <td>
-                                @if (o.ManualChannel is { } ch)
-                                {
-                                    <span class="badge @ch.BadgeClass">@ch.Label</span>
-                                }
-                                else
-                                {
-                                    <span class="badge badge-slate">Website</span>
-                                }
-                            </td>
-                            <td>
-                                <div class="space-y-0.5 text-xs max-w-[260px]">
-                                    @foreach (var line in o.Items)
-                                    {
-                                        <div class="text-slate-700">
-                                            <span class="font-medium text-slate-900">@line.ProductName</span>
-                                            <span class="text-slate-500">(@line.VariantName)</span>
-                                            <strong class="font-mono text-slate-900">×@line.Quantity</strong>
-                                        </div>
-                                    }
-                                </div>
-                            </td>
-                            <td>
-                                <span class="badge @(o.Status == OrderStatus.Delivered ? "badge-emerald" : o.Status == OrderStatus.Cancelled ? "badge-rose" : o.Status == OrderStatus.InTransit ? "badge-purple" : o.Status == OrderStatus.Processing ? "badge-blue" : "badge-amber")">@o.Status</span>
-                            </td>
-                            <td class="text-xs text-slate-700">
-                                @o.PaymentLabel
-                                @if (o.RemainingDue > 0m)
-                                {
-                                    <span class="block text-[11px] text-amber-700 font-mono">Due ৳@o.RemainingDue.ToString("N0")</span>
-                                }
-                            </td>
-                            <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">
-                                ৳@o.Total.ToString("N0")
-                            </td>
-                            <td class="text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1.5">
-                                    <a href="/admin/orders/@o.OrderId/invoice" class="btn-secondary !px-2.5 !py-1 text-xs">Bill</a>
-                                    <a href="/admin/orders/@o.OrderId" class="btn-secondary !px-2.5 !py-1 text-xs">Open</a>
-                                </div>
-                            </td>
+                            <th>Order #</th>
+                            <th>Date (BDT)</th>
+                            <th>Channel</th>
+                            <th>Items</th>
+                            <th>Status</th>
+                            <th>Payment</th>
+                            <th class="text-right">Total</th>
+                            <th class="text-right">Actions</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in customer.Orders)
+                        {
+                            <tr>
+                                <td class="font-mono text-xs font-bold">
+                                    <a href="/admin/orders/@o.OrderId" class="text-blue-600 hover:underline">#@o.OrderId</a>
+                                </td>
+                                <td class="text-xs text-slate-500 whitespace-nowrap">
+                                    @BangladeshTime.ToBdt(o.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")
+                                </td>
+                                <td>
+                                    @if (o.ManualChannel is { } ch)
+                                    {
+                                        <span class="badge @ch.BadgeClass">@ch.Label</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-slate">Website</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="space-y-0.5 text-xs max-w-[260px]">
+                                        @foreach (var line in o.Items)
+                                        {
+                                            <div class="text-slate-700">
+                                                <span class="font-medium text-slate-900">@line.ProductName</span>
+                                                <span class="text-slate-500">(@line.VariantName)</span>
+                                                <strong class="font-mono text-slate-900">×@line.Quantity</strong>
+                                            </div>
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge @(o.Status == OrderStatus.Delivered ? "badge-emerald" : o.Status == OrderStatus.Cancelled ? "badge-rose" : o.Status == OrderStatus.InTransit ? "badge-purple" : o.Status == OrderStatus.Processing ? "badge-blue" : "badge-amber")">@o.Status</span>
+                                </td>
+                                <td class="text-xs text-slate-700">
+                                    @o.PaymentLabel
+                                    @if (o.RemainingDue > 0m)
+                                    {
+                                        <span class="block text-[11px] text-amber-700 font-mono">Due ৳@o.RemainingDue.ToString("N0")</span>
+                                    }
+                                </td>
+                                <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">
+                                    ৳@o.Total.ToString("N0")
+                                </td>
+                                <td class="text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a href="/admin/orders/@o.OrderId/invoice" class="btn-secondary !px-2.5 !py-1 text-xs">Bill</a>
+                                        <a href="/admin/orders/@o.OrderId" class="btn-secondary !px-2.5 !py-1 text-xs">Open</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 }
 
 @code {
-    [Parameter]
-    public string CustomerKey { get; set; } = "";
+    [Parameter] public string CustomerKey { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "saved")] public string? SavedQuery { get; set; }
+
+    private sealed record VariantChoice(int VariantId, int ProductId, string ProductName, int AvailableStock);
 
     private AdminCustomerDetail? customer;
+    private bool loading = true;
+    private string? bannerMessage;
+    private string? errorMessage;
+
+    private bool savingContact;
+    private string editFullName = "";
+    private string editPhone = "";
+    private string? editAlternatePhone;
+    private string? editMessenger;
+    private string? editCompany;
+    private string editChannel = "whatsapp";
+    private string editTags = "";
+    private bool editIsVip;
+    private string? editNotes;
+
+    private bool showInquiryForm;
+    private bool savingInquiry;
+    private string productSearch = "";
+    private List<VariantChoice> variantChoices = [];
+    private int? reqProductId;
+    private int? reqVariantId;
+    private string reqProductName = "";
+    private string reqChannel = "whatsapp";
+    private CustomerInquiryType reqType = CustomerInquiryType.OutOfStockRequest;
+    private DateOnly? reqFollowUp;
+    private string? reqNotes;
 
     protected override async Task OnInitializedAsync()
     {
+        if (SavedQuery == "1") bannerMessage = "Customer contact profile and notes saved.";
+        await ReloadCustomerAsync();
+        await LoadVariantsAsync("");
+        loading = false;
+    }
+
+    private async Task ReloadCustomerAsync()
+    {
         customer = await Directory.GetCustomerDetailAsync(CustomerKey);
+        if (customer is not null)
+        {
+            editFullName = customer.DisplayName;
+            editPhone = customer.PhoneNumber;
+            editAlternatePhone = customer.AlternatePhone;
+            editMessenger = customer.MessengerHandle;
+            editCompany = customer.CompanyOrShopName;
+            editChannel = string.IsNullOrWhiteSpace(customer.SourceChannel) ? "whatsapp" : customer.SourceChannel;
+            editTags = customer.TagsText ?? "";
+            editIsVip = customer.IsVip;
+            editNotes = customer.Notes;
+        }
+    }
+
+    private async Task SaveContactAsync()
+    {
+        if (customer is null) return;
+        errorMessage = null;
+        bannerMessage = null;
+        savingContact = true;
+        try
+        {
+            var res = await Session.RunAsync(s => s.SaveCustomerContactAsync(new CustomerContactSaveRequest
+            {
+                Id = customer.ContactId,
+                FullName = editFullName,
+                PhoneNumber = editPhone,
+                AlternatePhone = editAlternatePhone,
+                WhatsAppNumber = customer.WhatsAppNumber,
+                MessengerHandle = editMessenger,
+                CompanyOrShopName = editCompany,
+                Email = customer.Email,
+                SourceChannel = editChannel,
+                IsVip = editIsVip,
+                Tags = editTags,
+                Division = customer.PrimaryAddress.Division,
+                District = customer.PrimaryAddress.District,
+                Thana = customer.PrimaryAddress.Thana,
+                FullAddress = customer.PrimaryAddress.FullAddress == "No street address saved yet" ? null : customer.PrimaryAddress.FullAddress,
+                Notes = editNotes
+            }));
+
+            switch (res)
+            {
+                case CustomerContact:
+                    bannerMessage = "Customer contact, VIP status, and notes updated.";
+                    await ReloadCustomerAsync();
+                    break;
+                case Error failure:
+                    errorMessage = failure.Message;
+                    break;
+            }
+        }
+        finally
+        {
+            savingContact = false;
+        }
+    }
+
+    private async Task OnProductSearchInput(ChangeEventArgs e)
+    {
+        productSearch = e.Value?.ToString() ?? "";
+        await LoadVariantsAsync(productSearch);
+    }
+
+    private async Task LoadVariantsAsync(string query)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.ProductVariants.AsNoTracking()
+            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted);
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim().ToLower();
+            q = q.Where(v => v.Product!.Name.ToLower().Contains(term) || v.SKU.ToLower().Contains(term));
+        }
+        variantChoices = await q.OrderByDescending(v => v.Id).Take(10)
+            .Select(v => new VariantChoice(
+                v.Id,
+                v.ProductId,
+                v.Product!.Name,
+                db.InventoryItems.Where(i => i.ProductVariantId == v.Id).Select(i => i.QuantityOnHand - i.QuantityReserved).FirstOrDefault()))
+            .ToListAsync();
+    }
+
+    private void PickVariant(VariantChoice v)
+    {
+        reqVariantId = v.VariantId;
+        reqProductId = v.ProductId;
+        reqProductName = v.ProductName;
+    }
+
+    private async Task AddInquiryAsync()
+    {
+        if (customer is null) return;
+        errorMessage = null;
+        bannerMessage = null;
+        savingInquiry = true;
+        try
+        {
+            var res = await Session.RunAsync(s => s.CreateCustomerInquiryAsync(new CustomerInquiryCreateRequest
+            {
+                CustomerContactId = customer.ContactId,
+                CustomerName = customer.DisplayName,
+                PhoneNumber = customer.PhoneNumber,
+                SourceChannel = editChannel,
+                ProductId = reqProductId,
+                ProductVariantId = reqVariantId,
+                RequestedProductName = reqProductName,
+                DesiredQuantity = 1,
+                Channel = reqChannel,
+                Type = reqType,
+                FollowUpDate = reqFollowUp,
+                Notes = reqNotes
+            }));
+
+            switch (res)
+            {
+                case int:
+                    bannerMessage = $"Logged request for \"{reqProductName}\".";
+                    reqProductName = "";
+                    reqVariantId = null;
+                    reqProductId = null;
+                    reqNotes = null;
+                    reqFollowUp = null;
+                    showInquiryForm = false;
+                    await ReloadCustomerAsync();
+                    break;
+                case Error failure:
+                    errorMessage = failure.Message;
+                    break;
+            }
+        }
+        finally
+        {
+            savingInquiry = false;
+        }
+    }
+
+    private async Task MarkInquiryAsync(int inquiryId, CustomerInquiryStatus status)
+    {
+        errorMessage = null;
+        bannerMessage = null;
+        var res = await Session.RunAsync(s => s.UpdateCustomerInquiryStatusAsync(inquiryId, status));
+        switch (res)
+        {
+            case Success:
+                bannerMessage = $"Request updated to {AdminCustomerDirectoryService.InquiryStatusLabel(status)}.";
+                await ReloadCustomerAsync();
+                break;
+            case Error failure:
+                errorMessage = failure.Message;
+                break;
+        }
     }
 }

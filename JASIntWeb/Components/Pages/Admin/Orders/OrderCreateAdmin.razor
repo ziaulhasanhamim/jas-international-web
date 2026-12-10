@@ -416,6 +416,9 @@ else
     [SupplyParameterFromQuery(Name = "phone")]
     public string? PrefillPhone { get; set; }
 
+    [SupplyParameterFromQuery(Name = "variantId")]
+    public int? PrefillVariantId { get; set; }
+
     private sealed record VariantPickerRow(
         int VariantId,
         int ProductId,
@@ -514,6 +517,15 @@ else
             RecalculateDeliveryIfAuto();
             customerPresets = await CustomerDirectory.SearchCustomerPresetsAsync(null, 6);
             await LoadVariantsAsync("");
+            if (PrefillVariantId is > 0)
+            {
+                var prefilledVariant = productResults.FirstOrDefault(v => v.VariantId == PrefillVariantId.Value)
+                    ?? await LoadSingleVariantAsync(PrefillVariantId.Value);
+                if (prefilledVariant is { AvailableStock: > 0 })
+                {
+                    AddVariant(prefilledVariant);
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -692,6 +704,30 @@ else
                 effective,
                 v.Stock);
         }).ToList();
+    }
+
+    private async Task<VariantPickerRow?> LoadSingleVariantAsync(int variantId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var raw = await db.ProductVariants.AsNoTracking()
+            .Where(v => v.Id == variantId && v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted)
+            .Select(v => new
+            {
+                v.Id,
+                v.ProductId,
+                ProductName = v.Product!.Name,
+                v.SKU,
+                v.Product.MainImageUrl,
+                v.SellingPrice,
+                v.CompareAtPrice,
+                Stock = db.InventoryItems.Where(i => i.ProductVariantId == v.Id).Select(i => i.QuantityOnHand - i.QuantityReserved).FirstOrDefault(),
+                Options = v.Options.OrderBy(o => o.ProductAttributeOption!.ProductAttributeDefinition!.SortOrder).ThenBy(o => o.ProductAttributeDefinitionId).Select(o => o.ProductAttributeOption!.Value).ToList()
+            })
+            .SingleOrDefaultAsync();
+
+        if (raw is null) return null;
+        var label = string.Join(" / ", raw.Options.Where(o => !string.IsNullOrWhiteSpace(o)));
+        return new VariantPickerRow(raw.Id, raw.ProductId, raw.ProductName, string.IsNullOrWhiteSpace(label) ? "Standard" : label, string.IsNullOrWhiteSpace(raw.SKU) ? $"V{raw.Id}" : raw.SKU, raw.MainImageUrl, raw.SellingPrice, raw.SellingPrice, raw.Stock);
     }
 
     private void AddVariant(VariantPickerRow v)

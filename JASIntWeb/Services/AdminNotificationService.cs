@@ -19,7 +19,9 @@ public sealed record AdminNotificationCounts(
     int OutOfStock,
     int LowStock,
     int PendingReviews,
-    int BackInStockWaitlist);
+    int BackInStockWaitlist,
+    int BackInStockInquiries = 0,
+    int DueFollowUps = 0);
 
 public sealed record AdminNotificationSnapshot(
     string Signature,
@@ -138,8 +140,67 @@ public sealed class AdminNotificationService(IDbContextFactory<AppDbContext> dbF
         var waitlistCount = await db.StockNotifications.AsNoTracking()
             .CountAsync(n => n.Status == StockNotificationStatus.Active || n.Status == StockNotificationStatus.Pending, ct);
 
-        var items = new List<AdminNotificationItem>(24);
+        var openInquiries = await db.CustomerInquiries.AsNoTracking()
+            .Where(i => i.CustomerContact != null
+                && (i.Status == CustomerInquiryStatus.WaitingForStock || i.Status == CustomerInquiryStatus.ReadyToNotify))
+            .Select(i => new
+            {
+                i.Id,
+                i.RequestedProductName,
+                i.Channel,
+                i.FollowUpDate,
+                i.CreatedAt,
+                CustomerName = i.CustomerContact!.FullName,
+                PhoneNumber = i.CustomerContact.PhoneNumber,
+                NormalizedPhone = i.CustomerContact.NormalizedPhone,
+                AvailableStock = i.ProductVariantId.HasValue
+                    ? db.InventoryItems
+                        .Where(inv => inv.ProductVariantId == i.ProductVariantId.Value)
+                        .Select(inv => (int?)(inv.QuantityOnHand - inv.QuantityReserved))
+                        .FirstOrDefault()
+                    : (i.ProductId.HasValue
+                        ? db.InventoryItems
+                            .Where(inv => inv.ProductVariant != null && inv.ProductVariant.ProductId == i.ProductId.Value
+                                && inv.ProductVariant.IsActive && !inv.ProductVariant.IsDeleted)
+                            .Sum(inv => (int?)(inv.QuantityOnHand - inv.QuantityReserved))
+                        : null)
+            })
+            .ToListAsync(ct);
+
+        var todayBdt = DateOnly.FromDateTime(BangladeshTime.Now.DateTime);
+        var restockedInquiries = openInquiries.Where(i => i.AvailableStock is > 0).ToList();
+        var dueFollowUps = openInquiries.Where(i => i.FollowUpDate.HasValue && i.FollowUpDate.Value <= todayBdt).ToList();
+
+        var items = new List<AdminNotificationItem>(32);
         var now = DateTimeOffset.UtcNow;
+
+        foreach (var inq in restockedInquiries.OrderByDescending(x => x.Id).Take(6))
+        {
+            var ch = AdminCustomerDirectoryService.ChannelLabel(inq.Channel);
+            items.Add(new AdminNotificationItem(
+                Id: $"inquiry-restocked-{inq.Id}",
+                Category: "inquiry_restocked",
+                Severity: "critical",
+                Title: $"Back in Stock · Notify {inq.CustomerName}",
+                Subtitle: $"{inq.RequestedProductName} ({inq.AvailableStock} avail) · {inq.PhoneNumber} ({ch})",
+                Href: "/admin/inquiries?filter=ready",
+                Timestamp: inq.CreatedAt,
+                TimeLabel: "Call / WhatsApp"));
+        }
+
+        foreach (var inq in dueFollowUps.OrderBy(x => x.FollowUpDate).Take(4))
+        {
+            if (items.Any(x => x.Id == $"inquiry-restocked-{inq.Id}")) continue;
+            items.Add(new AdminNotificationItem(
+                Id: $"follow-up-due-{inq.Id}",
+                Category: "follow_up_due",
+                Severity: "warning",
+                Title: $"Follow-up Due · {inq.CustomerName}",
+                Subtitle: $"{inq.RequestedProductName} · {inq.PhoneNumber}",
+                Href: "/admin/inquiries?filter=due",
+                Timestamp: inq.CreatedAt,
+                TimeLabel: $"Due {inq.FollowUpDate:dd MMM}"));
+        }
 
         foreach (var p in recentUnconfirmedPayments)
         {
@@ -240,10 +301,12 @@ public sealed class AdminNotificationService(IDbContextFactory<AppDbContext> dbF
             OutOfStock: outOfStockCount,
             LowStock: lowStockCount,
             PendingReviews: pendingReviewsCount,
-            BackInStockWaitlist: waitlistCount);
+            BackInStockWaitlist: waitlistCount,
+            BackInStockInquiries: restockedInquiries.Count,
+            DueFollowUps: dueFollowUps.Count);
 
-        var criticalCount = pendingOrdersCount + unconfirmedPaymentsCount + outOfStockCount;
-        var totalCount = criticalCount + lowStockCount + pendingReviewsCount;
+        var criticalCount = pendingOrdersCount + unconfirmedPaymentsCount + outOfStockCount + restockedInquiries.Count;
+        var totalCount = criticalCount + lowStockCount + pendingReviewsCount + dueFollowUps.Count;
 
         var signature = ComputeSignature(latestOrderId, counts, items.Select(i => i.Id));
 
@@ -267,6 +330,8 @@ public sealed class AdminNotificationService(IDbContextFactory<AppDbContext> dbF
             counts.LowStock,
             counts.PendingReviews,
             counts.BackInStockWaitlist,
+            counts.BackInStockInquiries,
+            counts.DueFollowUps,
             string.Join(",", itemIds));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signatureInput)))[..16].ToLowerInvariant();
     }

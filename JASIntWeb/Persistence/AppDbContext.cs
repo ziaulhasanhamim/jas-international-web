@@ -44,6 +44,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<VisitorLog> VisitorLogs => Set<VisitorLog>();
 
     public DbSet<StockNotification> StockNotifications => Set<StockNotification>();
+    public DbSet<CustomerContact> CustomerContacts => Set<CustomerContact>();
+    public DbSet<CustomerInquiry> CustomerInquiries => Set<CustomerInquiry>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
@@ -100,6 +102,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         ProductAttributeModel.Configure(builder);
         ConfigureSeoAndRedirects(builder);
         ConfigureVisitorLogs(builder);
+        ConfigureCustomerCrm(builder);
     }
 
     private static void ConfigureVisitorLogs(ModelBuilder builder)
@@ -305,5 +308,36 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     });
                 e.HasIndex(x => x.CreatedAt);
             });
+    }
+
+    private static void ConfigureCustomerCrm(ModelBuilder builder)
+    {
+        builder.Entity<CustomerContact>(e =>
+        {
+            e.HasIndex(x => x.NormalizedPhone).IsUnique();
+            e.HasIndex(x => x.IsVip);
+            e.HasIndex(x => x.SourceChannel);
+            e.HasIndex(x => x.UserId);
+        });
+
+        builder.Entity<CustomerInquiry>(e =>
+        {
+            e.HasIndex(x => new { x.Status, x.FollowUpDate });
+            e.HasIndex(x => x.ProductVariantId);
+            e.HasIndex(x => x.ProductId);
+            e.HasIndex(x => x.CustomerContactId);
+            e.HasOne(x => x.CustomerContact)
+                .WithMany(c => c.Inquiries)
+                .HasForeignKey(x => x.CustomerContactId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Product)
+                .WithMany()
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ProductVariant)
+                .WithMany()
+                .HasForeignKey(x => x.ProductVariantId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
     }
 }
