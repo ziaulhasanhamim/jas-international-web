@@ -13,12 +13,25 @@
         <p class="text-sm text-slate-500 mt-1">Manage customer profiles, administrator privileges, account lockouts, and email verification with database QuickGrid.</p>
     </div>
 
-    <div class="flex items-center gap-2.5">
+    <div class="flex flex-wrap items-center gap-2.5">
+        <a href="/admin/customers" class="btn-secondary shadow-2xs text-xs">
+            Order Customers Directory
+        </a>
         <a href="/admin/users/create" class="btn-primary shadow-xs">
             <Icon Name="plus" Class="size-4" />
             Add New User
         </a>
     </div>
+</div>
+
+<div class="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-xs text-blue-950">
+    <div>
+        <strong class="font-bold">Looking for guest / anonymous buyers?</strong>
+        <span class="text-blue-800 ml-1">This page lists registered login accounts only. View every ordering customer by name, phone number, and delivery address (including anonymous checkouts &amp; WhatsApp orders) in Customers.</span>
+    </div>
+    <a href="/admin/customers" class="btn-secondary !bg-white !border-blue-200 !text-blue-800 text-xs shrink-0 self-start sm:self-auto">
+        Open Customers →
+    </a>
 </div>
 
 <!-- Metrics Cards -->

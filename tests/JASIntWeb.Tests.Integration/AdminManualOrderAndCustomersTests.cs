@@ -307,8 +307,10 @@ public class AdminManualOrderAndCustomersTests : JasIntegrationTestBase
             using var adminClient = AdminClient;
             var directoryHtml = await adminClient.GetStringAsync($"/admin/customers?q={Uri.EscapeDataString(phoneA)}");
             await directoryHtml.Should().Contain("Farhana Yasmin");
+            await directoryHtml.Should().Contain("House 12, Road 7, Dhanmondi");
             await directoryHtml.Should().Contain(secondProductName);
             await directoryHtml.Should().Contain("/admin/customers/p-01811223344");
+            await directoryHtml.Should().Contain("Guest");
             await directoryHtml.Should().Contain("Repeat");
 
             var detailHtml = await adminClient.GetStringAsync("/admin/customers/p-01811223344");

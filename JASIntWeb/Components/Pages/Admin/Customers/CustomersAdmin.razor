@@ -7,9 +7,9 @@
 
 <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-        <p class="eyebrow">CUSTOMER DIRECTORY</p>
+        <p class="eyebrow">CUSTOMER DIRECTORY (ORDERS &amp; GUESTS)</p>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Customers &amp; Order History</h1>
-        <p class="text-sm text-slate-500 mt-1">See everyone who has ordered across the storefront, WhatsApp, phone, and showroom — and what they ordered.</p>
+        <p class="text-sm text-slate-500 mt-1">Built directly from every order's name, phone number, and delivery address — including anonymous guest checkouts, WhatsApp, phone, and showroom orders.</p>
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5">
@@ -110,8 +110,8 @@ else
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Customer</th>
-                            <th>Location</th>
+                            <th>Customer &amp; Phone</th>
+                            <th>Delivery Address</th>
                             <th>What They Ordered</th>
                             <th class="text-center">Orders</th>
                             <th class="text-right">Total Spent</th>
@@ -127,8 +127,15 @@ else
                                     <a href="/admin/customers/@c.CustomerKey" class="font-bold text-slate-900 hover:text-blue-600 text-xs block">
                                         @c.DisplayName
                                     </a>
-                                    <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-500">
-                                        <span>@c.PhoneNumber</span>
+                                    <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-600">
+                                        @if (!string.IsNullOrWhiteSpace(c.NormalizedPhone))
+                                        {
+                                            <a href="tel:@c.NormalizedPhone" class="hover:text-blue-600 hover:underline">@c.PhoneNumber</a>
+                                        }
+                                        else
+                                        {
+                                            <span>@c.PhoneNumber</span>
+                                        }
                                         @if (!string.IsNullOrWhiteSpace(c.WhatsAppDigits))
                                         {
                                             <a href="https://wa.me/@c.WhatsAppDigits" target="_blank" rel="noopener" class="font-sans font-semibold text-emerald-700 hover:underline">WA ↗</a>
@@ -147,6 +154,10 @@ else
                                         {
                                             <span class="badge badge-purple !text-[10px]">Account</span>
                                         }
+                                        else
+                                        {
+                                            <span class="badge badge-slate !text-[10px]">Guest</span>
+                                        }
                                         @if (c.HasManualOrder)
                                         {
                                             <span class="badge badge-emerald !text-[10px]">WhatsApp/Phone</span>
@@ -154,8 +165,8 @@ else
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="text-xs font-medium text-slate-800 block">@c.LatestThana, @c.LatestDistrict</span>
-                                    <span class="text-[11px] text-slate-500 line-clamp-1 max-w-[180px]" title="@c.LatestFullAddress">@c.LatestFullAddress</span>
+                                    <p class="text-xs text-slate-800 leading-snug max-w-[250px] break-words">@c.LatestFullAddress</p>
+                                    <span class="text-[11px] font-medium text-slate-500 block mt-0.5">@c.LatestThana, @c.LatestDistrict (@c.LatestDivision)</span>
                                 </td>
                                 <td>
                                     <div class="flex flex-wrap gap-1 max-w-[280px]">
