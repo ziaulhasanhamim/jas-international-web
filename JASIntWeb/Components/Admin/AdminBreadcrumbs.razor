@@ -13,6 +13,7 @@
             var segments = Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (segments is ["admin", "orders", "new"]) return "Create Order";
             if (segments is ["admin", "customers", _]) return "Customer Details";
+            if (segments is ["admin", "users", var userSeg] && int.TryParse(userSeg, out _)) return $"User #{userSeg}";
             var last = segments.LastOrDefault() ?? "Admin";
             return string.Join(" ", last.Split('-', StringSplitOptions.RemoveEmptyEntries)
                 .Select(word => char.ToUpperInvariant(word[0]) + word[1..]));

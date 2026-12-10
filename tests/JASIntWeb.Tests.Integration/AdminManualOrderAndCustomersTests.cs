@@ -31,6 +31,14 @@ public class AdminManualOrderAndCustomersTests : JasIntegrationTestBase
 
         var customersHtml = await admin.GetStringAsync("/admin/customers");
         await customersHtml.Should().Contain("Customers &amp; Order History");
+
+        await using var userScope = CreateScope();
+        var db = userScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var firstUserId = await db.Users.AsNoTracking().OrderBy(u => u.Id).Select(u => u.Id).FirstAsync();
+        var userDetailHtml = await admin.GetStringAsync($"/admin/users/{firstUserId}");
+        await userDetailHtml.Should().Contain($"User ID #{firstUserId}");
+        var userEditHtml = await admin.GetStringAsync($"/admin/users/{firstUserId}/edit");
+        await userEditHtml.Should().Contain($"User ID #{firstUserId}");
     }
 
     [Test]
