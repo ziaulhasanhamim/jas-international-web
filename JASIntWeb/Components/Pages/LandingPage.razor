@@ -8,7 +8,7 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject ISeoService Seo
 @inject NavigationManager Nav
-@inject IConfiguration Config
+@inject AppCustomizationService CustomizationSvc
 @inject CampaignPricingService CampaignPricing
 @inject JASIntWeb.Services.Meta.IMetaConversionsApiService MetaApi
 
@@ -44,9 +44,12 @@ else
         ? (int)Math.Round((comparePrice.Value - price) / comparePrice.Value * 100)
         : 0;
 
-    var waNumber = Config["Contact:WhatsAppNumber"] ?? "8801711465078";
+    var waNumber = appConfig?.WhatsAppDigits ?? AppCustomizationService.DefaultWhatsAppNumber;
+    var storeName = appConfig?.StoreName ?? AppCustomizationService.DefaultStoreName;
+    var supportPhone = appConfig?.SupportHotline ?? AppCustomizationService.DefaultSupportHotline;
+    var supportEmail = appConfig?.SupportEmail ?? AppCustomizationService.DefaultSupportEmail;
     var currentUrl = $"{Seo.PublicBaseUrl}/lp/{product.Slug}";
-    var waText = Uri.EscapeDataString($"Hi JAS International, I want to order {product.Name} (৳{price:N0}) from your special offer. Link: {currentUrl}");
+    var waText = Uri.EscapeDataString($"Hi {storeName}, I want to order {product.Name} (৳{price:N0}) from your special offer. Link: {currentUrl}");
     var waUrl = $"https://wa.me/{waNumber}?text={waText}";
 
     var sku = (!string.IsNullOrWhiteSpace(defaultVariant?.SKU) ? defaultVariant.SKU : (defaultVariant != null ? $"V{defaultVariant.Id}" : $"P{product.Id}")).Trim().ToUpperInvariant();
@@ -163,7 +166,7 @@ else
                         <strong>Khulna Shopping Complex (3rd Floor), Khulna</strong>. You can inspect gadgets in person or order online with complete confidence.
                     </p>
                     @((MarkupString)"<!--email_off-->")
-                    <p class="text-2xs text-slate-500">Hotline &amp; WhatsApp: 01711465078 · Email: info@jasinternational.com.bd</p>
+                    <p class="text-2xs text-slate-500">Hotline &amp; WhatsApp: @supportPhone · Email: @supportEmail</p>
                     @((MarkupString)"<!--/email_off-->")
                 </div>
             </div>
@@ -179,9 +182,11 @@ else
     private Product? product;
     private ActiveCampaignDiscountDto? activeOffer;
     private string? viewContentEventId;
+    private ResolvedAppCustomization? appConfig;
 
     protected override async Task OnParametersSetAsync()
     {
+        appConfig ??= await CustomizationSvc.GetAsync();
         loading = true;
         activeOffer = null;
         try

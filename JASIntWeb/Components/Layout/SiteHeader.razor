@@ -1,19 +1,47 @@
 @inject NavigationManager Nav
+@inject AppCustomizationService CustomizationSvc
+
+@{
+    var storeName = appConfig?.StoreName ?? AppCustomizationService.DefaultStoreName;
+    var shortName = appConfig?.StoreShortName ?? AppCustomizationService.DefaultStoreShortName;
+    var established = appConfig?.EstablishedText ?? AppCustomizationService.DefaultEstablishedText;
+    var subBrand = storeName.StartsWith(shortName + " ", StringComparison.OrdinalIgnoreCase)
+        ? storeName[(shortName.Length + 1)..]
+        : "International";
+    var logoUrl = appConfig?.StoreLogoUrl ?? AppCustomizationService.DefaultStoreLogoUrl;
+    var hotlineHref = appConfig?.HotlineHref ?? $"tel:{AppCustomizationService.DefaultSupportHotline}";
+}
 
 <header class="sticky top-0 z-40">
+    @if (appConfig is { AnnouncementBarEnabled: true } && !string.IsNullOrWhiteSpace(appConfig.AnnouncementBarText))
+    {
+        <div class="bg-blue-600 text-white text-center text-[11px] sm:text-xs font-semibold px-4 py-1.5">
+            @if (!string.IsNullOrWhiteSpace(appConfig.AnnouncementBarHref))
+            {
+                <a href="@appConfig.AnnouncementBarHref" class="hover:underline">@appConfig.AnnouncementBarText</a>
+            }
+            else
+            {
+                <span>@appConfig.AnnouncementBarText</span>
+            }
+        </div>
+    }
     <!-- Top Dark Charcoal Bar -->
     <div class="bg-[#16181d] text-white border-b border-white/10">
         <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 sm:gap-5 px-4 py-2.5 sm:px-6">
-            <!-- Brand Logo with SINCE 2005 -->
+            <!-- Brand Logo -->
             <a href="/" class="flex shrink-0 items-center gap-2.5 group">
-                <PictureImage Src="/jas-logo.png" Width="44" Height="44" Class="size-9 sm:size-10 rounded-lg object-cover ring-1 ring-white/10" Alt="JAS International" FetchPriority="high" Loading="eager" />
+                <PictureImage Src="@logoUrl" Width="44" Height="44" Class="size-9 sm:size-10 rounded-lg object-cover ring-1 ring-white/10" Alt="@storeName" FetchPriority="high" Loading="eager" />
                 <div class="leading-none">
                     <div class="flex items-center gap-1.5">
-                        <span class="font-display font-extrabold text-lg sm:text-xl text-white tracking-tight">JAS</span>
-                        <span class="text-white/25 font-light text-sm select-none">|</span>
-                        <span class="text-[10px] sm:text-[11px] font-bold tracking-widest text-slate-300 uppercase">SINCE 2005</span>
+                        <span class="font-display font-extrabold text-lg sm:text-xl text-white tracking-tight">@shortName</span>
+                        @if (!string.IsNullOrWhiteSpace(established))
+                        {
+                            <span class="text-white/25 font-light text-sm select-none">|</span>
+                            <span class="text-[10px] sm:text-[11px] font-bold tracking-widest text-slate-300 uppercase">@established</span>
+                        }
                     </div>
-                    <span class="block text-[9px] font-semibold uppercase tracking-widest text-slate-400 mt-1">International</span>
+                    <span class="block text-[9px] font-semibold uppercase tracking-widest text-slate-400 mt-1">@subBrand</span>
                 </div>
             </a>
 
@@ -34,7 +62,7 @@
             <!-- Right Utility Actions -->
             <div class="flex items-center gap-1.5 sm:gap-2">
                 <!-- Mobile Call Button -->
-                <a href="tel:01711465078" class="inline-flex sm:hidden items-center gap-1.5 text-[11px] font-semibold text-slate-200 bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors motion-reduce:transition-none" aria-label="Call Showroom">
+                <a href="@hotlineHref" class="inline-flex sm:hidden items-center gap-1.5 text-[11px] font-semibold text-slate-200 bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors motion-reduce:transition-none" aria-label="Call Showroom">
                     <Icon Name="phone" Class="size-3.5 text-blue-400" />
                     <span>Call</span>
                 </a>
@@ -197,4 +225,8 @@
 @code {
     [Parameter]
     public int InitialCartCount { get; set; }
+
+    private ResolvedAppCustomization? appConfig;
+
+    protected override async Task OnInitializedAsync() => appConfig = await CustomizationSvc.GetAsync();
 }

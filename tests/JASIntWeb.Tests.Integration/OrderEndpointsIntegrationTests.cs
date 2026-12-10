@@ -362,39 +362,94 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         }
 
         using var admin = AdminClient;
-        var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
-        await a4Html.Should().Contain("PAYMENT");
-        await a4Html.Should().Contain("Paid via Bank Transfer (EBL-99881)");
-        await a4Html.Should().Contain("Paid via Online Payment (SSL-7721)");
-        await (a4Html.IndexOf(">PAYMENT<", StringComparison.Ordinal) < a4Html.IndexOf("Paid via Bank Transfer (EBL-99881)", StringComparison.Ordinal)).Should().BeTrue();
-        await a4Html.Should().Contain("1,500.00");
-        await a4Html.Should().Contain("CASH ON DELIVERY, COLLECT");
-        await a4Html.Should().Contain(expectedCollect.ToString("N2"));
-        await a4Html.Should().NotContain("PAID IN FULL");
+        var a4DefaultHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+        await a4DefaultHtml.Should().Contain("PAYMENT");
+        await a4DefaultHtml.Should().Contain("1,500.00");
+        await a4DefaultHtml.Should().Contain("CASH ON DELIVERY, COLLECT");
+        await a4DefaultHtml.Should().Contain(expectedCollect.ToString("N2"));
+        await a4DefaultHtml.Should().NotContain("PAID IN FULL");
+        await a4DefaultHtml.Should().NotContain("Paid via Bank Transfer (EBL-99881)");
 
-        var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
-        var thermalStart = thermalHtml.IndexOf("id=\"invoice-thermal-sheet\"", StringComparison.Ordinal);
-        await thermalStart.Should().BeGreaterThan(0);
-        await thermalHtml.Should().Contain("Paid via Bank Transfer (EBL-99881)");
-        await thermalHtml.Should().Contain("Paid via Online Payment (SSL-7721)");
-        await (thermalHtml.IndexOf("<span>Paid</span>", thermalStart, StringComparison.Ordinal)
-            < thermalHtml.IndexOf("Paid via Bank Transfer (EBL-99881)", thermalStart, StringComparison.Ordinal)).Should().BeTrue();
-        await thermalHtml.Should().Contain("1,500.00");
-        await thermalHtml.Should().Contain(expectedCollect.ToString("N2"));
-        await thermalHtml.Should().NotContain("Paid in Full");
+        var thermalDefaultHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
+        await thermalDefaultHtml.Should().Contain("1,500.00");
+        await thermalDefaultHtml.Should().Contain(expectedCollect.ToString("N2"));
+        await thermalDefaultHtml.Should().NotContain("Paid in Full");
+        await thermalDefaultHtml.Should().NotContain("Paid via Bank Transfer (EBL-99881)");
 
-        // Even if order status is Cancelled or Pending review, partially paid bill must show COD balance, never PAID IN FULL
-        await using (var cancelScope = CreateScope())
+        try
         {
-            var db = cancelScope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var entity = await db.Orders.SingleAsync(o => o.Id == order.OrderId);
-            entity.Status = OrderStatus.Cancelled;
-            await db.SaveChangesAsync();
+            await using (var customScope = CreateScope())
+            {
+                var adminService = customScope.ServiceProvider.GetRequiredService<AdminService>();
+                await adminService.SaveAppCustomizationAsync(new AppCustomization
+                {
+                    ShowPaymentBreakdownInBill = true,
+                    SupportHotline = "01999887766",
+                    InvoiceHeaderSubtitle = "Official Sales Bill",
+                    InvoiceFooterNote = "12-month official warranty.",
+                    ShowSignaturesOnA4Bill = true
+                }, null, null);
+            }
+
+            var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+            await a4Html.Should().Contain("PAYMENT");
+            await a4Html.Should().Contain("Paid via Bank Transfer (EBL-99881)");
+            await a4Html.Should().Contain("Paid via Online Payment (SSL-7721)");
+            await (a4Html.IndexOf(">PAYMENT<", StringComparison.Ordinal) < a4Html.IndexOf("Paid via Bank Transfer (EBL-99881)", StringComparison.Ordinal)).Should().BeTrue();
+            await a4Html.Should().Contain("01999887766");
+            await a4Html.Should().Contain("Official Sales Bill");
+            await a4Html.Should().Contain("12-month official warranty.");
+            await a4Html.Should().Contain("1,500.00");
+            await a4Html.Should().Contain("CASH ON DELIVERY, COLLECT");
+            await a4Html.Should().Contain(expectedCollect.ToString("N2"));
+            await a4Html.Should().NotContain("PAID IN FULL");
+
+            var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
+            var thermalStart = thermalHtml.IndexOf("id=\"invoice-thermal-sheet\"", StringComparison.Ordinal);
+            await thermalStart.Should().BeGreaterThan(0);
+            await thermalHtml.Should().Contain("Paid via Bank Transfer (EBL-99881)");
+            await thermalHtml.Should().Contain("Paid via Online Payment (SSL-7721)");
+            await (thermalHtml.IndexOf("<span>Paid</span>", thermalStart, StringComparison.Ordinal)
+                < thermalHtml.IndexOf("Paid via Bank Transfer (EBL-99881)", thermalStart, StringComparison.Ordinal)).Should().BeTrue();
+            await thermalHtml.Should().Contain("1,500.00");
+            await thermalHtml.Should().Contain(expectedCollect.ToString("N2"));
+            await thermalHtml.Should().NotContain("Paid in Full");
+
+            // Even if order status is Cancelled or Pending review, partially paid bill must show COD balance, never PAID IN FULL
+            await using (var cancelScope = CreateScope())
+            {
+                var db = cancelScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var entity = await db.Orders.SingleAsync(o => o.Id == order.OrderId);
+                entity.Status = OrderStatus.Cancelled;
+                await db.SaveChangesAsync();
+            }
+            var cancelledHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+            await cancelledHtml.Should().Contain("CASH ON DELIVERY, COLLECT");
+            await cancelledHtml.Should().Contain(expectedCollect.ToString("N2"));
+            await cancelledHtml.Should().NotContain("PAID IN FULL");
         }
-        var cancelledHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
-        await cancelledHtml.Should().Contain("CASH ON DELIVERY, COLLECT");
-        await cancelledHtml.Should().Contain(expectedCollect.ToString("N2"));
-        await cancelledHtml.Should().NotContain("PAID IN FULL");
+        finally
+        {
+            await using var resetScope = CreateScope();
+            var adminService = resetScope.ServiceProvider.GetRequiredService<AdminService>();
+            await adminService.SaveAppCustomizationAsync(new AppCustomization(), null, null);
+        }
+    }
+
+    [Test]
+    public async Task AppCustomizationAdmin_RequiresAdmin_AndRendersSettingsPage()
+    {
+        using var anon = Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+        var anonRes = await anon.GetAsync("/admin/settings/customization");
+        await (anonRes.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden).Should().BeTrue();
+
+        using var admin = AdminClient;
+        var html = await admin.GetStringAsync("/admin/settings/customization");
+        await html.Should().Contain("App Settings &amp; Customization");
+        await html.Should().Contain("ShowPaymentBreakdownInBill");
     }
 
     [Test]

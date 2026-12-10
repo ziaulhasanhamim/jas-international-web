@@ -1,0 +1,371 @@
+@page "/admin/settings/customization"
+@attribute [Authorize(Roles = "Admin")]
+@inject AppDbContext Db
+@inject AdminSession Session
+@inject IConfiguration Config
+@inject NavigationManager Nav
+@inject Microsoft.AspNetCore.OutputCaching.IOutputCacheStore OutputCache
+
+<PageTitle>App Settings &amp; Customization · JAS Admin</PageTitle>
+
+<AdminPageHeader
+    Title="App Settings &amp; Customization"
+    Description="Customize printed bill options, store branding, contact details, storefront banner, SEO tags, and email identity. Blank fields fall back to environment variables and built-in defaults."
+/>
+
+@if (saved)
+{
+    <div class="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 shadow-xs" role="status">
+        <Icon Name="check" Class="size-5 text-emerald-600 shrink-0" />
+        <span class="font-medium">Customization Saved!</span> Storefront, SEO, and printable bill settings have been updated.
+    </div>
+}
+
+@if (error is not null)
+{
+    <p class="form-error mb-4" role="alert">@error</p>
+}
+
+@if (form is null)
+{
+    <p class="admin-help">Loading customization settings…</p>
+}
+else
+{
+    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="app-customization" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-8">
+        <AntiforgeryToken />
+        <DataAnnotationsValidator />
+        <ValidationSummary class="form-error" />
+
+        <!-- 1. Bill & Invoice Customization -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">1. Bill &amp; Invoice Customization</h3>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 mb-4">
+                <label class="check-label items-start gap-2.5">
+                    <InputCheckbox @bind-Value="form.ShowPaymentBreakdownInBill" class="mt-0.5" />
+                    <span>
+                        <strong class="block text-sm text-slate-900">Enable payment method separation showcase in bill</strong>
+                        <span class="block text-xs text-slate-600 mt-0.5">
+                            When enabled, printed A4 invoices and 80mm thermal receipts show the payment method breakdown (e.g.
+                            <code>↳ Paid via bKash</code>, <code>Bank Transfer</code>, <code>Card</code>, <code>Online Payment</code>) indented beneath
+                            <strong>PAYMENT</strong>. When disabled, bills show only the single consolidated <strong>PAYMENT</strong> total line.
+                        </span>
+                    </span>
+                </label>
+
+                <label class="check-label items-start gap-2.5 pt-2 border-t border-slate-200/80">
+                    <InputCheckbox @bind-Value="form.ShowSignaturesOnA4Bill" class="mt-0.5" />
+                    <span>
+                        <strong class="block text-sm text-slate-900">Show customer &amp; authorized signature lines on A4 invoice</strong>
+                        <span class="block text-xs text-slate-600 mt-0.5">Displays "Customer Signature" and "Authorized Seal &amp; Signature" lines at the bottom of full A4 invoices.</span>
+                    </span>
+                </label>
+            </div>
+
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Invoice Header Subtitle
+                    <InputText @bind-Value="form.InvoiceHeaderSubtitle" class="shop-input" placeholder="Leave blank to show website address (e.g. www.jasinternational.com.bd)" />
+                    <small>Shown beneath the store name on both A4 and thermal bills.</small>
+                </label>
+                <label class="shop-label">
+                    Invoice Footer / Warranty Note
+                    <InputText @bind-Value="form.InvoiceFooterNote" class="shop-input" placeholder="@AppCustomizationService.DefaultInvoiceFooterNote" />
+                    <small>Shown in the closing section / footer of printed bills.</small>
+                </label>
+            </div>
+        </section>
+
+        <!-- 2. Store Identity & Branding -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">2. Store Identity &amp; Branding</h3>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Store Name
+                    <InputText @bind-Value="form.StoreName" class="shop-input" placeholder="@EnvHint("Seo:SiteName", AppCustomizationService.DefaultStoreName)" />
+                    <small>Used in headers, invoices, page titles, emails, and JSON-LD.</small>
+                </label>
+                <label class="shop-label">
+                    Store Short Name
+                    <InputText @bind-Value="form.StoreShortName" class="shop-input" placeholder="@AppCustomizationService.DefaultStoreShortName" />
+                    <small>Compact mark used in navbar, footer brand block, and support widget.</small>
+                </label>
+                <label class="shop-label">
+                    Established Badge Text
+                    <InputText @bind-Value="form.EstablishedText" class="shop-input" placeholder="@AppCustomizationService.DefaultEstablishedText" />
+                    <small>Small label next to the navbar brand mark (e.g. SINCE 2005).</small>
+                </label>
+                <label class="shop-label">
+                    Default Store Tagline
+                    <InputText @bind-Value="form.StoreTagline" class="shop-input" placeholder="@AppCustomizationService.DefaultStoreTagline" />
+                    <small>Fallback page title suffix when no custom page title is set.</small>
+                </label>
+                <label class="shop-label">
+                    Logo URL / Path
+                    <InputText @bind-Value="form.StoreLogoUrl" class="shop-input font-mono" placeholder="@AppCustomizationService.DefaultStoreLogoUrl" />
+                    <small>Relative path or CDN URL used in storefront header, admin, and bills.</small>
+                </label>
+                <label class="shop-label">
+                    Public Website URL
+                    <InputText @bind-Value="form.PublicWebsiteUrl" class="shop-input font-mono" placeholder="@EnvHint("PublicBaseUrl", AppCustomizationService.DefaultPublicWebsiteUrl)" />
+                    <small>Primary store URL (must start with https:// or http://).</small>
+                </label>
+            </div>
+        </section>
+
+        <!-- 3. Contact & Physical Showroom -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">3. Contact &amp; Showroom Details</h3>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Support Hotline
+                    <InputText @bind-Value="form.SupportHotline" class="shop-input font-mono" placeholder="@EnvHint("Contact:Hotline", AppCustomizationService.DefaultSupportHotline)" />
+                    <small>Displayed across header, footer, support widget, emails, and bills.</small>
+                </label>
+                <label class="shop-label">
+                    Support Email
+                    <InputText @bind-Value="form.SupportEmail" class="shop-input font-mono" placeholder="@EnvHint("Contact:Email", AppCustomizationService.DefaultSupportEmail)" />
+                    <small>Public customer support email displayed on storefront and invoices.</small>
+                </label>
+                <label class="shop-label">
+                    WhatsApp Number
+                    <InputText @bind-Value="form.WhatsAppNumber" class="shop-input font-mono" placeholder="@EnvHint("Contact:WhatsAppNumber", AppCustomizationService.DefaultWhatsAppNumber)" />
+                    <small>Country code + digits (e.g. 8801711465078) used for WhatsApp order links.</small>
+                </label>
+                <label class="shop-label">
+                    Messenger Page ID
+                    <InputText @bind-Value="form.MessengerPageId" class="shop-input font-mono" placeholder="@EnvHint("Contact:MessengerPageId", AppCustomizationService.DefaultMessengerPageId)" />
+                </label>
+                <label class="shop-label">
+                    Facebook Page URL
+                    <InputText @bind-Value="form.FacebookPageUrl" class="shop-input font-mono" placeholder="@AppCustomizationService.DefaultFacebookPageUrl" />
+                </label>
+                <label class="shop-label">
+                    Showroom Opening Hours
+                    <InputText @bind-Value="form.ShowroomHours" class="shop-input" placeholder="@AppCustomizationService.DefaultShowroomHours" />
+                </label>
+                <label class="shop-label">
+                    Showroom Address Line 1
+                    <InputText @bind-Value="form.ShowroomAddressLine1" class="shop-input" placeholder="@AppCustomizationService.DefaultShowroomAddressLine1" />
+                </label>
+                <label class="shop-label">
+                    Showroom Address Line 2
+                    <InputText @bind-Value="form.ShowroomAddressLine2" class="shop-input" placeholder="@AppCustomizationService.DefaultShowroomAddressLine2" />
+                </label>
+            </div>
+        </section>
+
+        <!-- 4. Storefront Announcement Bar -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">4. Storefront Announcement Bar</h3>
+            <label class="check-label mb-3">
+                <InputCheckbox @bind-Value="form.AnnouncementBarEnabled" />
+                <span>Show top announcement banner above the storefront navigation</span>
+            </label>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Announcement Message
+                    <InputText @bind-Value="form.AnnouncementBarText" class="shop-input" placeholder="e.g. Free delivery on orders above ৳5,000 across Bangladesh!" />
+                </label>
+                <label class="shop-label">
+                    Optional Link URL
+                    <InputText @bind-Value="form.AnnouncementBarHref" class="shop-input font-mono" placeholder="e.g. /offers or https://..." />
+                </label>
+            </div>
+        </section>
+
+        <!-- 5. SEO, Verification, Email & Analytics -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-4">5. SEO, Email Display &amp; Analytics</h3>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Google Search Console Verification
+                    <InputText @bind-Value="form.GoogleSiteVerification" class="shop-input font-mono" placeholder="@EnvHint("Seo:GoogleSiteVerification", "Verification token")" />
+                    <small>Overrides <code>Seo:GoogleSiteVerification</code> environment variable.</small>
+                </label>
+                <label class="shop-label">
+                    Facebook Domain Verification
+                    <InputText @bind-Value="form.FacebookDomainVerification" class="shop-input font-mono" placeholder="@EnvHint("Seo:FacebookDomainVerification", "Verification token")" />
+                    <small>Overrides <code>Seo:FacebookDomainVerification</code> environment variable.</small>
+                </label>
+                <label class="shop-label">
+                    Facebook App ID
+                    <InputText @bind-Value="form.FacebookAppId" class="shop-input font-mono" placeholder="@EnvHint("Seo:FbAppId", "Optional fb:app_id")" />
+                    <small>Overrides <code>Seo:FbAppId</code> environment variable.</small>
+                </label>
+                <label class="shop-label">
+                    Default Social Share (OG) Image
+                    <InputText @bind-Value="form.DefaultOgImageUrl" class="shop-input font-mono" placeholder="@AppCustomizationService.DefaultOgImageUrlValue" />
+                </label>
+                <label class="shop-label">
+                    Email Sender Display Name
+                    <InputText @bind-Value="form.MailDisplayName" class="shop-input" placeholder="@EnvHint("Mail:DisplayName", AppCustomizationService.DefaultStoreName)" />
+                    <small>Overrides <code>Mail:DisplayName</code> / <code>MAIL_DISPLAY_NAME</code>.</small>
+                </label>
+                <label class="shop-label">
+                    Email Reply-To Address
+                    <InputText @bind-Value="form.MailReplyToEmail" class="shop-input font-mono" placeholder="@EnvHint("Mail:ReplyTo:Email", AppCustomizationService.DefaultSupportEmail)" />
+                    <small>Overrides <code>Mail:ReplyTo:Email</code> environment variable.</small>
+                </label>
+                <label class="shop-label">
+                    Visitor Analytics Retention (Days)
+                    <InputNumber @bind-Value="form.VisitorRetentionDays" min="7" max="365" class="shop-input font-mono" />
+                    <small>7–365 days before old visitor logs are pruned. Blank falls back to <code>Analytics:RetentionDays</code> (default 90).</small>
+                </label>
+            </div>
+        </section>
+
+        <div class="form-actions pt-4 border-t border-slate-100">
+            <button type="submit" class="btn-primary">Save App Customization</button>
+            <a href="/admin" class="btn-secondary">Back to dashboard</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "saved")]
+    public string? SavedQuery { get; set; }
+
+    [SupplyParameterFromForm(FormName = "app-customization")]
+    private AppCustomizationFormModel? form { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private bool saved;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        saved = SavedQuery == "1";
+        var isPost = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+        if (isPost && form is not null) return;
+
+        var existing = await Db.DeliverySettings.AsNoTracking().FirstOrDefaultAsync();
+        var c = existing?.Customization ?? new AppCustomization();
+
+        form ??= new AppCustomizationFormModel
+        {
+            StoreName = c.StoreName,
+            StoreShortName = c.StoreShortName,
+            EstablishedText = c.EstablishedText,
+            StoreTagline = c.StoreTagline,
+            StoreLogoUrl = c.StoreLogoUrl,
+            PublicWebsiteUrl = c.PublicWebsiteUrl,
+            SupportHotline = c.SupportHotline,
+            SupportEmail = c.SupportEmail,
+            WhatsAppNumber = c.WhatsAppNumber ?? (existing?.WhatsAppNumber != AppCustomizationService.DefaultWhatsAppNumber ? existing?.WhatsAppNumber : null),
+            MessengerPageId = c.MessengerPageId ?? (existing?.MessengerPageId != AppCustomizationService.DefaultMessengerPageId ? existing?.MessengerPageId : null),
+            FacebookPageUrl = c.FacebookPageUrl,
+            ShowroomAddressLine1 = c.ShowroomAddressLine1,
+            ShowroomAddressLine2 = c.ShowroomAddressLine2,
+            ShowroomHours = c.ShowroomHours,
+            ShowPaymentBreakdownInBill = c.ShowPaymentBreakdownInBill,
+            InvoiceHeaderSubtitle = c.InvoiceHeaderSubtitle,
+            InvoiceFooterNote = c.InvoiceFooterNote,
+            ShowSignaturesOnA4Bill = c.ShowSignaturesOnA4Bill,
+            AnnouncementBarEnabled = c.AnnouncementBarEnabled,
+            AnnouncementBarText = c.AnnouncementBarText,
+            AnnouncementBarHref = c.AnnouncementBarHref,
+            GoogleSiteVerification = existing?.GoogleSearchConsoleVerification,
+            FacebookDomainVerification = existing?.FacebookDomainVerification,
+            FacebookAppId = c.FacebookAppId,
+            DefaultOgImageUrl = c.DefaultOgImageUrl,
+            VisitorRetentionDays = c.VisitorRetentionDays,
+            MailDisplayName = c.MailDisplayName,
+            MailReplyToEmail = c.MailReplyToEmail
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        if (form is null) return;
+
+        var payload = new AppCustomization
+        {
+            StoreName = form.StoreName,
+            StoreShortName = form.StoreShortName,
+            EstablishedText = form.EstablishedText,
+            StoreTagline = form.StoreTagline,
+            StoreLogoUrl = form.StoreLogoUrl,
+            PublicWebsiteUrl = form.PublicWebsiteUrl,
+            SupportHotline = form.SupportHotline,
+            SupportEmail = form.SupportEmail,
+            WhatsAppNumber = form.WhatsAppNumber,
+            MessengerPageId = form.MessengerPageId,
+            FacebookPageUrl = form.FacebookPageUrl,
+            ShowroomAddressLine1 = form.ShowroomAddressLine1,
+            ShowroomAddressLine2 = form.ShowroomAddressLine2,
+            ShowroomHours = form.ShowroomHours,
+            ShowPaymentBreakdownInBill = form.ShowPaymentBreakdownInBill,
+            InvoiceHeaderSubtitle = form.InvoiceHeaderSubtitle,
+            InvoiceFooterNote = form.InvoiceFooterNote,
+            ShowSignaturesOnA4Bill = form.ShowSignaturesOnA4Bill,
+            AnnouncementBarEnabled = form.AnnouncementBarEnabled,
+            AnnouncementBarText = form.AnnouncementBarText,
+            AnnouncementBarHref = form.AnnouncementBarHref,
+            FacebookAppId = form.FacebookAppId,
+            DefaultOgImageUrl = form.DefaultOgImageUrl,
+            VisitorRetentionDays = form.VisitorRetentionDays,
+            MailDisplayName = form.MailDisplayName,
+            MailReplyToEmail = form.MailReplyToEmail
+        };
+
+        var result = await Session.RunAsync(s => s.SaveAppCustomizationAsync(
+            payload,
+            form.GoogleSiteVerification,
+            form.FacebookDomainVerification));
+
+        if (result.TryGetError(out var failure))
+        {
+            error = failure.Message;
+            return;
+        }
+
+        await OutputCache.EvictByTagAsync("static-content", default);
+        await OutputCache.EvictByTagAsync("catalog", default);
+        Nav.NavigateTo("/admin/settings/customization?saved=1");
+    }
+
+    private string EnvHint(string key, string builtInFallback)
+    {
+        var configured = Config[key];
+        return !string.IsNullOrWhiteSpace(configured)
+            ? $"Env: {configured.Trim()}"
+            : $"Default: {builtInFallback}";
+    }
+
+    public sealed class AppCustomizationFormModel
+    {
+        public string? StoreName { get; set; }
+        public string? StoreShortName { get; set; }
+        public string? EstablishedText { get; set; }
+        public string? StoreTagline { get; set; }
+        public string? StoreLogoUrl { get; set; }
+        public string? PublicWebsiteUrl { get; set; }
+        public string? SupportHotline { get; set; }
+        public string? SupportEmail { get; set; }
+        public string? WhatsAppNumber { get; set; }
+        public string? MessengerPageId { get; set; }
+        public string? FacebookPageUrl { get; set; }
+        public string? ShowroomAddressLine1 { get; set; }
+        public string? ShowroomAddressLine2 { get; set; }
+        public string? ShowroomHours { get; set; }
+        public bool ShowPaymentBreakdownInBill { get; set; }
+        public string? InvoiceHeaderSubtitle { get; set; }
+        public string? InvoiceFooterNote { get; set; }
+        public bool ShowSignaturesOnA4Bill { get; set; } = true;
+        public bool AnnouncementBarEnabled { get; set; }
+        public string? AnnouncementBarText { get; set; }
+        public string? AnnouncementBarHref { get; set; }
+        public string? GoogleSiteVerification { get; set; }
+        public string? FacebookDomainVerification { get; set; }
+        public string? FacebookAppId { get; set; }
+        public string? DefaultOgImageUrl { get; set; }
+        public int? VisitorRetentionDays { get; set; }
+        public string? MailDisplayName { get; set; }
+        public string? MailReplyToEmail { get; set; }
+    }
+}

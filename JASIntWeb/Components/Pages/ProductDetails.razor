@@ -5,7 +5,7 @@
 @inject NavigationManager Nav
 @inject JASIntWeb.Services.Seo.ISeoService Seo
 @inject DeliverySettingsService DeliverySettingsSvc
-@inject IConfiguration Config
+@inject AppCustomizationService CustomizationSvc
 @inject JASIntWeb.Services.Meta.IMetaConversionsApiService MetaApi
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.EntityFrameworkCore
@@ -337,9 +337,10 @@ else
                     }
                     else
                     {
-                        var waNumber = Config["Contact:WhatsAppNumber"] ?? "8801711465078";
+                        var waNumber = appConfig?.WhatsAppDigits ?? AppCustomizationService.DefaultWhatsAppNumber;
+                        var storeName = appConfig?.StoreName ?? AppCustomizationService.DefaultStoreName;
                         var canonicalUrl = $"{Seo.PublicBaseUrl}/product/{product.Slug}?variant={selected.Id}";
-                        var waText = Uri.EscapeDataString($"Hi JAS International, I want to order {product.Name} (৳{selected.Price:N0}). Link: {canonicalUrl}");
+                        var waText = Uri.EscapeDataString($"Hi {storeName}, I want to order {product.Name} (৳{selected.Price:N0}). Link: {canonicalUrl}");
                         var waUrl = $"https://wa.me/{waNumber}?text={waText}";
 
                         @if (selected.Stock <= 5)
@@ -627,9 +628,10 @@ else
         <!-- Mobile Sticky Bottom Buy Bar (visible only on mobile md:hidden, above the 5-tab mobile bottom nav) -->
         @if (selected is { Stock: > 0 })
         {
-            var waNumber = Config["Contact:WhatsAppNumber"] ?? "8801711465078";
+            var waNumber = appConfig?.WhatsAppDigits ?? AppCustomizationService.DefaultWhatsAppNumber;
+            var storeName = appConfig?.StoreName ?? AppCustomizationService.DefaultStoreName;
             var canonicalUrl = $"{Seo.PublicBaseUrl}/product/{product.Slug}?variant={selected.Id}";
-            var waText = Uri.EscapeDataString($"Hi JAS International, I want to order {product.Name} (৳{selected.Price:N0}). Link: {canonicalUrl}");
+            var waText = Uri.EscapeDataString($"Hi {storeName}, I want to order {product.Name} (৳{selected.Price:N0}). Link: {canonicalUrl}");
             var waUrl = $"https://wa.me/{waNumber}?text={waText}";
 
             <div id="jas-mobile-buy-bar" data-mobile-buy-bar class="mobile-buy-bar md:hidden fixed inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 py-2.5 shadow-lg flex items-center justify-between gap-3">
@@ -705,9 +707,11 @@ else
     );
 
     private DeliverySettings deliveryRates = new();
+    private ResolvedAppCustomization? appConfig;
 
     protected override async Task OnInitializedAsync()
     {
+        appConfig = await CustomizationSvc.GetAsync();
         deliveryRates = await DeliverySettingsSvc.GetSettingsAsync();
         product = await Catalog.DetailsAsync(Slug);
         if (product is null)

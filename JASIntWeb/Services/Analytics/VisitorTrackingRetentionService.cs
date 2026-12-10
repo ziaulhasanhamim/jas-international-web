@@ -2,14 +2,18 @@ namespace JASIntWeb.Services.Analytics;
 
 public sealed class VisitorTrackingRetentionService(
     IDbContextFactory<AppDbContext> factory, IConfiguration configuration,
-    ILogger<VisitorTrackingRetentionService> logger) : BackgroundService
+    ILogger<VisitorTrackingRetentionService> logger,
+    AppCustomizationService? customization = null) : BackgroundService
 {
     public static int RetentionDays(IConfiguration configuration) => Math.Clamp(configuration.GetValue("Analytics:RetentionDays", 90), 7, 365);
 
     public async Task<int> CleanupAsync(CancellationToken ct = default)
     {
+        var retentionDays = customization is not null
+            ? (await customization.GetAsync(ct)).VisitorRetentionDays
+            : RetentionDays(configuration);
         await using var db = await factory.CreateDbContextAsync(ct);
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-RetentionDays(configuration));
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-retentionDays);
         var total = 0;
         // Bound each run and statement so housekeeping cannot monopolize the database.
         for (var batch = 0; batch < 10; batch++)

@@ -12,7 +12,8 @@ public sealed class AccountMailService(
     IConfiguration config,
     IHttpClientFactory httpClientFactory,
     ILogger<AccountMailService> log,
-    IWebHostEnvironment env)
+    IWebHostEnvironment env,
+    AppCustomizationService? customization = null)
 {
     /// <summary>
     /// Active provider: "Brevo", "Gmail", "Smtp", or "Custom".
@@ -75,7 +76,11 @@ public sealed class AccountMailService(
     private bool BrevoUseApi => config.GetValue<bool>("Mail:Brevo:UseApi", true);
     private string? BrevoSmtpUsername => config["Mail:Brevo:Username"] ?? config["Mail:Brevo:SmtpLogin"] ?? config["BREVO_USERNAME"] ?? config["Mail:Username"] ?? FromEmail;
 
-    private MailAddress GetFromAddress() => new(FromEmail!, DisplayName);
+    private async Task<ResolvedAppCustomization?> GetCustomizationAsync()
+        => customization is not null ? await customization.GetAsync() : null;
+
+    private MailAddress GetFromAddress(ResolvedAppCustomization? custom)
+        => new(FromEmail!, !string.IsNullOrWhiteSpace(custom?.MailDisplayName) ? custom.MailDisplayName : DisplayName);
 
     private string? GetRecipientEmail(Order order)
     {
@@ -95,23 +100,26 @@ public sealed class AccountMailService(
             return false;
         }
 
+        var custom = await GetCustomizationAsync();
         if (IsBrevo && BrevoUseApi && !string.IsNullOrWhiteSpace(BrevoApiKey))
         {
             var html = $"<pre style='font-family:sans-serif;'>{WebUtility.HtmlEncode(text)}</pre>";
-            return await SendViaBrevoApiAsync(to, subject, html, text);
+            return await SendViaBrevoApiAsync(to, subject, html, text, custom);
         }
 
         try
         {
             using var client = IsBrevo ? CreateBrevoSmtpClient() : CreateSmtpClient();
-            using var message = new MailMessage(GetFromAddress(), new MailAddress(to))
+            using var message = new MailMessage(GetFromAddress(custom), new MailAddress(to))
             {
                 Subject = subject,
                 Body = text
             };
-            if (!string.IsNullOrWhiteSpace(ReplyToEmail))
+            var replyTo = !string.IsNullOrWhiteSpace(custom?.MailReplyToEmail) ? custom.MailReplyToEmail : ReplyToEmail;
+            var replyToName = !string.IsNullOrWhiteSpace(custom?.MailDisplayName) ? custom.MailDisplayName : ReplyToName;
+            if (!string.IsNullOrWhiteSpace(replyTo))
             {
-                message.ReplyToList.Add(new MailAddress(ReplyToEmail, ReplyToName));
+                message.ReplyToList.Add(new MailAddress(replyTo, replyToName));
             }
             await client.SendMailAsync(message);
             return true;
@@ -131,21 +139,22 @@ public sealed class AccountMailService(
             return false;
         }
 
+        var custom = await GetCustomizationAsync();
         var plainText = GeneratePlainText(htmlBody);
 
         if (IsBrevo)
         {
             if (BrevoUseApi && !string.IsNullOrWhiteSpace(BrevoApiKey))
             {
-                return await SendViaBrevoApiAsync(to, subject, htmlBody, plainText);
+                return await SendViaBrevoApiAsync(to, subject, htmlBody, plainText, custom);
             }
-            return await SendViaBrevoSmtpAsync(to, subject, htmlBody, plainText);
+            return await SendViaBrevoSmtpAsync(to, subject, htmlBody, plainText, custom);
         }
 
-        return await SendViaSmtpAsync(to, subject, htmlBody, plainText);
+        return await SendViaSmtpAsync(to, subject, htmlBody, plainText, custom);
     }
 
-    private async Task<bool> SendViaBrevoApiAsync(string to, string subject, string htmlBody, string plainText)
+    private async Task<bool> SendViaBrevoApiAsync(string to, string subject, string htmlBody, string plainText, ResolvedAppCustomization? custom)
     {
         try
         {
@@ -154,18 +163,22 @@ public sealed class AccountMailService(
             req.Headers.Add("api-key", BrevoApiKey);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
+            var senderName = !string.IsNullOrWhiteSpace(custom?.MailDisplayName) ? custom.MailDisplayName : DisplayName;
+            var replyTo = !string.IsNullOrWhiteSpace(custom?.MailReplyToEmail) ? custom.MailReplyToEmail : ReplyToEmail;
+            var replyToName = !string.IsNullOrWhiteSpace(custom?.MailDisplayName) ? custom.MailDisplayName : ReplyToName;
+
             var payload = new Dictionary<string, object?>
             {
-                ["sender"] = new { name = DisplayName, email = FromEmail },
+                ["sender"] = new { name = senderName, email = FromEmail },
                 ["to"] = new[] { new { email = to } },
                 ["subject"] = subject,
                 ["htmlContent"] = htmlBody,
                 ["textContent"] = plainText
             };
 
-            if (!string.IsNullOrWhiteSpace(ReplyToEmail))
+            if (!string.IsNullOrWhiteSpace(replyTo))
             {
-                payload["replyTo"] = new { name = ReplyToName, email = ReplyToEmail };
+                payload["replyTo"] = new { name = replyToName, email = replyTo };
             }
 
             req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
@@ -189,12 +202,12 @@ public sealed class AccountMailService(
         }
     }
 
-    private async Task<bool> SendViaBrevoSmtpAsync(string to, string subject, string htmlBody, string plainText)
+    private async Task<bool> SendViaBrevoSmtpAsync(string to, string subject, string htmlBody, string plainText, ResolvedAppCustomization? custom)
     {
         try
         {
             using var client = CreateBrevoSmtpClient();
-            using var message = CreateMultipartMessage(to, subject, htmlBody, plainText);
+            using var message = CreateMultipartMessage(to, subject, htmlBody, plainText, custom);
             await client.SendMailAsync(message);
             log.LogInformation("Email sent successfully to {To} via Brevo SMTP.", to);
             return true;
@@ -206,12 +219,12 @@ public sealed class AccountMailService(
         }
     }
 
-    private async Task<bool> SendViaSmtpAsync(string to, string subject, string htmlBody, string plainText)
+    private async Task<bool> SendViaSmtpAsync(string to, string subject, string htmlBody, string plainText, ResolvedAppCustomization? custom)
     {
         try
         {
             using var client = CreateSmtpClient();
-            using var message = CreateMultipartMessage(to, subject, htmlBody, plainText);
+            using var message = CreateMultipartMessage(to, subject, htmlBody, plainText, custom);
             await client.SendMailAsync(message);
             log.LogInformation("Email sent successfully to {To} for '{Subject}'", to, subject);
             return true;
@@ -223,9 +236,9 @@ public sealed class AccountMailService(
         }
     }
 
-    private MailMessage CreateMultipartMessage(string to, string subject, string htmlBody, string plainText)
+    private MailMessage CreateMultipartMessage(string to, string subject, string htmlBody, string plainText, ResolvedAppCustomization? custom)
     {
-        var message = new MailMessage(GetFromAddress(), new MailAddress(to))
+        var message = new MailMessage(GetFromAddress(custom), new MailAddress(to))
         {
             Subject = subject,
             Body = htmlBody,
@@ -233,9 +246,11 @@ public sealed class AccountMailService(
             BodyEncoding = Encoding.UTF8
         };
 
-        if (!string.IsNullOrWhiteSpace(ReplyToEmail))
+        var replyTo = !string.IsNullOrWhiteSpace(custom?.MailReplyToEmail) ? custom.MailReplyToEmail : ReplyToEmail;
+        var replyToName = !string.IsNullOrWhiteSpace(custom?.MailDisplayName) ? custom.MailDisplayName : ReplyToName;
+        if (!string.IsNullOrWhiteSpace(replyTo))
         {
-            message.ReplyToList.Add(new MailAddress(ReplyToEmail, ReplyToName));
+            message.ReplyToList.Add(new MailAddress(replyTo, replyToName));
         }
 
         var textView = AlternateView.CreateAlternateViewFromString(plainText, Encoding.UTF8, "text/plain");
@@ -332,16 +347,18 @@ public sealed class AccountMailService(
             return false;
         }
 
-        var baseUrl = config["PublicBaseUrl"]?.TrimEnd('/') ?? "https://jasinternational.com.bd";
+        var custom = await GetCustomizationAsync();
+        var baseUrl = custom?.PublicWebsiteUrl ?? config["PublicBaseUrl"]?.TrimEnd('/') ?? "https://jasinternational.com.bd";
+        var storeName = custom?.StoreName ?? "JAS International";
         var customerName = order.DeliveryAddress?.CustomerName ?? "Valued Customer";
-        var subject = $"[JAS International] Order #{order.Id} Placed Successfully (Ref: {order.PaymentReferenceCode})";
+        var subject = $"[{storeName}] Order #{order.Id} Placed Successfully (Ref: {order.PaymentReferenceCode})";
 
         var sb = new StringBuilder();
         sb.Append("<div style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;'>");
 
         // Header
         sb.Append("<div style='background:linear-gradient(135deg,#1e40af,#3b82f6);padding:32px 24px;text-align:center;color:#ffffff;'>");
-        sb.Append("<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>JAS International</h1>");
+        sb.Append($"<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>{WebUtility.HtmlEncode(storeName)}</h1>");
         sb.Append("<p style='margin:8px 0 0;font-size:13px;color:#dbeafe;font-weight:600;text-transform:uppercase;letter-spacing:1px;'>Order Received &bull; Pending Review</p>");
         sb.Append("</div>");
 
@@ -358,7 +375,7 @@ public sealed class AccountMailService(
         sb.Append($"<div style='margin-top:4px;'><strong>Payment status</strong> {WebUtility.HtmlEncode(OrderPaymentState.Label(order))}</div>");
         sb.Append("</div></div>");
 
-        AppendOrderSummaryAndFooter(sb, order, baseUrl);
+        AppendOrderSummaryAndFooter(sb, order, baseUrl, custom);
 
         return await SendHtmlAsync(recipientEmail, subject, sb.ToString());
     }
@@ -372,16 +389,18 @@ public sealed class AccountMailService(
             return false;
         }
 
-        var baseUrl = config["PublicBaseUrl"]?.TrimEnd('/') ?? "https://jasinternational.com.bd";
+        var custom = await GetCustomizationAsync();
+        var baseUrl = custom?.PublicWebsiteUrl ?? config["PublicBaseUrl"]?.TrimEnd('/') ?? "https://jasinternational.com.bd";
+        var storeName = custom?.StoreName ?? "JAS International";
         var customerName = order.DeliveryAddress?.CustomerName ?? "Valued Customer";
-        var subject = $"[JAS International] Payment Verified for Order #{order.Id} (Ref: {order.PaymentReferenceCode})";
+        var subject = $"[{storeName}] Payment Verified for Order #{order.Id} (Ref: {order.PaymentReferenceCode})";
 
         var sb = new StringBuilder();
         sb.Append("<div style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;'>");
 
         // Header
         sb.Append("<div style='background:linear-gradient(135deg,#059669,#0d9488);padding:32px 24px;text-align:center;color:#ffffff;'>");
-        sb.Append("<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>JAS International</h1>");
+        sb.Append($"<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>{WebUtility.HtmlEncode(storeName)}</h1>");
         sb.Append("<p style='margin:8px 0 0;font-size:14px;color:#d1fae5;font-weight:600;text-transform:uppercase;letter-spacing:1px;'>bKash Payment Verified</p>");
         sb.Append("</div>");
 
@@ -399,7 +418,7 @@ public sealed class AccountMailService(
         sb.Append("<div style='margin-top:8px;font-size:12px;color:#15803d;'>Use the order link below to check your current fulfillment status.</div>");
         sb.Append("</div></div>");
 
-        AppendOrderSummaryAndFooter(sb, order, baseUrl);
+        AppendOrderSummaryAndFooter(sb, order, baseUrl, custom);
 
         return await SendHtmlAsync(recipientEmail, subject, sb.ToString());
     }
@@ -413,7 +432,9 @@ public sealed class AccountMailService(
             return false;
         }
 
-        var baseUrl = config["PublicBaseUrl"]?.TrimEnd('/') ?? "https://jasinternational.com.bd";
+        var custom = await GetCustomizationAsync();
+        var baseUrl = custom?.PublicWebsiteUrl ?? config["PublicBaseUrl"]?.TrimEnd('/') ?? "https://jasinternational.com.bd";
+        var storeName = custom?.StoreName ?? "JAS International";
         var customerName = order.DeliveryAddress?.CustomerName ?? "Valued Customer";
 
         string headerGradient;
@@ -427,28 +448,28 @@ public sealed class AccountMailService(
             case OrderStatus.Processing:
                 headerGradient = "linear-gradient(135deg,#4338ca,#6366f1)";
                 badgeText = "Order Confirmed & Preparing";
-                subject = $"[JAS International] Order #{order.Id} Confirmed & In Progress";
+                subject = $"[{storeName}] Order #{order.Id} Confirmed & In Progress";
                 mainHeading = "Your Order is Confirmed!";
                 statusMessage = $"Great news! Your <strong>Order #{order.Id}</strong> has been confirmed by our staff. Our fulfillment team is currently inspecting and packing your gadgets.";
                 break;
             case OrderStatus.InTransit:
                 headerGradient = "linear-gradient(135deg,#d97706,#f59e0b)";
                 badgeText = "Shipped & In Transit";
-                subject = $"[JAS International] Order #{order.Id} Has Been Dispatched!";
+                subject = $"[{storeName}] Order #{order.Id} Has Been Dispatched!";
                 mainHeading = "Your Package is On Its Way!";
                 statusMessage = $"Your package for <strong>Order #{order.Id}</strong> has been handed over to our courier partner. It is now on its way to your destination.";
                 break;
             case OrderStatus.Delivered:
                 headerGradient = "linear-gradient(135deg,#059669,#10b981)";
                 badgeText = "Delivered Successfully";
-                subject = $"[JAS International] Order #{order.Id} Delivered - Thank You!";
+                subject = $"[{storeName}] Order #{order.Id} Delivered - Thank You!";
                 mainHeading = "Your Order Has Been Delivered!";
                 statusMessage = $"Your package for <strong>Order #{order.Id}</strong> has been successfully delivered. We hope you enjoy your new tech! All official warranties are now activated.";
                 break;
             case OrderStatus.Cancelled:
                 headerGradient = "linear-gradient(135deg,#dc2626,#f43f5e)";
                 badgeText = "Order Cancelled";
-                subject = $"[JAS International] Notice: Order #{order.Id} Cancelled";
+                subject = $"[{storeName}] Notice: Order #{order.Id} Cancelled";
                 mainHeading = "Order Cancelled";
                 statusMessage = $"<strong>Order #{order.Id}</strong> has been cancelled. If you have any questions or require a refund of an advance payment, please reach out to our customer support.";
                 break;
@@ -461,7 +482,7 @@ public sealed class AccountMailService(
 
         // Header
         sb.Append($"<div style='background:{headerGradient};padding:32px 24px;text-align:center;color:#ffffff;'>");
-        sb.Append("<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>JAS International</h1>");
+        sb.Append($"<h1 style='margin:0;font-size:24px;font-weight:800;letter-spacing:-0.5px;'>{WebUtility.HtmlEncode(storeName)}</h1>");
         sb.Append($"<p style='margin:8px 0 0;font-size:13px;color:#ffffff;font-weight:600;text-transform:uppercase;letter-spacing:1px;opacity:0.9;'>{badgeText}</p>");
         sb.Append("</div>");
 
@@ -471,13 +492,17 @@ public sealed class AccountMailService(
         sb.Append($"<h2 style='margin:0 0 12px;font-size:18px;color:#0f172a;font-weight:700;'>{mainHeading}</h2>");
         sb.Append($"<p style='margin:0 0 20px;'>{statusMessage}</p>");
 
-        AppendOrderSummaryAndFooter(sb, order, baseUrl);
+        AppendOrderSummaryAndFooter(sb, order, baseUrl, custom);
 
         return await SendHtmlAsync(recipientEmail, subject, sb.ToString());
     }
 
-    private void AppendOrderSummaryAndFooter(StringBuilder sb, Order order, string baseUrl)
+    private void AppendOrderSummaryAndFooter(StringBuilder sb, Order order, string baseUrl, ResolvedAppCustomization? custom)
     {
+        var storeName = custom?.StoreName ?? "JAS International";
+        var showroom = custom?.ShowroomAddressLine1 ?? "Khulna Shopping Complex, 3rd Floor";
+        var hotline = custom?.SupportHotline ?? "01711465078";
+        var supportEmail = custom?.SupportEmail ?? "info@jasinternational.com.bd";
         // Items Table
         sb.Append("<h3 style='margin:24px 0 12px;font-size:15px;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:8px;'>Order Summary</h3>");
         sb.Append("<table style='width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;'>");
@@ -523,8 +548,8 @@ public sealed class AccountMailService(
 
         // Footer
         sb.Append("<div style='background:#f8fafc;padding:20px;text-align:center;font-size:11px;color:#94a3b8;border-top:1px solid #e2e8f0;'>");
-        sb.Append("<p style='margin:0 0 4px;'><strong>JAS International</strong> &bull; Authentic Tech Gadgets &bull; Official Warranty</p>");
-        sb.Append("<p style='margin:0;'>Khulna Showroom: Shopping Complex 3rd Floor &bull; Hotline: 01711465078 &bull; Email: info@jasinternational.com.bd</p>");
+        sb.Append($"<p style='margin:0 0 4px;'><strong>{WebUtility.HtmlEncode(storeName)}</strong> &bull; Authentic Tech Gadgets &bull; Official Warranty</p>");
+        sb.Append($"<p style='margin:0;'>{WebUtility.HtmlEncode(showroom)} &bull; Hotline: {WebUtility.HtmlEncode(hotline)} &bull; Email: {WebUtility.HtmlEncode(supportEmail)}</p>");
         sb.Append("</div>");
         sb.Append("</div>");
     }

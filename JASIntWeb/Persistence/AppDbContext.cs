@@ -64,6 +64,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             (a, b) => JsonSerializer.Serialize(a, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(b, (JsonSerializerOptions?)null),
             rules => JsonSerializer.Serialize(rules, (JsonSerializerOptions?)null).GetHashCode(),
             rules => JsonSerializer.Deserialize<List<DeliveryRateRule>>(JsonSerializer.Serialize(rules, (JsonSerializerOptions?)null), (JsonSerializerOptions?)null)!));
+        var appCustomization = builder.Entity<DeliverySettings>().Property(s => s.Customization)
+            .HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(
+                c => JsonSerializer.Serialize(c, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<AppCustomization>(json, (JsonSerializerOptions?)null) ?? new());
+        appCustomization.Metadata.SetValueComparer(new ValueComparer<AppCustomization>(
+            (a, b) => JsonSerializer.Serialize(a, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(b, (JsonSerializerOptions?)null),
+            c => JsonSerializer.Serialize(c, (JsonSerializerOptions?)null).GetHashCode(),
+            c => JsonSerializer.Deserialize<AppCustomization>(JsonSerializer.Serialize(c, (JsonSerializerOptions?)null), (JsonSerializerOptions?)null)!));
         builder.Entity<ProductEditorReceipt>(e => { e.HasKey(r => new { r.ActorId, r.OperationId }); e.Property(r => r.ResultJson).HasColumnType("jsonb"); });
         builder.Entity<InventoryItem>().Property(i => i.Version).IsRowVersion();
         builder.Entity<ProductVariant>().Property(v => v.NormalizedSku).HasComputedColumnSql("upper(btrim(\"SKU\"))", stored: true);

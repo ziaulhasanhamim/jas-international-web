@@ -1,3 +1,14 @@
+@inject AppCustomizationService CustomizationSvc
+@{
+    var shortName = appConfig?.StoreShortName ?? AppCustomizationService.DefaultStoreShortName;
+    var storeName = appConfig?.StoreName ?? AppCustomizationService.DefaultStoreName;
+    var waDigits = appConfig?.WhatsAppDigits ?? AppCustomizationService.DefaultWhatsAppNumber;
+    var hotline = appConfig?.SupportHotline ?? AppCustomizationService.DefaultSupportHotline;
+    var hotlineHref = appConfig?.HotlineHref ?? $"tel:{hotline}";
+    var hours = appConfig?.ShowroomHours ?? AppCustomizationService.DefaultShowroomHours;
+    var email = appConfig?.SupportEmail ?? AppCustomizationService.DefaultSupportEmail;
+    var addr1 = appConfig?.ShowroomAddressLine1 ?? AppCustomizationService.DefaultShowroomAddressLine1;
+}
 <details id="jas-floating-support" class="floating-support-widget group fixed right-3 sm:right-6 z-40 flex flex-col items-end transition-[bottom] duration-200 motion-reduce:transition-none">
     <!-- Popover Menu -->
     <div class="mb-3 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-5 shadow-2xl border border-slate-200 ring-1 ring-slate-900/5 animate-in fade-in slide-in-from-bottom-3 duration-200">
@@ -9,7 +20,7 @@
                     <span class="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-white"></span>
                 </div>
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900">JAS Support</h3>
+                    <h3 class="text-sm font-bold text-slate-900">@shortName Support</h3>
                     <p class="text-[11px] font-medium text-emerald-600 flex items-center gap-1">
                         <span class="size-1.5 rounded-full bg-emerald-500"></span>
                         Online &bull; Instant Help
@@ -22,7 +33,7 @@
         <div class="space-y-2">
             <!-- WhatsApp Option -->
             <a
-                href="https://wa.me/8801711465078?text=Hello%20JAS%20International%2C%20I%20have%20an%20inquiry%20regarding%20products%20and%20orders."
+                href="https://wa.me/@(waDigits)?text=@Uri.EscapeDataString($"Hello {storeName}, I have an inquiry regarding products and orders.")"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 hover:bg-emerald-100/70 transition group"
@@ -43,7 +54,7 @@
 
             <!-- Phone Hotline Option -->
             <a
-                href="tel:01711465078"
+                href="@hotlineHref"
                 class="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 hover:bg-slate-100 transition group"
             >
                 <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white font-bold shadow-xs">
@@ -51,13 +62,13 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <h4 class="text-xs font-bold text-slate-900">Direct Sales Hotline</h4>
-                    <p class="text-[11px] font-mono text-slate-600">01711465078 &bull; 10 AM – 9 PM</p>
+                    <p class="text-[11px] font-mono text-slate-600">@hotline &bull; @hours</p>
                 </div>
             </a>
 
             <!-- Official Email Option -->
             <a
-                href="mailto:info@jasinternational.com.bd"
+                href="mailto:@email"
                 class="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 hover:bg-slate-100 transition group"
             >
                 <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white font-bold shadow-xs">
@@ -65,7 +76,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <h4 class="text-xs font-bold text-slate-900">Official Email</h4>
-                    <p class="text-[11px] font-mono text-slate-600 truncate">info@jasinternational.com.bd</p>
+                    <p class="text-[11px] font-mono text-slate-600 truncate">@email</p>
                 </div>
             </a>
 
@@ -79,7 +90,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <h4 class="text-xs font-bold text-slate-900">Khulna Showroom</h4>
-                    <p class="text-[11px] text-slate-500 truncate">Khulna Shopping Complex, 3rd Floor</p>
+                    <p class="text-[11px] text-slate-500 truncate">@addr1</p>
                 </div>
             </a>
         </div>
@@ -105,3 +116,8 @@
         </span>
     </summary>
 </details>
+
+@code {
+    private ResolvedAppCustomization? appConfig;
+    protected override async Task OnInitializedAsync() => appConfig = await CustomizationSvc.GetAsync();
+}

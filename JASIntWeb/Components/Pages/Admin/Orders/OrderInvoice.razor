@@ -1,6 +1,6 @@
 @page "/admin/orders/{Id:int}/invoice"
 @inject IServiceScopeFactory ScopeFactory
-@inject IConfiguration Config
+@inject AppCustomizationService CustomizationSvc
 
 <PageTitle>Invoice #@Id · JAS International</PageTitle>
 
@@ -69,6 +69,7 @@ else
 }
 else
 {
+    var cfg = appConfig!;
     var isThermal = normalizedFormat == "thermal";
     var barcodeSvg = Code128Barcode.RenderSvg(bill.BarcodeLabel);
 
@@ -76,19 +77,19 @@ else
     <article id="invoice-a4-sheet" class="invoice-sheet rounded-xl p-8 sm:p-10 border border-slate-200 relative @(isThermal ? "hidden" : "block")">
         <div class="invoice-header flex flex-col sm:flex-row justify-between items-start gap-4">
             <div class="flex items-center gap-3.5">
-                <img src="/jas-logo.png" alt="JAS International logo" class="h-14 w-14 rounded-xl object-contain shrink-0" width="56" height="56" />
+                <img src="@cfg.StoreLogoUrl" alt="@cfg.StoreName logo" class="h-14 w-14 rounded-xl object-contain shrink-0" width="56" height="56" />
                 <div>
-                    <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase font-sans leading-none">JAS International</h2>
-                    <p class="text-xs font-bold text-sky-600 tracking-wide mt-1">@StoreWebsite</p>
+                    <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase font-sans leading-none">@cfg.StoreName</h2>
+                    <p class="text-xs font-bold text-sky-600 tracking-wide mt-1">@cfg.InvoiceSubtitle</p>
                 </div>
             </div>
 
             <div class="text-left sm:text-right text-xs leading-relaxed text-slate-600">
-                <strong class="text-sm font-bold text-slate-900 block">JAS International</strong>
-                <p>Khulna Shopping Complex, 3rd Floor, Dakbangla</p>
-                <p>Khulna 9100, Bangladesh</p>
-                <p class="font-bold text-slate-800">Phone: @StorePhone</p>
-                <p class="text-sky-600 font-medium">@StoreEmail</p>
+                <strong class="text-sm font-bold text-slate-900 block">@cfg.StoreName</strong>
+                <p>@cfg.ShowroomAddressLine1</p>
+                <p>@cfg.ShowroomAddressLine2</p>
+                <p class="font-bold text-slate-800">Phone: @cfg.SupportHotline</p>
+                <p class="text-sky-600 font-medium">@cfg.SupportEmail</p>
             </div>
         </div>
 
@@ -180,20 +181,24 @@ else
                             <td class="py-1.5 text-left uppercase text-slate-800 font-bold">INVOICE TOTAL</td>
                             <td class="py-1.5 text-right font-mono font-bold text-slate-900 tabular-nums">@bill.GrandTotal.ToString("N2")</td>
                         </tr>
-                        @if (bill.TotalPaid > 0m || bill.PaymentLines.Count > 0)
+                        @if (bill.TotalPaid > 0m || (cfg.ShowPaymentBreakdownInBill && bill.PaymentLines.Count > 0))
                         {
-                            <tr class="@(bill.PaymentLines.Count > 0 ? "" : "border-b border-slate-200")">
+                            var showSubLines = cfg.ShowPaymentBreakdownInBill && bill.PaymentLines.Count > 0;
+                            <tr class="@(showSubLines ? "" : "border-b border-slate-200")">
                                 <td class="pt-1.5 pb-1 text-left uppercase text-slate-700 font-semibold">PAYMENT</td>
                                 <td class="pt-1.5 pb-1 text-right font-mono font-bold text-slate-900 tabular-nums">@bill.TotalPaid.ToString("N2")</td>
                             </tr>
-                            @for (var i = 0; i < bill.PaymentLines.Count; i++)
+                            @if (showSubLines)
                             {
-                                var pay = bill.PaymentLines[i];
-                                var isLast = i == bill.PaymentLines.Count - 1;
-                                <tr class="@(isLast ? "border-b border-slate-200" : "") text-slate-500 text-[11px]">
-                                    <td class="pb-1 pt-0.5 text-left pl-4">&#8627; @pay.Label</td>
-                                    <td class="pb-1 pt-0.5 text-right font-mono tabular-nums text-slate-500">@pay.Amount.ToString("N2")</td>
-                                </tr>
+                                @for (var i = 0; i < bill.PaymentLines.Count; i++)
+                                {
+                                    var pay = bill.PaymentLines[i];
+                                    var isLast = i == bill.PaymentLines.Count - 1;
+                                    <tr class="@(isLast ? "border-b border-slate-200" : "") text-slate-500 text-[11px]">
+                                        <td class="pb-1 pt-0.5 text-left pl-4">&#8627; @pay.Label</td>
+                                        <td class="pb-1 pt-0.5 text-right font-mono tabular-nums text-slate-500">@pay.Amount.ToString("N2")</td>
+                                    </tr>
+                                }
                             }
                         }
                     </tbody>
@@ -226,20 +231,23 @@ else
                 <div>
                     <h4 class="text-2xl sm:text-3xl font-light text-slate-800 tracking-tight font-sans">Thank you!</h4>
                     <p class="mt-3 text-[10px] text-slate-400 max-w-md leading-relaxed">
-                        7-day replacement &amp; official brand warranty support. Order Token: @bill.ShortToken. For assistance contact @StorePhone or @StoreEmail.
+                        @cfg.InvoiceFooterNote Order Token: @bill.ShortToken. For assistance contact @cfg.SupportHotline or @cfg.SupportEmail.
                     </p>
                 </div>
 
-                <div class="flex items-end gap-10 shrink-0">
-                    <div class="text-center">
-                        <div class="w-36 border-t border-slate-400"></div>
-                        <span class="text-[10px] font-medium text-slate-500 uppercase tracking-wider block mt-1.5">Customer Signature</span>
+                @if (cfg.ShowSignaturesOnA4Bill)
+                {
+                    <div class="flex items-end gap-10 shrink-0">
+                        <div class="text-center">
+                            <div class="w-36 border-t border-slate-400"></div>
+                            <span class="text-[10px] font-medium text-slate-500 uppercase tracking-wider block mt-1.5">Customer Signature</span>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-36 border-t border-slate-400"></div>
+                            <span class="text-[10px] font-medium text-slate-500 uppercase tracking-wider block mt-1.5">Authorized Seal &amp; Signature</span>
+                        </div>
                     </div>
-                    <div class="text-center">
-                        <div class="w-36 border-t border-slate-400"></div>
-                        <span class="text-[10px] font-medium text-slate-500 uppercase tracking-wider block mt-1.5">Authorized Seal &amp; Signature</span>
-                    </div>
-                </div>
+                }
             </div>
         </div>
     </article>
@@ -248,13 +256,13 @@ else
     <article id="invoice-thermal-sheet" class="thermal-sheet rounded-xl p-5 border border-slate-200 relative @(isThermal ? "block" : "hidden")">
         <div class="text-center pb-2">
             <div class="flex items-center justify-center gap-2 mb-1">
-                <img src="/jas-logo.png" alt="JAS International logo" class="h-8 w-8 rounded-lg object-contain shrink-0" width="32" height="32" />
-                <span class="text-lg font-black tracking-tight uppercase">JAS International</span>
+                <img src="@cfg.StoreLogoUrl" alt="@cfg.StoreName logo" class="h-8 w-8 rounded-lg object-contain shrink-0" width="32" height="32" />
+                <span class="text-lg font-black tracking-tight uppercase">@cfg.StoreName</span>
             </div>
-            <p class="text-[11px] font-semibold leading-tight text-sky-700">@StoreWebsite</p>
-            <p class="text-xs leading-tight">Khulna Shopping Complex, 3rd Floor, Dakbangla, Khulna 9100</p>
-            <p class="text-xs leading-tight font-semibold">Phone: @StorePhone</p>
-            <p class="text-[11px] leading-tight text-slate-600">@StoreEmail</p>
+            <p class="text-[11px] font-semibold leading-tight text-sky-700">@cfg.InvoiceSubtitle</p>
+            <p class="text-xs leading-tight">@cfg.ShowroomAddressLine1, @cfg.ShowroomAddressLine2</p>
+            <p class="text-xs leading-tight font-semibold">Phone: @cfg.SupportHotline</p>
+            <p class="text-[11px] leading-tight text-slate-600">@cfg.SupportEmail</p>
             <h3 class="mt-2 text-xs font-bold uppercase tracking-wide">Mini Invoice</h3>
             <div class="my-1 border-b border-dashed border-neutral-400"></div>
             <div class="text-[11px] space-y-0.5">
@@ -312,18 +320,21 @@ else
                 <span>Invoice Total</span>
                 <span class="font-mono tabular-nums">@bill.GrandTotal.ToString("N2")</span>
             </div>
-            @if (bill.TotalPaid > 0m || bill.PaymentLines.Count > 0)
+            @if (bill.TotalPaid > 0m || (cfg.ShowPaymentBreakdownInBill && bill.PaymentLines.Count > 0))
             {
                 <div class="flex justify-between items-center text-xs font-semibold">
                     <span>Paid</span>
                     <span class="font-mono tabular-nums">@bill.TotalPaid.ToString("N2")</span>
                 </div>
-                @foreach (var pay in bill.PaymentLines)
+                @if (cfg.ShowPaymentBreakdownInBill)
                 {
-                    <div class="flex justify-between items-center text-[11px] text-neutral-500 pl-3">
-                        <span>&#8627; @pay.Label</span>
-                        <span class="font-mono tabular-nums">@pay.Amount.ToString("N2")</span>
-                    </div>
+                    @foreach (var pay in bill.PaymentLines)
+                    {
+                        <div class="flex justify-between items-center text-[11px] text-neutral-500 pl-3">
+                            <span>&#8627; @pay.Label</span>
+                            <span class="font-mono tabular-nums">@pay.Amount.ToString("N2")</span>
+                        </div>
+                    }
                 }
             }
 
@@ -347,7 +358,7 @@ else
         </div>
 
         <div class="mt-4 text-center text-[10px] leading-tight text-neutral-600">
-            7-day replacement &amp; official warranty support. Contact @StorePhone or @StoreEmail.
+            @cfg.InvoiceFooterNote Contact @cfg.SupportHotline or @cfg.SupportEmail.
         </div>
 
         <div class="mt-3 flex flex-col items-center justify-center">
@@ -368,17 +379,12 @@ else
 
     private Order? order;
     private OrderBillSummary? bill;
+    private ResolvedAppCustomization? appConfig;
     private string normalizedFormat = "a4";
-
-    private string StorePhone => Config["Contact:Hotline"] ?? "01711465078";
-    private string StoreEmail => Config["Contact:Email"] ?? "info@jasinternational.com.bd";
-    private string StoreWebsite =>
-        Uri.TryCreate(Config["PublicBaseUrl"], UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host)
-            ? uri.Host
-            : "www.jasinternational.com.bd";
 
     protected override async Task OnParametersSetAsync()
     {
+        appConfig = await CustomizationSvc.GetAsync();
         normalizedFormat = (FormatQuery ?? "a4").Trim().ToLowerInvariant() switch
         {
             "thermal" or "thermal80" or "pos" or "80mm" => "thermal",

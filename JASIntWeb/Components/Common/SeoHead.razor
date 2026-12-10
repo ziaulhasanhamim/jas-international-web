@@ -1,24 +1,25 @@
 @using JASIntWeb.Services
 @using JASIntWeb.Services.Seo
 @inject ISeoService Seo
-@inject DeliverySettingsService DeliverySettingsSvc
-@inject IConfiguration Config
+@inject AppCustomizationService CustomizationSvc
 
 @{
-    var cleanTitle = string.IsNullOrWhiteSpace(Title) ? "JAS International - One Stop Tech Shop" : Title.Trim();
+    var storeName = appConfig?.StoreName ?? AppCustomizationService.DefaultStoreName;
+    var tagline = appConfig?.StoreTagline ?? AppCustomizationService.DefaultStoreTagline;
+    var defaultOg = appConfig?.DefaultOgImageUrl ?? AppCustomizationService.DefaultOgImageUrlValue;
+    var cleanTitle = string.IsNullOrWhiteSpace(Title) ? $"{storeName} - {tagline}" : Title.Trim();
     var cleanDesc = Seo.SanitizeDescription(Description);
     var canonicalUrl = Seo.BuildCanonicalUrl(CanonicalPath ?? "/");
     var hasCustomImage = !string.IsNullOrWhiteSpace(OgImage);
-    var ogImageUrl = Seo.BuildAbsoluteUrl(hasCustomImage ? OgImage! : "/jas-og-card.png");
-    var imageAlt = !string.IsNullOrWhiteSpace(OgImageAlt) ? OgImageAlt.Trim() : $"JAS International — {cleanTitle}";
+    var ogImageUrl = Seo.BuildAbsoluteUrl(hasCustomImage ? OgImage! : defaultOg);
+    var imageAlt = !string.IsNullOrWhiteSpace(OgImageAlt) ? OgImageAlt.Trim() : $"{storeName} — {cleanTitle}";
     var robotsDirective = string.IsNullOrWhiteSpace(Robots) ? "index,follow" : Robots.Trim();
     var imageWidth = OgImageWidth ?? (hasCustomImage ? (OgType == "product" ? 1000 : 1200) : 1200);
     var imageHeight = OgImageHeight ?? (hasCustomImage ? (OgType == "product" ? 1000 : 630) : 630);
 
-
-    var gscVerification = !string.IsNullOrWhiteSpace(Config["Seo:GoogleSiteVerification"]) ? Config["Seo:GoogleSiteVerification"] : settings.GoogleSearchConsoleVerification;
-    var metaDomainVerification = !string.IsNullOrWhiteSpace(Config["Seo:FacebookDomainVerification"]) ? Config["Seo:FacebookDomainVerification"] : settings.FacebookDomainVerification;
-    var fbAppId = Config["Seo:FbAppId"];
+    var gscVerification = appConfig?.GoogleSiteVerification;
+    var metaDomainVerification = appConfig?.FacebookDomainVerification;
+    var fbAppId = appConfig?.FacebookAppId;
 }
 
 <PageTitle>@cleanTitle</PageTitle>
@@ -29,7 +30,7 @@
     <link rel="canonical" href="@canonicalUrl" />
 
     <!-- Open Graph Metadata -->
-    <meta property="og:site_name" content="JAS International" />
+    <meta property="og:site_name" content="@storeName" />
     <meta property="og:url" content="@canonicalUrl" />
     <meta property="og:type" content="@(string.IsNullOrWhiteSpace(OgType) ? "website" : OgType)" />
     <meta property="og:title" content="@cleanTitle" />
@@ -120,8 +121,8 @@
 </HeadContent>
 
 @code {
-    private JASIntWeb.Persistence.Entities.DeliverySettings settings = new();
-    protected override async Task OnInitializedAsync() => settings = await DeliverySettingsSvc.GetSettingsAsync();
+    private ResolvedAppCustomization? appConfig;
+    protected override async Task OnInitializedAsync() => appConfig = await CustomizationSvc.GetAsync();
 
     [Parameter] public string? Title { get; set; }
     [Parameter] public string? Description { get; set; }

@@ -1,3 +1,9 @@
+@inject AppCustomizationService CustomizationSvc
+@{
+    var addr1 = appConfig?.ShowroomAddressLine1 ?? AppCustomizationService.DefaultShowroomAddressLine1;
+    var hotline = appConfig?.SupportHotline ?? AppCustomizationService.DefaultSupportHotline;
+    var hotlineHref = appConfig?.HotlineHref ?? $"tel:{hotline}";
+}
 @* Khulna physical showroom callout banner (clean flat matte dark surface, zero gradients) *@
 <section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
     <div class="rounded-2xl bg-[#16181d] border border-slate-800 p-7 sm:p-10 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
@@ -5,7 +11,7 @@
             <div class="flex flex-wrap items-center gap-2.5 mb-4">
                 <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200">
                     <Icon Name="map-pin" Class="size-3.5 text-blue-400" />
-                    <span>Khulna Shopping Complex, 3rd Floor</span>
+                    <span>@addr1</span>
                 </span>
             </div>
             <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white mb-2.5">
@@ -19,9 +25,14 @@
             <a href="/contact" class="inline-flex items-center justify-center rounded-xl bg-white px-5 py-3 text-xs sm:text-sm font-bold text-slate-950 hover:bg-slate-100 active:scale-[0.98] transition-[background-color,transform] motion-reduce:transition-none">
                 Hours &amp; directions
             </a>
-            <a href="tel:01711465078" class="inline-flex items-center justify-center rounded-xl border border-white/15 bg-transparent px-5 py-3 text-xs sm:text-sm font-semibold text-white hover:bg-white/[0.08] active:scale-[0.98] transition-[background-color,transform] motion-reduce:transition-none">
-                Call 01711465078
+            <a href="@hotlineHref" class="inline-flex items-center justify-center rounded-xl border border-white/15 bg-transparent px-5 py-3 text-xs sm:text-sm font-semibold text-white hover:bg-white/[0.08] active:scale-[0.98] transition-[background-color,transform] motion-reduce:transition-none">
+                Call @hotline
             </a>
         </div>
     </div>
 </section>
+
+@code {
+    private ResolvedAppCustomization? appConfig;
+    protected override async Task OnInitializedAsync() => appConfig = await CustomizationSvc.GetAsync();
+}

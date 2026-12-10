@@ -261,6 +261,7 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddScoped<StockNotificationService>();
         builder.Services.AddHostedService<StockNotificationWorker>();
         builder.Services.AddScoped<DeliverySettingsService>();
+        builder.Services.AddSingleton<AppCustomizationService>();
         builder.Services.AddSingleton<ISeoService, SeoService>();
         builder.Services.AddScoped<SitemapService>();
         builder.Services.AddScoped<EmailVerificationService>();

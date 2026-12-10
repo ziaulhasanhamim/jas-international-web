@@ -1630,4 +1630,95 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         await db.SaveChangesAsync();
         await DeliverySettingsService.InvalidateCacheAsync(cache);
     }
+
+    public async Task SaveAppCustomizationAsync(
+        AppCustomization input,
+        string? googleSiteVerification,
+        string? facebookDomainVerification)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        static string? Clean(string? value, int maxLen = 400)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var trimmed = value.Trim();
+            return trimmed.Length > maxLen ? trimmed[..maxLen] : trimmed;
+        }
+
+        var publicUrl = Clean(input.PublicWebsiteUrl, 300);
+        if (publicUrl is not null)
+        {
+            if (!Uri.TryCreate(publicUrl, UriKind.Absolute, out var parsed)
+                || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException("Public website URL must be a valid http or https URL.");
+            }
+            publicUrl = publicUrl.TrimEnd('/');
+        }
+
+        if (input.VisitorRetentionDays is { } days && (days < 7 || days > 365))
+        {
+            throw new InvalidOperationException("Visitor retention days must be between 7 and 365.");
+        }
+
+        var announcementHref = Clean(input.AnnouncementBarHref, 300);
+        if (announcementHref is not null)
+        {
+            var isRelative = announcementHref.StartsWith("/", StringComparison.Ordinal)
+                && !announcementHref.StartsWith("//", StringComparison.Ordinal);
+            var isAbsoluteHttp = Uri.TryCreate(announcementHref, UriKind.Absolute, out var hrefUri)
+                && (hrefUri.Scheme == Uri.UriSchemeHttp || hrefUri.Scheme == Uri.UriSchemeHttps);
+            if (!isRelative && !isAbsoluteHttp)
+            {
+                throw new InvalidOperationException("Announcement link must start with '/' or be a valid http/https URL.");
+            }
+        }
+
+        var normalized = new AppCustomization
+        {
+            StoreName = Clean(input.StoreName, 120),
+            StoreShortName = Clean(input.StoreShortName, 40),
+            EstablishedText = Clean(input.EstablishedText, 40),
+            StoreTagline = Clean(input.StoreTagline, 160),
+            StoreLogoUrl = Clean(input.StoreLogoUrl, 300),
+            PublicWebsiteUrl = publicUrl,
+            SupportHotline = Clean(input.SupportHotline, 40),
+            SupportEmail = Clean(input.SupportEmail, 160),
+            WhatsAppNumber = Clean(input.WhatsAppNumber, 40),
+            MessengerPageId = Clean(input.MessengerPageId, 120),
+            FacebookPageUrl = Clean(input.FacebookPageUrl, 300),
+            ShowroomAddressLine1 = Clean(input.ShowroomAddressLine1, 200),
+            ShowroomAddressLine2 = Clean(input.ShowroomAddressLine2, 200),
+            ShowroomHours = Clean(input.ShowroomHours, 80),
+            ShowPaymentBreakdownInBill = input.ShowPaymentBreakdownInBill,
+            InvoiceHeaderSubtitle = Clean(input.InvoiceHeaderSubtitle, 120),
+            InvoiceFooterNote = Clean(input.InvoiceFooterNote, 400),
+            ShowSignaturesOnA4Bill = input.ShowSignaturesOnA4Bill,
+            AnnouncementBarEnabled = input.AnnouncementBarEnabled,
+            AnnouncementBarText = Clean(input.AnnouncementBarText, 240),
+            AnnouncementBarHref = announcementHref,
+            FacebookAppId = Clean(input.FacebookAppId, 80),
+            DefaultOgImageUrl = Clean(input.DefaultOgImageUrl, 300),
+            VisitorRetentionDays = input.VisitorRetentionDays,
+            MailDisplayName = Clean(input.MailDisplayName, 120),
+            MailReplyToEmail = Clean(input.MailReplyToEmail, 160)
+        };
+
+        var settings = await db.DeliverySettings.FirstOrDefaultAsync();
+        if (settings is null)
+        {
+            settings = new DeliverySettings();
+            db.DeliverySettings.Add(settings);
+        }
+
+        settings.Customization = normalized;
+        settings.WhatsAppNumber = normalized.WhatsAppNumber;
+        settings.MessengerPageId = normalized.MessengerPageId;
+        settings.GoogleSearchConsoleVerification = Clean(googleSiteVerification, 200);
+        settings.FacebookDomainVerification = Clean(facebookDomainVerification, 200);
+        settings.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync();
+        await DeliverySettingsService.InvalidateCacheAsync(cache);
+    }
 }

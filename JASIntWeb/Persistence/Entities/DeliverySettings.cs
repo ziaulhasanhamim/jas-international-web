@@ -40,5 +40,6 @@ public class DeliverySettings : Entity
     public string? MetaAccessToken { get; set; }
     public string? MetaTestEventCode { get; set; }
     public bool MetaTrackingEnabled { get; set; } = true;
+    public AppCustomization Customization { get; set; } = new();
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
