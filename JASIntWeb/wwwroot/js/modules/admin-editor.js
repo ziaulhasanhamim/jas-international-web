@@ -1,6 +1,7 @@
 // Handle admin draft controls and uploads.
 
 import { request } from '../core/api.js';
+import { initAdminNotifications } from './admin-notifications.js';
 
 const dirtyForms = new Set();
 let leaving = false;
@@ -392,6 +393,15 @@ function bindAdminDelegation() {
             document.querySelectorAll('[data-admin-menu]').forEach(button => button.setAttribute('aria-expanded', String(event.target.checked)));
         }
 
+        if (event.target instanceof HTMLInputElement && event.target.hasAttribute('data-select-all-target')) {
+            const selector = event.target.getAttribute('data-select-all-target');
+            if (selector) {
+                document.querySelectorAll(selector).forEach(cb => {
+                    if (cb instanceof HTMLInputElement) cb.checked = event.target.checked;
+                });
+            }
+        }
+
         const autoSubmit = event.target instanceof HTMLElement ? event.target.closest('[data-auto-submit]') : null;
         if (autoSubmit && 'form' in autoSubmit && autoSubmit.form) {
             autoSubmit.form.requestSubmit();
@@ -613,6 +623,7 @@ export function initAdminEditor() {
     syncInvoiceViewMode();
     initUniversalImageUploaders();
     restoreFormDrafts();
+    initAdminNotifications();
 }
 
 function bindLifecycle() {

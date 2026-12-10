@@ -414,4 +414,41 @@ public sealed partial class AdminService
 
         return createdOrder.Id;
     }
+
+    public sealed record BulkOrderUpdateResult(int Succeeded, int Failed, IReadOnlyList<string> Errors);
+
+    public async Task<BulkOrderUpdateResult> BulkUpdateOrderStatusAsync(IReadOnlyList<int> orderIds, OrderStatus targetStatus)
+    {
+        if (orderIds is null || orderIds.Count == 0)
+        {
+            throw new InvalidOperationException("Select at least one order first.");
+        }
+
+        if (targetStatus is not (OrderStatus.Processing or OrderStatus.InTransit or OrderStatus.Delivered))
+        {
+            throw new InvalidOperationException("Bulk actions only support Processing, In Transit, or Delivered.");
+        }
+
+        var succeeded = 0;
+        var errors = new List<string>();
+        foreach (var orderId in orderIds.Where(id => id > 0).Distinct().Take(50))
+        {
+            try
+            {
+                await ChangeOrderAsync(new OrderEditForm
+                {
+                    Id = orderId,
+                    Status = targetStatus.ToString()
+                });
+                succeeded++;
+            }
+            catch (Exception ex)
+            {
+                db.ChangeTracker.Clear();
+                errors.Add($"Order #{orderId}: {ex.Message}");
+            }
+        }
+
+        return new BulkOrderUpdateResult(succeeded, errors.Count, errors);
+    }
 }

@@ -12,6 +12,8 @@
         {
             var segments = Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (segments is ["admin", "orders", "new"]) return "Create Order";
+            if (segments is ["admin", "reports", "intelligence"]) return "Business Intelligence";
+            if (segments is ["admin", "reports", "stock-intelligence"]) return "Stock Intelligence";
             if (segments is ["admin", "customers", _]) return "Customer Details";
             if (segments is ["admin", "users", var userSeg] && int.TryParse(userSeg, out _)) return $"User #{userSeg}";
             var last = segments.LastOrDefault() ?? "Admin";
@@ -27,6 +29,7 @@
             "attributes" => ("/admin/attributes", "Attribute definitions"),
             "customers" => ("/admin/customers", "Customers"),
             "users" => ("/admin/users", "User accounts"),
+            "reports" => ("/admin/reports", "Reports & BI"),
             _ => ($"/admin/{section}", char.ToUpperInvariant(section[0]) + section[1..])
         }
         : null;

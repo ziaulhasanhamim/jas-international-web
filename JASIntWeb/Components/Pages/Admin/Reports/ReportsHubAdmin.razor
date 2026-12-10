@@ -1,0 +1,48 @@
+@page "/admin/reports"
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Reports &amp; Business Intelligence · JAS Admin</PageTitle>
+
+<div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+        <p class="eyebrow">POS-GRADE BUSINESS INTELLIGENCE</p>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Reports &amp; Store Analytics</h1>
+        <p class="text-sm text-slate-500 mt-1">Profit &amp; loss, category/brand margins, stock intelligence, dead stock capital, sales timing, and COD clearing.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/admin/orders/new" class="btn-primary text-xs shadow-xs">
+            <Icon Name="plus" Class="size-4" />
+            Create Order
+        </a>
+        <a href="/admin/analytics" class="btn-secondary text-xs">
+            Sales Trend
+        </a>
+    </div>
+</div>
+
+<section class="mb-8">
+    <div class="mb-4 flex items-center justify-between">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Visual Analytics &amp; Intelligence</h2>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+            <span class="size-1.5 rounded-full bg-indigo-600 animate-pulse"></span>
+            BDT Timezone Synced
+        </span>
+    </div>
+    <div class="grid gap-4 md:grid-cols-2">
+        <HubCard Href="/admin/reports/intelligence?tab=pnl" Title="Profit &amp; loss statement" Hint="Net product sales, COGS, discounts, gross profit, margins &amp; monthly breakdown" IconName="dashboard" Theme="emerald" />
+        <HubCard Href="/admin/reports/intelligence?tab=categories" Title="Category &amp; brand performance" Hint="Department &amp; brand revenue share, profit margin % and tied-up stock cost" IconName="layers" Theme="purple" />
+        <HubCard Href="/admin/reports/intelligence?tab=matrix" Title="Profit margin matrix" Hint="Product portfolio quadrants: Stars, Cash Cows, Opportunities, and Review" IconName="chart" Theme="teal" />
+        <HubCard Href="/admin/reports/stock-intelligence" Title="Stock intelligence &amp; dead stock" Hint="Inventory valuation, 30/60/90d dead stock capital, velocity &amp; reorder quantities" IconName="package" Theme="amber" />
+    </div>
+</section>
+
+<section>
+    <h2 class="mb-4 text-sm font-bold uppercase tracking-wider text-slate-500">Operations, Channels &amp; Clearing</h2>
+    <div class="grid gap-4 md:grid-cols-2">
+        <HubCard Href="/admin/reports/intelligence?tab=timing" Title="Sales timing (peak days &amp; hours)" Hint="Compare order volume, cancellations and sales by weekday &amp; Bangladesh hour" IconName="clock" Theme="blue" />
+        <HubCard Href="/admin/reports/intelligence?tab=cod" Title="COD clearing &amp; order channels" Hint="Courier COD receivables, advance collections and Website vs WhatsApp vs Phone stats" IconName="wallet" Theme="indigo" />
+        <HubCard Href="/admin/inventory?view=movements" Title="Inventory valuation &amp; audit log" Hint="Physical stock value, quick adjustments, and item-by-item stock movements" IconName="box" Theme="amber" />
+        <HubCard Href="/admin/customers" Title="Customer order directory" Hint="Every buyer by name, phone &amp; address (including guests &amp; WhatsApp)" IconName="users" Theme="blue" />
+    </div>
+</section>

@@ -11,7 +11,37 @@
     <div>
         <p class="eyebrow">STOCK &amp; WAREHOUSE OPERATIONS</p>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Inventory &amp; Stock Levels</h1>
-        <p class="text-sm text-slate-500 mt-1">Real-time stock tracking across warehouse, customer order reservations, and automated restock alerts with database QuickGrid.</p>
+        <p class="text-sm text-slate-500 mt-1">Real-time stock valuation, customer reservations, quick restock, and stock movement history.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/admin/reports/stock-intelligence" class="btn-primary text-xs shadow-xs">
+            Stock Intelligence &amp; Dead Stock →
+        </a>
+    </div>
+</div>
+
+<!-- Valuation KPI Strip -->
+<div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Stock Valuation (Cost)</p>
+        <p class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">৳@_valuationCost.ToString("N0")</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">@_totalOnHandUnits on hand · @_totalReservedUnits reserved</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Retail Valuation</p>
+        <p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">৳@_valuationRetail.ToString("N0")</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">Est. gross margin ৳@((_valuationRetail - _valuationCost).ToString("N0"))</p>
+    </div>
+    <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800">Low Stock (1–5 units)</p>
+        <p class="mt-1 text-2xl font-extrabold text-amber-900 tabular-nums">@_totalLow</p>
+        <a href="@FilterUrl("low")" class="text-[11px] font-bold text-amber-800 hover:underline mt-0.5 inline-block">Filter low stock →</a>
+    </div>
+    <div class="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Out of Stock</p>
+        <p class="mt-1 text-2xl font-extrabold text-rose-900 tabular-nums">@_totalOut</p>
+        <a href="@FilterUrl("out")" class="text-[11px] font-bold text-rose-800 hover:underline mt-0.5 inline-block">Filter stockouts →</a>
     </div>
 </div>
 
@@ -35,138 +65,213 @@
     <div class="flex flex-wrap items-center gap-2">
         <a
             href="@FilterUrl("all")"
-            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition @(Filter == "all" ? "bg-slate-900 text-white shadow-xs" : "bg-slate-100 text-slate-600 hover:bg-slate-200")"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition @(!IsMovementsView && ActiveFilter == "all" ? "bg-slate-900 text-white shadow-xs" : "bg-slate-100 text-slate-600 hover:bg-slate-200")"
         >
             All Stock Items (@_totalAll)
         </a>
         <a
             href="@FilterUrl("low")"
-            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 @(Filter == "low" ? "bg-amber-600 text-white shadow-xs" : "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100")"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 @(!IsMovementsView && ActiveFilter == "low" ? "bg-amber-600 text-white shadow-xs" : "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100")"
         >
-            <span class="size-1.5 rounded-full @(Filter == "low" ? "bg-white" : "bg-amber-600")"></span>
+            <span class="size-1.5 rounded-full @(!IsMovementsView && ActiveFilter == "low" ? "bg-white" : "bg-amber-600")"></span>
             ⚠️ Low Stock (≤ 5 units) (@_totalLow)
         </a>
         <a
             href="@FilterUrl("out")"
-            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 @(Filter == "out" ? "bg-rose-600 text-white shadow-xs" : "bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100")"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 @(!IsMovementsView && ActiveFilter == "out" ? "bg-rose-600 text-white shadow-xs" : "bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100")"
         >
-            <span class="size-1.5 rounded-full @(Filter == "out" ? "bg-white" : "bg-rose-600")"></span>
+            <span class="size-1.5 rounded-full @(!IsMovementsView && ActiveFilter == "out" ? "bg-white" : "bg-rose-600")"></span>
             🔴 Out of Stock (@_totalOut)
+        </a>
+        <a
+            href="/admin/inventory?view=movements"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition @(IsMovementsView ? "bg-blue-600 text-white shadow-xs" : "bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100")"
+        >
+            📋 Stock Movement Log
         </a>
     </div>
 
-    <form method="get" data-enhance class="relative w-64">
-        <input type="hidden" name="status" value="@Filter" />
-        <input
-            name="q"
-            value="@Query"
-            class="field pr-9 !py-1.5 text-xs"
-            placeholder="Search product name or SKU..."
-        />
-        <button type="submit" class="absolute right-2 top-2 text-slate-400 hover:text-slate-700">
-            <Icon Name="search" Class="size-3.5" />
-        </button>
-    </form>
+    @if (!IsMovementsView)
+    {
+        <form method="get" data-enhance class="relative w-64">
+            <input type="hidden" name="status" value="@ActiveFilter" />
+            <input
+                name="q"
+                value="@Query"
+                class="field pr-9 !py-1.5 text-xs"
+                placeholder="Search product name or SKU..."
+            />
+            <button type="submit" class="absolute right-2 top-2 text-slate-400 hover:text-slate-700">
+                <Icon Name="search" Class="size-3.5" />
+            </button>
+        </form>
+    }
 </div>
 
-<!-- Inventory QuickGrid (Direct DB Query via EntityFrameworkAdapter) -->
-<form method="post" @formname="inventory-table-action" data-enhance>
-    <AntiforgeryToken />
+@if (IsMovementsView)
+{
     <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
-        <div class="table-scroll">
-            <QuickGrid Items="@inventoryQuery" class="data-table">
-                <PropertyColumn Property="@(i => i.VariantId)" Title="#ID" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center" />
-                <TemplateColumn Title="Product &amp; Variant SKU" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Product &amp; Variant SKU" SortKey="ProductName" /></HeaderTemplate><ChildContent>
-                    <div>
-                        <strong class="text-slate-900 block font-semibold text-xs">@context.ProductName</strong>
-                        <span class="font-mono text-2xs text-slate-400">SKU: @context.Sku</span>
-                    </div>
-                </ChildContent></TemplateColumn>
-
-                <PropertyColumn Property="@(i => i.OnHand)" Title="Physical On Hand" Sortable="false" Align="Align.Center" ><HeaderTemplate><AdminSortHeader Label="Physical On Hand" SortKey="OnHand" /></HeaderTemplate></PropertyColumn>
-
-                <TemplateColumn Title="Reserved for Orders" Align="Align.Center">
-                    @if (context.Reserved > 0)
-                    {
-                        <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-amber-600/20">
-                            @context.Reserved units
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="text-slate-400 text-xs">—</span>
-                    }
-                </TemplateColumn>
-
-                <TemplateColumn Title="Available to Sell" Sortable="false" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Available to Sell" SortKey="Available" /></HeaderTemplate><ChildContent>
-                    @{
-                        var avail = context.OnHand - context.Reserved;
-                    }
-                    @if (avail <= 0)
-                    {
-                        <span class="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-600/20">
-                            <span class="size-1.5 rounded-full bg-rose-500"></span>
-                            Out of Stock (0)
-                        </span>
-                    }
-                    else if (avail <= 5)
-                    {
-                        <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-600/20">
-                            <span class="size-1.5 rounded-full bg-amber-500"></span>
-                            Low Stock (@avail)
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-600/20">
-                            <span class="size-1.5 rounded-full bg-emerald-500"></span>
-                            @avail in stock
-                        </span>
-                    }
-                </ChildContent></TemplateColumn>
-
-                <PropertyColumn Property="@(i => i.Price)" Title="Selling Price" Format="N0" Sortable="false" Align="Align.End" ><HeaderTemplate><AdminSortHeader Label="Selling Price" SortKey="Price" /></HeaderTemplate></PropertyColumn>
-
-                <TemplateColumn Title="Quick Operations" Align="Align.End">
-                    <div class="flex items-center justify-end gap-1.5">
-                        <button
-                            type="submit"
-                            name="QuickRestockId"
-                            value="@context.VariantId"
-                            class="btn-secondary !px-2.5 !py-1 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 cursor-pointer"
-                            title="Instantly add +10 units to physical stock"
-                        >
-                            +10 Restock
-                        </button>
-                        <a href="/admin/inventory/@context.VariantId/edit" class="btn-secondary !px-2.5 !py-1 text-xs">
-                            Adjust
-                        </a>
-                    </div>
-                </TemplateColumn>
-            </QuickGrid>
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Recent Stock Movements</h2>
+                <p class="text-xs text-slate-500">Latest 60 inventory sales, manual restocks, and stock adjustments.</p>
+            </div>
+            <span class="text-xs font-semibold text-slate-500">@_movements.Count records</span>
         </div>
-
-        <div class="p-4 border-t border-slate-200/90 flex items-center justify-between">
-            <AdminPagination Total="totalFiltered" Page="Page" Size="PageSize" />
-        </div>
+        @if (_movements.Count == 0)
+        {
+            <p class="p-10 text-center text-xs text-slate-500">No inventory transactions recorded yet.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date &amp; Time (BDT)</th>
+                            <th>Product &amp; SKU</th>
+                            <th>Type</th>
+                            <th class="text-center">Qty Change</th>
+                            <th>Reference</th>
+                            <th>Note</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in _movements)
+                        {
+                            <tr>
+                                <td class="text-xs text-slate-500 whitespace-nowrap">@BangladeshTime.ToBdt(m.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")</td>
+                                <td>
+                                    <strong class="block text-xs font-semibold text-slate-900">@m.ProductName</strong>
+                                    <span class="font-mono text-[11px] text-slate-400">SKU: @m.Sku</span>
+                                </td>
+                                <td>
+                                    <span class="badge @(m.Type == InventoryTransactionType.Sale ? "badge-blue" : m.Type == InventoryTransactionType.Purchase ? "badge-emerald" : "badge-slate")">@m.Type</span>
+                                </td>
+                                <td class="text-center font-mono text-xs font-extrabold @(m.QuantityChange >= 0 ? "text-emerald-700" : "text-rose-700")">
+                                    @(m.QuantityChange > 0 ? $"+{m.QuantityChange}" : m.QuantityChange.ToString())
+                                </td>
+                                <td class="text-xs">
+                                    @if (m.ReferenceType == "Order" && m.ReferenceId.HasValue)
+                                    {
+                                        <a href="/admin/orders/@m.ReferenceId.Value" class="font-mono font-bold text-blue-600 hover:underline">Order #@m.ReferenceId.Value</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-slate-500">@(m.ReferenceType ?? "—")</span>
+                                    }
+                                </td>
+                                <td class="text-xs text-slate-600">@(m.Note ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
-</form>
+}
+else
+{
+    <!-- Inventory QuickGrid (Direct DB Query via EntityFrameworkAdapter) -->
+    <form method="post" @formname="inventory-table-action" data-enhance>
+        <AntiforgeryToken />
+        <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+            <div class="table-scroll">
+                <QuickGrid Items="@inventoryQuery" class="data-table">
+                    <PropertyColumn Property="@(i => i.VariantId)" Title="#ID" Class="col-id font-mono text-xs text-slate-500 w-16 text-center" Align="Align.Center" />
+                    <TemplateColumn Title="Product &amp; Variant SKU" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Product &amp; Variant SKU" SortKey="ProductName" /></HeaderTemplate><ChildContent>
+                        <div>
+                            <strong class="text-slate-900 block font-semibold text-xs">@context.ProductName</strong>
+                            <span class="font-mono text-2xs text-slate-400">SKU: @context.Sku</span>
+                        </div>
+                    </ChildContent></TemplateColumn>
+
+                    <PropertyColumn Property="@(i => i.OnHand)" Title="Physical On Hand" Sortable="false" Align="Align.Center" ><HeaderTemplate><AdminSortHeader Label="Physical On Hand" SortKey="OnHand" /></HeaderTemplate></PropertyColumn>
+
+                    <TemplateColumn Title="Reserved for Orders" Align="Align.Center">
+                        @if (context.Reserved > 0)
+                        {
+                            <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-amber-600/20">
+                                @context.Reserved units
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-slate-400 text-xs">—</span>
+                        }
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Available to Sell" Sortable="false" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Available to Sell" SortKey="Available" /></HeaderTemplate><ChildContent>
+                        @{
+                            var avail = context.OnHand - context.Reserved;
+                        }
+                        @if (avail <= 0)
+                        {
+                            <span class="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-600/20">
+                                <span class="size-1.5 rounded-full bg-rose-500"></span>
+                                Out of Stock (0)
+                            </span>
+                        }
+                        else if (avail <= 5)
+                        {
+                            <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-600/20">
+                                <span class="size-1.5 rounded-full bg-amber-500"></span>
+                                Low Stock (@avail)
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-600/20">
+                                <span class="size-1.5 rounded-full bg-emerald-500"></span>
+                                @avail in stock
+                            </span>
+                        }
+                    </ChildContent></TemplateColumn>
+
+                    <PropertyColumn Property="@(i => i.Price)" Title="Selling Price" Format="N0" Sortable="false" Align="Align.End" ><HeaderTemplate><AdminSortHeader Label="Selling Price" SortKey="Price" /></HeaderTemplate></PropertyColumn>
+
+                    <TemplateColumn Title="Quick Operations" Align="Align.End">
+                        <div class="flex items-center justify-end gap-1.5">
+                            <button
+                                type="submit"
+                                name="QuickRestockId"
+                                value="@context.VariantId"
+                                class="btn-secondary !px-2.5 !py-1 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 cursor-pointer"
+                                title="Instantly add +10 units to physical stock"
+                            >
+                                +10 Restock
+                            </button>
+                            <a href="/admin/inventory/@context.VariantId/edit" class="btn-secondary !px-2.5 !py-1 text-xs">
+                                Adjust
+                            </a>
+                        </div>
+                    </TemplateColumn>
+                </QuickGrid>
+            </div>
+
+            <div class="p-4 border-t border-slate-200/90 flex items-center justify-between">
+                <AdminPagination Total="totalFiltered" Page="Page" Size="PageSize" />
+            </div>
+        </div>
+    </form>
+}
 
 @code {
-    [SupplyParameterFromQuery(Name = "status")]
-    public string Filter { get; set; } = "all";
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
+    [SupplyParameterFromQuery(Name = "filter")] public string? FilterAlias { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int Page { get; set; } = 1;
+    [SupplyParameterFromQuery(Name = "toast")] public string? ToastNotice { get; set; }
 
-    [SupplyParameterFromQuery(Name = "q")]
-    public string? Query { get; set; }
+    [SupplyParameterFromForm(FormName = "inventory-table-action")] public int QuickRestockId { get; set; }
 
-    [SupplyParameterFromQuery(Name = "page")]
-    public int Page { get; set; } = 1;
-
-    [SupplyParameterFromQuery(Name = "toast")]
-    public string? ToastNotice { get; set; }
-
-    [SupplyParameterFromForm(FormName = "inventory-table-action")]
-    public int QuickRestockId { get; set; }
+    private bool IsMovementsView => string.Equals(View, "movements", StringComparison.OrdinalIgnoreCase);
+    private string ActiveFilter => (StatusParam ?? FilterAlias ?? "all").Trim().ToLowerInvariant() switch
+    {
+        "low" or "out" => (StatusParam ?? FilterAlias)!.Trim().ToLowerInvariant(),
+        _ => "all"
+    };
 
     public record AdminVariantRow(
         int VariantId,
@@ -180,7 +285,18 @@
         bool IsDefault
     );
 
+    private sealed record MovementRow(
+        DateTimeOffset CreatedAt,
+        string ProductName,
+        string Sku,
+        InventoryTransactionType Type,
+        int QuantityChange,
+        string? ReferenceType,
+        int? ReferenceId,
+        string? Note);
+
     private IQueryable<AdminVariantRow>? inventoryQuery;
+    private List<MovementRow> _movements = [];
     private const int PageSize = 20;
     private int totalFiltered;
 
@@ -188,6 +304,10 @@
     private int _totalAll;
     private int _totalLow;
     private int _totalOut;
+    private int _totalOnHandUnits;
+    private int _totalReservedUnits;
+    private decimal _valuationCost;
+    private decimal _valuationRetail;
 
     private string FilterUrl(string filter)
     {
@@ -216,7 +336,7 @@
 
                 await Db.SaveChangesAsync();
                 await Catalog.InvalidateProductCacheAsync();
-                var targetUrl = FilterUrl(Filter);
+                var targetUrl = FilterUrl(ActiveFilter);
                 var sep = targetUrl.Contains('?') ? "&" : "?";
                 Nav.NavigateTo($"{targetUrl}{sep}toast=restocked");
                 return;
@@ -226,26 +346,62 @@
         if (ToastNotice == "restocked") _toast = "Inventory successfully adjusted (+10 units).";
         else if (!string.IsNullOrWhiteSpace(ToastNotice)) _toast = ToastNotice;
 
-        await LoadCountsAsync();
-        await LoadRowsAsync();
+        await LoadCountsAndValuationAsync();
+
+        if (IsMovementsView)
+        {
+            _movements = await Db.InventoryTransactions.AsNoTracking()
+                .OrderByDescending(t => t.Id)
+                .Take(60)
+                .Select(t => new MovementRow(
+                    t.CreatedAt,
+                    t.ProductVariant != null && t.ProductVariant.Product != null ? t.ProductVariant.Product.Name : "Product",
+                    t.ProductVariant != null ? t.ProductVariant.SKU : $"V{t.ProductVariantId}",
+                    t.Type,
+                    t.QuantityChange,
+                    t.ReferenceType,
+                    t.ReferenceId,
+                    t.Note))
+                .ToListAsync();
+        }
+        else
+        {
+            await LoadRowsAsync();
+        }
     }
 
-    private async Task LoadCountsAsync()
+    private async Task LoadCountsAndValuationAsync()
     {
-        _totalAll = await Db.InventoryItems.CountAsync(i => !i.ProductVariant!.IsDeleted);
-        _totalLow = await Db.InventoryItems.CountAsync(i => !i.ProductVariant!.IsDeleted && i.QuantityOnHand - i.QuantityReserved <= 5 && i.QuantityOnHand - i.QuantityReserved > 0);
-        _totalOut = await Db.InventoryItems.CountAsync(i => !i.ProductVariant!.IsDeleted && i.QuantityOnHand - i.QuantityReserved <= 0);
+        var active = await Db.InventoryItems.AsNoTracking()
+            .Where(i => i.ProductVariant != null && !i.ProductVariant.IsDeleted
+                && i.ProductVariant.Product != null && !i.ProductVariant.Product.IsDeleted)
+            .Select(i => new
+            {
+                i.QuantityOnHand,
+                i.QuantityReserved,
+                CostPrice = i.ProductVariant!.CostPrice,
+                SellingPrice = i.ProductVariant.SellingPrice
+            })
+            .ToListAsync();
+
+        _totalAll = active.Count;
+        _totalLow = active.Count(i => (i.QuantityOnHand - i.QuantityReserved) is > 0 and <= 5);
+        _totalOut = active.Count(i => (i.QuantityOnHand - i.QuantityReserved) <= 0);
+        _totalOnHandUnits = active.Sum(i => Math.Max(0, i.QuantityOnHand));
+        _totalReservedUnits = active.Sum(i => Math.Max(0, i.QuantityReserved));
+        _valuationCost = active.Sum(i => Math.Max(0, i.QuantityOnHand) * i.CostPrice);
+        _valuationRetail = active.Sum(i => Math.Max(0, i.QuantityOnHand) * i.SellingPrice);
     }
 
     private async Task LoadRowsAsync()
     {
         var q = Db.InventoryItems.AsNoTracking().Where(i => !i.ProductVariant!.IsDeleted);
 
-        if (Filter == "low")
+        if (ActiveFilter == "low")
         {
             q = q.Where(i => i.QuantityOnHand - i.QuantityReserved <= 5 && i.QuantityOnHand - i.QuantityReserved > 0);
         }
-        else if (Filter == "out")
+        else if (ActiveFilter == "out")
         {
             q = q.Where(i => i.QuantityOnHand - i.QuantityReserved <= 0);
         }

@@ -15,7 +15,7 @@
     private sealed record Link(string Href, string Label);
     private sealed record Group(string Title, string Icon, Link[] Links);
     private static readonly Group[] Groups = [
-        new("Dashboard", "dashboard", [new("/admin", "Overview"), new("/admin/analytics", "Sales & analytics"), new("/admin/visitors", "Live traffic")]),
+        new("Dashboard", "dashboard", [new("/admin", "Overview"), new("/admin/reports", "Reports & BI hub"), new("/admin/analytics", "Sales & profit"), new("/admin/reports/stock-intelligence", "Stock intelligence"), new("/admin/visitors", "Live traffic")]),
         new("Catalog", "box", [new("/admin/products", "Products"), new("/admin/products/new", "Add product"), new("/admin/categories", "Categories"), new("/admin/brands", "Brands"), new("/admin/tags", "Product tags"), new("/admin/collections", "Collections"), new("/admin/attributes", "Attribute definitions & suggestions"), new("/admin/inventory", "Inventory"), new("/admin/stock-notifications", "Back-in-stock subscriptions")]),
         new("Orders", "cart", [new("/admin/orders", "Orders & payments"), new("/admin/orders/new", "Create order")]),
         new("Customers", "users", [new("/admin/customers", "Customers"), new("/admin/users", "User accounts"), new("/admin/users/create", "Add account"), new("/admin/reviews", "Review moderation")]),

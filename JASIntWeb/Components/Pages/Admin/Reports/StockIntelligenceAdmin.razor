@@ -1,0 +1,230 @@
+@page "/admin/reports/stock-intelligence"
+@attribute [Authorize(Roles = "Admin")]
+@attribute [StreamRendering]
+@using System.Text
+@inject AdminBusinessIntelligenceService BiService
+
+<PageTitle>Stock Intelligence &amp; Dead Stock · JAS Admin</PageTitle>
+
+<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+        <p class="eyebrow">INVENTORY INTELLIGENCE &amp; VALUATION</p>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Stock Intelligence &amp; Dead Stock</h1>
+        <p class="text-sm text-slate-500 mt-1">Monitor tied-up capital, slow-moving dead stock, 30-day sales velocity, days of cover, and reorder quantities.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+        @if (report is not null)
+        {
+            <a href="@BuildCsvDataUrl()" download="jas_stock_intelligence.csv" class="btn-secondary text-xs">
+                📥 Export Stock CSV
+            </a>
+        }
+        <a href="/admin/inventory" class="btn-secondary text-xs">Inventory Manager</a>
+        <a href="/admin/reports" class="btn-secondary text-xs">Reports Hub</a>
+    </div>
+</div>
+
+@if (report is null)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
+        <p class="text-sm font-semibold text-slate-500">Analyzing inventory velocity and valuation…</p>
+    </div>
+}
+else
+{
+    var val = report.Valuation;
+    <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Stock Value (Cost)</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">৳@val.TotalCostValuation.ToString("N0")</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">@val.TotalOnHandUnits on hand · @val.TotalReservedUnits reserved</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Retail Value &amp; Potential</p>
+            <p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">৳@val.TotalRetailValuation.ToString("N0")</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Est. gross profit: ৳@val.PotentialGrossProfit.ToString("N0")</p>
+        </div>
+        <div class="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Dead Stock Capital (30d+)</p>
+            <p class="mt-1 text-2xl font-extrabold text-rose-900 tabular-nums">৳@val.DeadStockCapitalAtCost.ToString("N0")</p>
+            <p class="text-[11px] text-rose-700 mt-0.5">@val.DeadStock30Count idle 30d · @val.DeadStock90Count idle 90d+</p>
+        </div>
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800">Restock Action Needed</p>
+            <p class="mt-1 text-2xl font-extrabold text-amber-900 tabular-nums">@val.ReorderAlertCount <span class="text-sm font-bold">SKUs</span></p>
+            <p class="text-[11px] text-amber-800 mt-0.5">@val.OutOfStockCount out of stock · @val.LowStockCount low stock</p>
+        </div>
+    </div>
+
+    <!-- Filter & Search -->
+    <div class="mb-5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3 text-xs">
+            <a href="@FilterUrl("all")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "all" ? "bg-slate-900 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100")">
+                All Active (@val.TotalVariants)
+            </a>
+            <a href="@FilterUrl("reorder")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "reorder" ? "bg-amber-600 text-white shadow-xs" : "bg-amber-50 text-amber-900 hover:bg-amber-100")">
+                Reorder Suggested (@val.ReorderAlertCount)
+            </a>
+            <a href="@FilterUrl("out")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "out" ? "bg-rose-600 text-white shadow-xs" : "bg-rose-50 text-rose-800 hover:bg-rose-100")">
+                Out of Stock (@val.OutOfStockCount)
+            </a>
+            <a href="@FilterUrl("low")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "low" ? "bg-orange-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100")">
+                Low Stock (@val.LowStockCount)
+            </a>
+            <a href="@FilterUrl("dead30")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "dead30" ? "bg-rose-700 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100")">
+                Dead Stock 30d+ (@val.DeadStock30Count)
+            </a>
+            <a href="@FilterUrl("dead60")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "dead60" ? "bg-rose-800 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100")">
+                Dead Stock 60d+ (@val.DeadStock60Count)
+            </a>
+            <a href="@FilterUrl("dead90")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "dead90" ? "bg-rose-900 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100")">
+                Dead Stock 90d+ (@val.DeadStock90Count)
+            </a>
+            <a href="@FilterUrl("fast")" class="rounded-xl px-3 py-1.5 font-bold transition @(ActiveFilter == "fast" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100")">
+                Fast Movers
+            </a>
+        </div>
+
+        <form method="get" action="/admin/reports/stock-intelligence" data-enhance class="flex flex-wrap items-center gap-3">
+            @if (!string.IsNullOrWhiteSpace(ActiveFilter) && ActiveFilter != "all")
+            {
+                <input type="hidden" name="filter" value="@ActiveFilter" />
+            }
+            <div class="relative flex-1 min-w-[240px]">
+                <input name="q" value="@Query" class="field pr-9" placeholder="Search product, SKU, category, or brand..." data-debounce-submit="350" data-permanent />
+                <span class="absolute right-3 top-3 text-slate-400">
+                    <Icon Name="search" Class="size-4" />
+                </span>
+            </div>
+            <button type="submit" class="btn-primary">Search</button>
+            @if (!string.IsNullOrWhiteSpace(Query) || ActiveFilter != "all")
+            {
+                <a href="/admin/reports/stock-intelligence" class="btn-secondary">Reset</a>
+            }
+        </form>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+        @if (report.Rows.Count == 0)
+        {
+            <p class="p-10 text-center text-xs text-slate-500">No inventory items match this filter.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Product &amp; SKU</th>
+                            <th>Category / Brand</th>
+                            <th class="text-center">Available</th>
+                            <th class="text-right">Cost Value</th>
+                            <th class="text-center">30d / 90d Sold</th>
+                            <th class="text-center">Velocity &amp; Cover</th>
+                            <th class="text-center">Reorder Qty</th>
+                            <th>Status</th>
+                            <th class="text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in report.Rows)
+                        {
+                            <tr>
+                                <td>
+                                    <a href="/admin/products/@r.ProductId/edit" class="font-bold text-slate-900 hover:text-blue-600 text-xs block">@r.ProductName</a>
+                                    <span class="text-[11px] text-slate-500">@r.VariantLabel · <span class="font-mono">@r.Sku</span></span>
+                                    @if (r.WaitlistCount > 0)
+                                    {
+                                        <span class="inline-block ml-1 rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[10px] font-bold text-purple-800">@r.WaitlistCount waiting</span>
+                                    }
+                                </td>
+                                <td class="text-xs text-slate-600">@r.CategoryName<span class="block text-[11px] text-slate-400">@r.BrandName</span></td>
+                                <td class="text-center text-xs tabular-nums">
+                                    <strong class="block font-bold @(r.Available <= 0 ? "text-rose-700" : r.Available <= 5 ? "text-amber-700" : "text-slate-900")">@r.Available</strong>
+                                    <span class="text-[10px] text-slate-400">@r.OnHand on hand / @r.Reserved res.</span>
+                                </td>
+                                <td class="text-right font-mono text-xs text-slate-900 tabular-nums whitespace-nowrap">
+                                    ৳@r.StockCostValue.ToString("N0")
+                                </td>
+                                <td class="text-center text-xs tabular-nums">
+                                    <strong class="font-bold text-slate-900">@r.UnitsSold30d</strong>
+                                    <span class="text-slate-400"> / @r.UnitsSold90d</span>
+                                </td>
+                                <td class="text-center text-xs tabular-nums">
+                                    @if (r.DailyVelocity > 0m)
+                                    {
+                                        <span class="font-mono font-semibold text-slate-800 block">@r.DailyVelocity.ToString("N2")/day</span>
+                                        <span class="text-[11px] text-slate-500">@(r.DaysOfCover.HasValue ? $"{r.DaysOfCover}d cover" : "—")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-[11px] text-slate-400">@r.DaysSinceLastSale d idle</span>
+                                    }
+                                </td>
+                                <td class="text-center">
+                                    @if (r.SuggestedReorderQty > 0)
+                                    {
+                                        <span class="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-xs font-extrabold text-amber-900">+@r.SuggestedReorderQty</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-slate-400">—</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="badge @(r.Status is "Out of Stock" or "Critical (<7d)" or "Dead Stock" ? "badge-rose" : r.Status is "Reorder Soon" ? "badge-amber" : r.Status == "Slow Mover" ? "badge-slate" : "badge-emerald")">
+                                        @r.Status
+                                    </span>
+                                </td>
+                                <td class="text-right whitespace-nowrap">
+                                    <a href="/admin/inventory/@r.VariantId/edit" class="btn-secondary !px-2.5 !py-1 text-xs">Adjust</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "filter")] public string? Filter { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+
+    private string ActiveFilter => string.IsNullOrWhiteSpace(Filter) ? "all" : Filter.Trim().ToLowerInvariant();
+    private StockIntelligenceReport? report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        report = await BiService.GetStockIntelligenceAsync(ActiveFilter, Query);
+    }
+
+    private string FilterUrl(string filter)
+    {
+        var parts = new List<string>();
+        if (filter != "all") parts.Add($"filter={Uri.EscapeDataString(filter)}");
+        if (!string.IsNullOrWhiteSpace(Query)) parts.Add($"q={Uri.EscapeDataString(Query)}");
+        return parts.Count > 0 ? $"/admin/reports/stock-intelligence?{string.Join("&", parts)}" : "/admin/reports/stock-intelligence";
+    }
+
+    private string BuildCsvDataUrl()
+    {
+        if (report is null) return "#";
+        var sb = new StringBuilder();
+        sb.AppendLine("VariantId,Product,Variant,SKU,Category,Brand,OnHand,Reserved,Available,CostPrice,SellingPrice,StockCostValue,Sold30d,Sold90d,DailyVelocity,DaysOfCover,SuggestedReorderQty,DaysIdle,Waitlist,Status");
+        foreach (var r in report.Rows)
+        {
+            sb.AppendLine($"{r.VariantId},{Csv(r.ProductName)},{Csv(r.VariantLabel)},{Csv(r.Sku)},{Csv(r.CategoryName)},{Csv(r.BrandName)},{r.OnHand},{r.Reserved},{r.Available},{r.CostPrice:F2},{r.SellingPrice:F2},{r.StockCostValue:F2},{r.UnitsSold30d},{r.UnitsSold90d},{r.DailyVelocity:F2},{r.DaysOfCover?.ToString() ?? ""},{r.SuggestedReorderQty},{r.DaysSinceLastSale},{r.WaitlistCount},{Csv(r.Status)}");
+        }
+        return "data:text/csv;charset=utf-8," + Uri.EscapeDataString(sb.ToString());
+    }
+
+    private static string Csv(string? value)
+    {
+        var v = (value ?? "").Replace("\"", "\"\"");
+        if (v.Length > 0 && (v[0] is '=' or '+' or '-' or '@')) v = "'" + v;
+        return $"\"{v}\"";
+    }
+}

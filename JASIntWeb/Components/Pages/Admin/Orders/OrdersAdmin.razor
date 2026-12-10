@@ -1,7 +1,9 @@
 @page "/admin/orders"
 @attribute [StreamRendering]
+@using System.Text
 @using Microsoft.AspNetCore.Components.QuickGrid
 @inject AppDbContext Db
+@inject AdminSession Session
 @inject NavigationManager Nav
 
 <PageTitle>Orders Management · JAS Admin</PageTitle>
@@ -10,9 +12,15 @@
     <div>
         <p class="eyebrow">COMMERCE OPERATIONS</p>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Customer Orders</h1>
-        <p class="text-sm text-slate-500 mt-1">Review incoming orders, bKash receipts, and shipments.</p>
+        <p class="text-sm text-slate-500 mt-1">Review incoming orders, bKash receipts, courier shipments, and export dispatch sheets.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+        @if (exportRows.Count > 0)
+        {
+            <a href="@GetOrdersCsvUrl()" download="jas_orders_export.csv" class="btn-secondary text-xs">
+                📥 Export CSV (@exportRows.Count)
+            </a>
+        }
         <a href="/admin/customers" class="btn-secondary text-xs">
             Customers
         </a>
@@ -23,6 +31,22 @@
     </div>
 </div>
 
+@if (!string.IsNullOrWhiteSpace(bulkNotice))
+{
+    <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-900 flex items-center justify-between gap-2 shadow-2xs">
+        <span>@bulkNotice</span>
+        <button type="button" data-dismiss-target="div" class="text-emerald-700 hover:text-emerald-950 font-bold cursor-pointer">✕</button>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(bulkError))
+{
+    <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2 shadow-2xs" role="alert">
+        <span>@bulkError</span>
+        <button type="button" data-dismiss-target="div" class="text-rose-700 hover:text-rose-950 font-bold cursor-pointer">✕</button>
+    </div>
+}
+
 <!-- Filter Toolbar -->
 <div class="mb-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
     <form method="get" data-enhance class="flex flex-wrap items-center gap-3">
@@ -32,17 +56,25 @@
                 <Icon Name="search" Class="size-4" />
             </span>
         </div>
-        <select name="status" class="field w-auto min-w-37.5">
+        <select name="status" class="field w-auto min-w-36">
             <option value="">All Statuses</option>
             @foreach (var s in Enum.GetValues<OrderStatus>())
             {
                 <option value="@s" selected="@(Status == s.ToString() && string.IsNullOrEmpty(PaymentFilter))">@s</option>
             }
         </select>
+        <select name="channel" class="field w-auto min-w-36">
+            <option value="">All Channels</option>
+            <option value="website" selected="@(Channel == "website")">Website</option>
+            <option value="whatsapp" selected="@(Channel == "whatsapp")">WhatsApp</option>
+            <option value="phone" selected="@(Channel == "phone")">Phone Call</option>
+            <option value="messenger" selected="@(Channel == "messenger")">Messenger</option>
+            <option value="showroom" selected="@(Channel == "showroom")">Showroom</option>
+        </select>
         <button type="submit" class="btn-primary">
             Filter
         </button>
-        @if (!string.IsNullOrWhiteSpace(Query) || !string.IsNullOrWhiteSpace(Status) || !string.IsNullOrWhiteSpace(PaymentFilter))
+        @if (!string.IsNullOrWhiteSpace(Query) || !string.IsNullOrWhiteSpace(Status) || !string.IsNullOrWhiteSpace(PaymentFilter) || !string.IsNullOrWhiteSpace(Channel))
         {
             <a href="/admin/orders" class="btn-secondary">
                 Reset
@@ -75,145 +107,215 @@
     }
 </div>
 
-<!-- Orders Table -->
-    <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
-        <div class="table-scroll">
-            <QuickGrid Items="@ordersQuery" class="data-table">
-                <TemplateColumn Title="Order #" Sortable="false" Class="col-id font-mono text-xs w-24 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Order #" SortKey="Id" /></HeaderTemplate><ChildContent>
-                    <a href="/admin/orders/@context.Id" class="font-bold text-blue-600 hover:underline block">
-                        #@context.Id
-                    </a>
-                    @if (OrderChannelHelper.GetManualChannel(context) is { } ch)
-                    {
-                        <span class="badge @ch.BadgeClass !text-[10px] mt-1 font-sans">@ch.Label</span>
-                    }
-                </ChildContent></TemplateColumn>
-
-                <TemplateColumn Title="Date & Time" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Date & Time" SortKey="CreatedAt" /></HeaderTemplate><ChildContent>
-                    <span class="text-xs text-slate-500 whitespace-nowrap">
-                        @BangladeshTime.ToBdt(context.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")
-                    </span>
-                </ChildContent></TemplateColumn>
-
-                <TemplateColumn Title="Customer Name">
-                    @{
-                        var customerKey = AdminCustomerDirectoryService.BuildCustomerKey(
-                            context.DeliveryAddress?.PhoneNumber,
-                            context.DeliveryAddress?.Email,
-                            context.UserId,
-                            context.Id);
-                    }
-                    <a href="/admin/customers/@customerKey" class="font-semibold text-slate-800 hover:text-blue-600 hover:underline block text-xs">
-                        @(context.DeliveryAddress?.CustomerName ?? "Guest")
-                    </a>
-                    <span class="text-xs font-mono text-slate-500">
-                        @(context.DeliveryAddress?.PhoneNumber ?? "-")
-                    </span>
-                </TemplateColumn>
-
-                <TemplateColumn Title="Delivery Area">
-                    <span class="text-xs text-slate-600">
-                        @(context.DeliveryAddress?.City ?? "-"), @(context.DeliveryAddress?.District ?? "-")
-                    </span>
-                </TemplateColumn>
-
-                <TemplateColumn Title="Status" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Status" SortKey="Status" /></HeaderTemplate><ChildContent>
-                    @switch (context.Status)
-                    {
-                        case OrderStatus.Pending:
-                            <span class="badge badge-amber">Pending</span>
-                            break;
-                        case OrderStatus.Processing:
-                            <span class="badge badge-blue">Processing</span>
-                            break;
-                        case OrderStatus.InTransit:
-                            <span class="badge badge-purple">In Transit</span>
-                            break;
-                        case OrderStatus.Delivered:
-                            <span class="badge badge-emerald">Delivered</span>
-                            break;
-                        case OrderStatus.Cancelled:
-                            <span class="badge badge-rose">Cancelled</span>
-                            break;
-                        default:
-                            <span class="badge badge-slate">@context.Status</span>
-                            break;
-                    }
-                </ChildContent></TemplateColumn>
-
-                <TemplateColumn Title="Payment">
-                    @{
-                        var awaitingReview = OrderPaymentState.IsAwaitingVerification(context);
-                    }
-                    <span class="badge @(awaitingReview ? "badge-amber" : "badge-slate")">@OrderPaymentState.Label(context)</span>
-                    @if (awaitingReview)
-                    {
-                        <a href="/admin/orders/@context.Id" class="block mt-1 text-xs font-semibold text-blue-700 hover:underline">Review bKash receipt</a>
-                    }
-                </TemplateColumn>
-
-                <PropertyColumn Property="@(o => o.Total)" Title="Total Amount" Format="N0" Sortable="false" Align="Align.End" Class="text-right font-bold text-slate-900 tabular-nums" ><HeaderTemplate><AdminSortHeader Label="Total Amount" SortKey="Total" /></HeaderTemplate></PropertyColumn>
-
-                <TemplateColumn Title="Action" Align="Align.End">
-                    <div class="inline-flex items-center justify-end gap-1.5">
-                        <a href="/admin/orders/@context.Id/invoice" class="btn-secondary !px-2.5 !py-1 text-xs" title="Open POS Bill Generator (A4 / Thermal)">
-                            Bill
-                        </a>
-                        <a href="/admin/orders/@context.Id" class="btn-secondary !px-2.5 !py-1 text-xs">
-                            View &amp; Fulfill
-                        </a>
-                    </div>
-                </TemplateColumn>
-            </QuickGrid>
+<!-- Orders Table with Bulk Action Bar -->
+<form method="post" @formname="orders-bulk-action" data-enhance class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+    <AntiforgeryToken />
+    <div class="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="font-bold text-slate-700">Bulk Actions:</span>
+            <button type="submit" name="BulkAction" value="Processing" class="btn-secondary !px-2.5 !py-1 text-xs cursor-pointer">Mark Processing</button>
+            <button type="submit" name="BulkAction" value="InTransit" class="btn-secondary !px-2.5 !py-1 text-xs cursor-pointer">Mark In Transit</button>
+            <button type="submit" name="BulkAction" value="Delivered" class="btn-secondary !px-2.5 !py-1 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 cursor-pointer">Mark Delivered</button>
         </div>
-
-        <div class="p-4 border-t border-slate-200/90 flex items-center justify-between">
-            <AdminPagination Total="totalFiltered" Page="Page" Size="PageSize" />
-        </div>
+        <span class="text-[11px] text-slate-500">Select rows on the left to update multiple orders at once</span>
     </div>
+
+    <div class="table-scroll">
+        <QuickGrid Items="@ordersQuery" class="data-table">
+            <TemplateColumn Title="" Sortable="false" Class="w-10 text-center" Align="Align.Center">
+                <HeaderTemplate>
+                    <input type="checkbox"
+                           aria-label="Select all visible orders"
+                           data-select-all-target="input[name='SelectedOrderIds']"
+                           class="size-4 rounded border-slate-300 text-blue-600 cursor-pointer" />
+                </HeaderTemplate>
+                <ChildContent>
+                    <input type="checkbox"
+                           name="SelectedOrderIds"
+                           value="@context.Id"
+                           aria-label="Select Order #@context.Id"
+                           class="size-4 rounded border-slate-300 text-blue-600 cursor-pointer" />
+                </ChildContent>
+            </TemplateColumn>
+
+            <TemplateColumn Title="Order #" Sortable="false" Class="col-id font-mono text-xs w-24 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Order #" SortKey="Id" /></HeaderTemplate><ChildContent>
+                <a href="/admin/orders/@context.Id" class="font-bold text-blue-600 hover:underline block">
+                    #@context.Id
+                </a>
+                @if (OrderChannelHelper.GetManualChannel(context) is { } ch)
+                {
+                    <span class="badge @ch.BadgeClass !text-[10px] mt-1 font-sans">@ch.Label</span>
+                }
+            </ChildContent></TemplateColumn>
+
+            <TemplateColumn Title="Date & Time" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Date & Time" SortKey="CreatedAt" /></HeaderTemplate><ChildContent>
+                <span class="text-xs text-slate-500 whitespace-nowrap">
+                    @BangladeshTime.ToBdt(context.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")
+                </span>
+            </ChildContent></TemplateColumn>
+
+            <TemplateColumn Title="Customer Name">
+                @{
+                    var customerKey = AdminCustomerDirectoryService.BuildCustomerKey(
+                        context.DeliveryAddress?.PhoneNumber,
+                        context.DeliveryAddress?.Email,
+                        context.UserId,
+                        context.Id);
+                }
+                <a href="/admin/customers/@customerKey" class="font-semibold text-slate-800 hover:text-blue-600 hover:underline block text-xs">
+                    @(context.DeliveryAddress?.CustomerName ?? "Guest")
+                </a>
+                <span class="text-xs font-mono text-slate-500">
+                    @(context.DeliveryAddress?.PhoneNumber ?? "-")
+                </span>
+            </TemplateColumn>
+
+            <TemplateColumn Title="Delivery Area">
+                <span class="text-xs text-slate-600">
+                    @(context.DeliveryAddress?.City ?? "-"), @(context.DeliveryAddress?.District ?? "-")
+                </span>
+            </TemplateColumn>
+
+            <TemplateColumn Title="Status" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Status" SortKey="Status" /></HeaderTemplate><ChildContent>
+                @switch (context.Status)
+                {
+                    case OrderStatus.Pending:
+                        <span class="badge badge-amber">Pending</span>
+                        break;
+                    case OrderStatus.Processing:
+                        <span class="badge badge-blue">Processing</span>
+                        break;
+                    case OrderStatus.InTransit:
+                        <span class="badge badge-purple">In Transit</span>
+                        break;
+                    case OrderStatus.Delivered:
+                        <span class="badge badge-emerald">Delivered</span>
+                        break;
+                    case OrderStatus.Cancelled:
+                        <span class="badge badge-rose">Cancelled</span>
+                        break;
+                    default:
+                        <span class="badge badge-slate">@context.Status</span>
+                        break;
+                }
+            </ChildContent></TemplateColumn>
+
+            <TemplateColumn Title="Payment">
+                @{
+                    var awaitingReview = OrderPaymentState.IsAwaitingVerification(context);
+                }
+                <span class="badge @(awaitingReview ? "badge-amber" : "badge-slate")">@OrderPaymentState.Label(context)</span>
+                @if (awaitingReview)
+                {
+                    <a href="/admin/orders/@context.Id" class="block mt-1 text-xs font-semibold text-blue-700 hover:underline">Review bKash receipt</a>
+                }
+            </TemplateColumn>
+
+            <PropertyColumn Property="@(o => o.Total)" Title="Total Amount" Format="N0" Sortable="false" Align="Align.End" Class="text-right font-bold text-slate-900 tabular-nums" ><HeaderTemplate><AdminSortHeader Label="Total Amount" SortKey="Total" /></HeaderTemplate></PropertyColumn>
+
+            <TemplateColumn Title="Action" Align="Align.End">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                    <a href="/admin/orders/@context.Id/invoice" class="btn-secondary !px-2.5 !py-1 text-xs" title="Open POS Bill Generator (A4 / Thermal)">
+                        Bill
+                    </a>
+                    <a href="/admin/orders/@context.Id" class="btn-secondary !px-2.5 !py-1 text-xs">
+                        View &amp; Fulfill
+                    </a>
+                </div>
+            </TemplateColumn>
+        </QuickGrid>
+    </div>
+
+    <div class="p-4 border-t border-slate-200/90 flex items-center justify-between">
+        <AdminPagination Total="totalFiltered" Page="Page" Size="PageSize" />
+    </div>
+</form>
 
 @code
 {
-    [SupplyParameterFromQuery(Name = "q")]
-    public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int Page { get; set; } = 1;
+    [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+    [SupplyParameterFromQuery(Name = "payment")] public string? PaymentFilter { get; set; }
+    [SupplyParameterFromQuery(Name = "channel")] public string? Channel { get; set; }
+    [SupplyParameterFromQuery(Name = "notice")] public string? NoticeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "err")] public string? ErrQuery { get; set; }
 
-    [SupplyParameterFromQuery(Name = "page")]
-    public int Page { get; set; } = 1;
-
-    [SupplyParameterFromQuery(Name = "status")]
-    public string? Status { get; set; }
-
-    [SupplyParameterFromQuery(Name = "payment")]
-    public string? PaymentFilter { get; set; }
+    [SupplyParameterFromForm(FormName = "orders-bulk-action")] public string? BulkAction { get; set; }
+    [SupplyParameterFromForm(FormName = "orders-bulk-action")] public int[]? SelectedOrderIds { get; set; }
 
     private IQueryable<Order>? ordersQuery;
+    private List<Order> exportRows = [];
     private const int PageSize = 20;
     private int totalFiltered;
-
     private int unconfirmedPaymentCount;
+    private string? bulkNotice;
+    private string? bulkError;
 
     private string FilterUrl(string? status, string? payment)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(status)) parts.Add($"status={Uri.EscapeDataString(status)}");
         if (!string.IsNullOrWhiteSpace(payment)) parts.Add($"payment={Uri.EscapeDataString(payment)}");
+        if (!string.IsNullOrWhiteSpace(Channel)) parts.Add($"channel={Uri.EscapeDataString(Channel)}");
         if (!string.IsNullOrWhiteSpace(Query)) parts.Add($"q={Uri.EscapeDataString(Query)}");
         return parts.Count > 0 ? $"/admin/orders?{string.Join("&", parts)}" : "/admin/orders";
     }
 
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(NoticeQuery)) bulkNotice = NoticeQuery;
+        if (!string.IsNullOrWhiteSpace(ErrQuery)) bulkError = ErrQuery;
+
+        if (!string.IsNullOrWhiteSpace(BulkAction) && Enum.TryParse<OrderStatus>(BulkAction, out var targetStatus))
+        {
+            var ids = SelectedOrderIds ?? [];
+            var res = await Session.RunAsync(s => s.BulkUpdateOrderStatusAsync(ids, targetStatus));
+            switch (res)
+            {
+                case AdminService.BulkOrderUpdateResult outcome:
+                    var notice = $"{outcome.Succeeded} order(s) updated to {targetStatus}.";
+                    var err = outcome.Errors.Count > 0 ? string.Join(" | ", outcome.Errors.Take(3)) : null;
+                    var backUrl = FilterUrl(Status, PaymentFilter);
+                    var sep = backUrl.Contains('?') ? "&" : "?";
+                    var targetUrl = $"{backUrl}{sep}notice={Uri.EscapeDataString(notice)}" + (err is not null ? $"&err={Uri.EscapeDataString(err)}" : "");
+                    Nav.NavigateTo(targetUrl);
+                    return;
+                case Error failure:
+                    bulkError = failure.Message;
+                    break;
+            }
+        }
+
         var awaitingReview = Db.Orders.Where(o => o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Delivered
             && o.PaidAmount == 0m && o.Payments.Any(p => p.Method == PaymentMethod.Bkash && p.Status == PaymentStatus.Pending
                 && (p.Amount > 0m || !string.IsNullOrWhiteSpace(o.TransactionId) || !string.IsNullOrWhiteSpace(o.SenderPhoneNumber))));
         unconfirmedPaymentCount = await awaitingReview.CountAsync();
 
         var source = PaymentFilter == "unconfirmed" || Status == "unconfirmed_payment" ? awaitingReview : Db.Orders.AsQueryable();
-        var q = source.AsNoTracking().Include(o => o.DeliveryAddress).Include(o => o.Payments).AsQueryable();
+        var q = source.AsNoTracking()
+            .Include(o => o.DeliveryAddress)
+            .Include(o => o.Payments)
+            .Include(o => o.Items)
+            .AsQueryable();
 
         if (PaymentFilter != "unconfirmed" && Enum.TryParse<OrderStatus>(Status, out var status))
         {
             q = q.Where(o => o.Status == status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(Channel))
+        {
+            var ch = Channel.Trim().ToLowerInvariant();
+            if (ch == "website")
+            {
+                q = q.Where(o => o.UtmMedium != "admin_order"
+                    && o.UtmSource != "whatsapp" && o.UtmSource != "phone" && o.UtmSource != "messenger" && o.UtmSource != "showroom" && o.UtmSource != "admin_manual");
+            }
+            else
+            {
+                q = q.Where(o => o.UtmSource != null && o.UtmSource.ToLower() == ch);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(Query))
@@ -228,11 +330,54 @@
         Page = Math.Max(1, Page);
         totalFiltered = await q.CountAsync();
 
-        var list = await AdminSorting.Apply(q.OrderByDescending(o => o.Id), Nav, ("Id", o => o.Id), ("CreatedAt", o => o.CreatedAt), ("Status", o => o.Status), ("Total", o => o.Total))
+        var sortedQuery = AdminSorting.Apply(q.OrderByDescending(o => o.Id), Nav, ("Id", o => o.Id), ("CreatedAt", o => o.CreatedAt), ("Status", o => o.Status), ("Total", o => o.Total));
+
+        var list = await sortedQuery
             .Skip((Page - 1) * PageSize)
             .Take(PageSize)
             .ToListAsync();
 
+        exportRows = await sortedQuery.Take(500).ToListAsync();
         ordersQuery = list.AsQueryable();
+    }
+
+    private string GetOrdersCsvUrl()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("OrderId,DateBDT,Channel,CustomerName,Phone,District,Thana,Address,Items,Status,PaymentStatus,Total,PaidAmount,CodCollect,Courier,TrackingId");
+        foreach (var o in exportRows)
+        {
+            var date = BangladeshTime.ToBdt(o.CreatedAt).ToString("yyyy-MM-dd HH:mm");
+            var channelLabel = OrderChannelHelper.GetDisplayLabel(o);
+            var itemsSummary = string.Join("; ", o.Items.Select(i => $"{i.ProductName} ({i.VariantName}) x{i.Quantity}"));
+            var paid = OrderPaymentState.TotalAdvancePaid(o);
+            var codCollect = o.Status == OrderStatus.Cancelled ? 0m : Math.Max(0m, o.Total - paid);
+
+            sb.AppendLine(string.Join(",",
+                o.Id,
+                Csv(date),
+                Csv(channelLabel),
+                Csv(o.DeliveryAddress?.CustomerName ?? "Guest"),
+                Csv(o.DeliveryAddress?.PhoneNumber ?? ""),
+                Csv(o.DeliveryAddress?.District ?? ""),
+                Csv(o.DeliveryAddress?.Thana ?? o.DeliveryAddress?.City ?? ""),
+                Csv(o.DeliveryAddress?.FullAddress ?? ""),
+                Csv(itemsSummary),
+                Csv(o.Status.ToString()),
+                Csv(OrderPaymentState.Label(o)),
+                o.Total.ToString("F2"),
+                paid.ToString("F2"),
+                codCollect.ToString("F2"),
+                Csv(o.CourierName ?? ""),
+                Csv(o.CourierTrackingId ?? "")));
+        }
+        return "data:text/csv;charset=utf-8," + Uri.EscapeDataString(sb.ToString());
+    }
+
+    private static string Csv(string? value)
+    {
+        var v = (value ?? "").Replace("\"", "\"\"");
+        if (v.Length > 0 && (v[0] is '=' or '+' or '-' or '@')) v = "'" + v;
+        return $"\"{v}\"";
     }
 }

@@ -1,0 +1,662 @@
+@page "/admin/reports/intelligence"
+@attribute [Authorize(Roles = "Admin")]
+@attribute [StreamRendering]
+@using System.Text
+@inject AdminBusinessIntelligenceService BiService
+
+<PageTitle>Business Intelligence · JAS Admin</PageTitle>
+
+<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+        <p class="eyebrow">BUSINESS INTELLIGENCE</p>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">P&amp;L, Margins, Timing &amp; COD Clearing</h1>
+        @if (report is not null)
+        {
+            <p class="text-xs text-slate-500 mt-1">
+                Reporting window (BDT): <strong class="text-slate-700">@report.Range.Start.ToString("dd MMM yyyy") – @report.Range.End.ToString("dd MMM yyyy")</strong>
+            </p>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+        @if (report is not null)
+        {
+            <a href="@BuildCsvDataUrl()" download="jas_bi_@(ActiveTab)_@(report.Range.Preset).csv" class="btn-secondary text-xs">
+                📥 Export CSV
+            </a>
+        }
+        <a href="/admin/reports/stock-intelligence" class="btn-secondary text-xs">
+            Stock Intelligence →
+        </a>
+        <a href="/admin/reports" class="btn-secondary text-xs">
+            Reports Hub
+        </a>
+    </div>
+</div>
+
+@if (report is null)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
+        <p class="text-sm font-semibold text-slate-500">Computing business intelligence report…</p>
+    </div>
+}
+else
+{
+    <!-- Period Bar & Custom Range -->
+    <div class="mb-5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            @foreach (var p in Presets)
+            {
+                var isSelected = report.Range.Preset == p.Key && !StartDate.HasValue && !EndDate.HasValue;
+                <a href="@TabUrl(ActiveTab, p.Key)" class="rounded-xl px-3 py-1.5 font-bold transition @(isSelected ? "bg-slate-900 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200")">
+                    @p.Label
+                </a>
+            }
+        </div>
+
+        <form method="get" action="/admin/reports/intelligence" data-enhance class="flex flex-wrap items-center gap-2 text-xs">
+            <input type="hidden" name="tab" value="@ActiveTab" />
+            <label class="flex items-center gap-1.5 text-slate-600 font-medium">
+                From
+                <input type="date" name="start" value="@report.Range.Start.ToString("yyyy-MM-dd")" class="field !py-1 !px-2 text-xs" />
+            </label>
+            <label class="flex items-center gap-1.5 text-slate-600 font-medium">
+                To
+                <input type="date" name="end" value="@report.Range.End.ToString("yyyy-MM-dd")" class="field !py-1 !px-2 text-xs" />
+            </label>
+            <button type="submit" class="btn-primary !py-1.5 !px-3 text-xs">Apply Range</button>
+        </form>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="mb-6 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 text-xs">
+        <a href="@TabUrl("pnl", report.Range.Preset, Start, End)" class="rounded-xl px-3.5 py-2 font-bold transition @(ActiveTab == "pnl" ? "bg-emerald-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+            Profit &amp; Loss
+        </a>
+        <a href="@TabUrl("categories", report.Range.Preset, Start, End)" class="rounded-xl px-3.5 py-2 font-bold transition @(ActiveTab == "categories" ? "bg-purple-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+            Categories &amp; Brands
+        </a>
+        <a href="@TabUrl("matrix", report.Range.Preset, Start, End)" class="rounded-xl px-3.5 py-2 font-bold transition @(ActiveTab == "matrix" ? "bg-teal-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+            Margin Matrix
+        </a>
+        <a href="@TabUrl("timing", report.Range.Preset, Start, End)" class="rounded-xl px-3.5 py-2 font-bold transition @(ActiveTab == "timing" ? "bg-blue-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+            Sales Timing
+        </a>
+        <a href="@TabUrl("cod", report.Range.Preset, Start, End)" class="rounded-xl px-3.5 py-2 font-bold transition @(ActiveTab == "cod" ? "bg-indigo-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+            COD Clearing &amp; Channels
+        </a>
+    </div>
+
+    @if (ActiveTab == "pnl")
+    {
+        var pnl = report.ProfitLoss;
+        <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Net Product Sales</p>
+                <p class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">৳@pnl.NetProductSales.ToString("N0")</p>
+                <p class="text-[11px] text-slate-500 mt-1">@pnl.DeliveredOrders delivered · @pnl.UnitsSold units · Avg ৳@pnl.AverageOrderValue.ToString("N0")</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cost of Goods Sold (COGS)</p>
+                <p class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">৳@pnl.CostOfGoodsSold.ToString("N0")</p>
+                <p class="text-[11px] text-slate-500 mt-1">Purchase cost on delivered items</p>
+            </div>
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Gross Profit</p>
+                <p class="mt-1 text-2xl font-extrabold @(pnl.GrossProfit < 0 ? "text-rose-700" : "text-emerald-800") tabular-nums">৳@pnl.GrossProfit.ToString("N0")</p>
+                <p class="text-[11px] text-emerald-700 font-semibold mt-1">@pnl.GrossMarginPct.ToString("N1")% Gross Margin</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Discounts &amp; Delivery</p>
+                <p class="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">৳@pnl.DeliveryFeesCollected.ToString("N0") <span class="text-xs font-normal text-slate-500">delivery</span></p>
+                <p class="text-[11px] text-slate-500 mt-1">Discounts: ৳@pnl.DiscountsGiven.ToString("N0") · Cancelled: @pnl.CancelledOrdersInRange (৳@pnl.CancelledOrderValue.ToString("N0"))</p>
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Monthly Profit &amp; Loss Breakdown</h2>
+                    <p class="text-xs text-slate-500">Delivered revenue, purchase cost, gross profit, and margin across months in range.</p>
+                </div>
+            </div>
+            @if (report.MonthlyBreakdown.Count == 0)
+            {
+                <p class="p-8 text-center text-xs text-slate-500">No delivered orders recorded inside this date range.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Month</th>
+                                <th class="text-center">Delivered Orders</th>
+                                <th class="text-center">Units</th>
+                                <th class="text-right">Net Product Sales</th>
+                                <th class="text-right">Discounts</th>
+                                <th class="text-right">Delivery Fees</th>
+                                <th class="text-right">COGS</th>
+                                <th class="text-right">Gross Profit</th>
+                                <th class="text-right">Margin</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var m in report.MonthlyBreakdown)
+                            {
+                                <tr>
+                                    <td class="font-bold text-slate-900 text-xs">@m.MonthLabel</td>
+                                    <td class="text-center text-xs font-semibold tabular-nums">@m.Orders</td>
+                                    <td class="text-center text-xs tabular-nums">@m.Units</td>
+                                    <td class="text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">৳@m.NetSales.ToString("N2")</td>
+                                    <td class="text-right font-mono text-xs text-slate-600 tabular-nums">৳@m.Discounts.ToString("N2")</td>
+                                    <td class="text-right font-mono text-xs text-slate-600 tabular-nums">৳@m.DeliveryFees.ToString("N2")</td>
+                                    <td class="text-right font-mono text-xs text-slate-700 tabular-nums">৳@m.Cost.ToString("N2")</td>
+                                    <td class="text-right font-mono text-xs font-bold @(m.GrossProfit < 0 ? "text-rose-700" : "text-emerald-700") tabular-nums">৳@m.GrossProfit.ToString("N2")</td>
+                                    <td class="text-right text-xs font-bold tabular-nums">@m.MarginPct.ToString("N1")%</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+    else if (ActiveTab == "categories")
+    {
+        <div class="space-y-7">
+            <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">Category Sales Performance</h2>
+                    <p class="text-xs text-slate-500">Revenue share, gross profit, margin %, and current stock cost tied up per category.</p>
+                </div>
+                @if (report.Categories.Count == 0)
+                {
+                    <p class="p-8 text-center text-xs text-slate-500">No delivered category sales in this period.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Category</th>
+                                    <th class="text-center">Orders</th>
+                                    <th class="text-center">Units Sold</th>
+                                    <th>Revenue Share</th>
+                                    <th class="text-right">Net Sales</th>
+                                    <th class="text-right">Gross Profit</th>
+                                    <th class="text-right">Margin</th>
+                                    <th class="text-right">Stock Capital (Cost)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in report.Categories)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900 text-xs">@row.Name</td>
+                                        <td class="text-center text-xs tabular-nums">@row.Orders</td>
+                                        <td class="text-center text-xs font-semibold tabular-nums">@row.UnitsSold</td>
+                                        <td class="min-w-[140px]">
+                                            <div class="flex items-center gap-2 text-xs">
+                                                <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                                                    <div class="h-full bg-purple-600 rounded-full" style="width: @Math.Clamp(row.RevenueSharePct, 0, 100)%"></div>
+                                                </div>
+                                                <span class="font-mono text-[11px] font-semibold text-slate-700 w-11 text-right">@row.RevenueSharePct.ToString("N1")%</span>
+                                            </div>
+                                        </td>
+                                        <td class="text-right font-mono text-xs font-bold text-slate-900 tabular-nums">৳@row.NetSales.ToString("N0")</td>
+                                        <td class="text-right font-mono text-xs font-bold @(row.GrossProfit < 0 ? "text-rose-700" : "text-emerald-700") tabular-nums">৳@row.GrossProfit.ToString("N0")</td>
+                                        <td class="text-right text-xs font-bold tabular-nums">@row.MarginPct.ToString("N1")%</td>
+                                        <td class="text-right font-mono text-xs text-slate-600 tabular-nums">৳@row.TiedUpStockCost.ToString("N0") <span class="text-[10px] text-slate-400">(@row.CurrentStockUnits u)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">Brand Performance</h2>
+                    <p class="text-xs text-slate-500">Top-selling hardware brands by revenue, profitability, and inventory capital.</p>
+                </div>
+                @if (report.Brands.Count == 0)
+                {
+                    <p class="p-8 text-center text-xs text-slate-500">No delivered brand sales in this period.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Brand</th>
+                                    <th class="text-center">Orders</th>
+                                    <th class="text-center">Units Sold</th>
+                                    <th class="text-right">Net Sales</th>
+                                    <th class="text-right">Gross Profit</th>
+                                    <th class="text-right">Margin</th>
+                                    <th class="text-right">Stock Capital (Cost)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in report.Brands)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900 text-xs">@row.Name</td>
+                                        <td class="text-center text-xs tabular-nums">@row.Orders</td>
+                                        <td class="text-center text-xs font-semibold tabular-nums">@row.UnitsSold</td>
+                                        <td class="text-right font-mono text-xs font-bold text-slate-900 tabular-nums">৳@row.NetSales.ToString("N0")</td>
+                                        <td class="text-right font-mono text-xs font-bold @(row.GrossProfit < 0 ? "text-rose-700" : "text-emerald-700") tabular-nums">৳@row.GrossProfit.ToString("N0")</td>
+                                        <td class="text-right text-xs font-bold tabular-nums">@row.MarginPct.ToString("N1")%</td>
+                                        <td class="text-right font-mono text-xs text-slate-600 tabular-nums">৳@row.TiedUpStockCost.ToString("N0") <span class="text-[10px] text-slate-400">(@row.CurrentStockUnits u)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (ActiveTab == "matrix")
+    {
+        var stars = report.MarginMatrix.Count(x => x.Quadrant == "Star");
+        var cows = report.MarginMatrix.Count(x => x.Quadrant == "Cash Cow");
+        var opps = report.MarginMatrix.Count(x => x.Quadrant == "Opportunity");
+        var review = report.MarginMatrix.Count(x => x.Quadrant == "Review");
+
+        <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Stars (High Vol + High Margin)</p>
+                <p class="mt-1 text-2xl font-extrabold text-emerald-900 tabular-nums">@stars</p>
+                <p class="text-[11px] text-emerald-700 mt-0.5">Keep stocked &amp; feature in Meta Ads</p>
+            </div>
+            <div class="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Cash Cows (High Vol + Lower Margin)</p>
+                <p class="mt-1 text-2xl font-extrabold text-blue-900 tabular-nums">@cows</p>
+                <p class="text-[11px] text-blue-700 mt-0.5">Traffic drivers — pair with high-margin bundles</p>
+            </div>
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800">Opportunities (Low Vol + High Margin)</p>
+                <p class="mt-1 text-2xl font-extrabold text-amber-900 tabular-nums">@opps</p>
+                <p class="text-[11px] text-amber-800 mt-0.5">Promote on homepage &amp; ads to grow volume</p>
+            </div>
+            <div class="rounded-2xl border border-rose-200 bg-rose-50/50 p-4 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Review (Low Vol + Low Margin)</p>
+                <p class="mt-1 text-2xl font-extrabold text-rose-900 tabular-nums">@review</p>
+                <p class="text-[11px] text-rose-700 mt-0.5">Reprice, renegotiate cost, or clear out</p>
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Product Profit Margin Matrix</h2>
+                    <p class="text-xs text-slate-500">Quadrant cutoffs — Median volume: <strong>@report.MedianMatrixUnits</strong> units · Median margin: <strong>@report.MedianMatrixMarginPct.ToString("N1")%</strong>.</p>
+                </div>
+            </div>
+            @if (report.MarginMatrix.Count == 0)
+            {
+                <p class="p-8 text-center text-xs text-slate-500">No delivered product sales in this period.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Category / Brand</th>
+                                <th class="text-center">Units Sold</th>
+                                <th class="text-right">Net Sales</th>
+                                <th class="text-right">Gross Profit</th>
+                                <th class="text-right">Margin</th>
+                                <th class="text-center">Quadrant</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in report.MarginMatrix)
+                            {
+                                <tr>
+                                    <td>
+                                        <a href="/admin/products/@p.ProductId/edit" class="font-bold text-slate-900 hover:text-blue-600 text-xs">@p.ProductName</a>
+                                    </td>
+                                    <td class="text-xs text-slate-500">@p.CategoryName · @p.BrandName</td>
+                                    <td class="text-center text-xs font-bold tabular-nums">@p.UnitsSold</td>
+                                    <td class="text-right font-mono text-xs text-slate-900 tabular-nums">৳@p.NetSales.ToString("N0")</td>
+                                    <td class="text-right font-mono text-xs font-bold @(p.GrossProfit < 0 ? "text-rose-700" : "text-emerald-700") tabular-nums">৳@p.GrossProfit.ToString("N0")</td>
+                                    <td class="text-right text-xs font-bold tabular-nums">@p.MarginPct.ToString("N1")%</td>
+                                    <td class="text-center">
+                                        <span class="badge @(p.Quadrant == "Star" ? "badge-emerald" : p.Quadrant == "Cash Cow" ? "badge-blue" : p.Quadrant == "Opportunity" ? "badge-amber" : "badge-rose")">
+                                            @p.Quadrant
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+    else if (ActiveTab == "timing")
+    {
+        var maxWdSales = Math.Max(1m, report.SalesTiming.Weekdays.Max(w => w.NetSales));
+        var maxHrSales = Math.Max(1m, report.SalesTiming.Hours.Max(h => h.NetSales));
+
+        <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="rounded-2xl border border-blue-200 bg-blue-50/40 p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Peak Order Day (BDT)</p>
+                <p class="mt-1 text-2xl font-extrabold text-slate-900">@report.SalesTiming.PeakWeekday</p>
+                <p class="text-xs text-slate-600 mt-1">Best day to schedule ad budget bursts and broadcast promos.</p>
+            </div>
+            <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Peak Hour Window (BDT)</p>
+                <p class="mt-1 text-2xl font-extrabold text-slate-900 font-mono">@report.SalesTiming.PeakHourLabel</p>
+                <p class="text-xs text-slate-600 mt-1">Highest incoming order activity in Bangladesh Standard Time.</p>
+            </div>
+        </div>
+
+        <div class="grid gap-6 lg:grid-cols-2 items-start">
+            <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">Orders &amp; Sales by Weekday</h2>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Day</th>
+                                <th class="text-center">Active Orders</th>
+                                <th class="text-center">Cancelled</th>
+                                <th>Share Bar</th>
+                                <th class="text-right">Net Sales</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var w in report.SalesTiming.Weekdays)
+                            {
+                                var pct = decimal.Round(w.NetSales / maxWdSales * 100m, 1);
+                                <tr>
+                                    <td class="text-xs font-bold text-slate-900">@w.Label</td>
+                                    <td class="text-center text-xs font-semibold tabular-nums">@w.Orders</td>
+                                    <td class="text-center text-xs text-rose-600 tabular-nums">@w.Cancelled</td>
+                                    <td class="w-32">
+                                        <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                            <div class="h-full bg-blue-600 rounded-full" style="width: @pct%"></div>
+                                        </div>
+                                    </td>
+                                    <td class="text-right font-mono text-xs font-bold text-slate-900 tabular-nums">৳@w.NetSales.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">Orders &amp; Sales by Hour (BDT)</h2>
+                </div>
+                <div class="table-scroll max-h-[480px] overflow-y-auto">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Hour Window</th>
+                                <th class="text-center">Orders</th>
+                                <th>Activity</th>
+                                <th class="text-right">Net Sales</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var h in report.SalesTiming.Hours)
+                            {
+                                var pct = decimal.Round(h.NetSales / maxHrSales * 100m, 1);
+                                <tr>
+                                    <td class="font-mono text-xs text-slate-800">@h.Label</td>
+                                    <td class="text-center text-xs font-semibold tabular-nums">@h.Orders</td>
+                                    <td class="w-32">
+                                        <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                            <div class="h-full bg-indigo-600 rounded-full" style="width: @pct%"></div>
+                                        </div>
+                                    </td>
+                                    <td class="text-right font-mono text-xs font-bold text-slate-900 tabular-nums">৳@h.NetSales.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        var cod = report.CodAndChannels;
+        <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="rounded-2xl border border-purple-200 bg-purple-50/50 p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-purple-700">In-Transit COD Receivable</p>
+                <p class="mt-1 text-2xl font-extrabold text-purple-900 tabular-nums">৳@cod.InTransitCodReceivable.ToString("N0")</p>
+                <p class="text-xs text-purple-700 mt-1">@cod.InTransitOrderCount orders currently with couriers</p>
+            </div>
+            <div class="rounded-2xl border border-blue-200 bg-blue-50/50 p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Processing COD Expected</p>
+                <p class="mt-1 text-2xl font-extrabold text-blue-900 tabular-nums">৳@cod.ProcessingCodExpected.ToString("N0")</p>
+                <p class="text-xs text-blue-700 mt-1">@cod.ProcessingOrderCount confirmed orders ready to pack</p>
+            </div>
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-xs">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800">Unverified bKash Receipts</p>
+                <p class="mt-1 text-2xl font-extrabold text-amber-900 tabular-nums">@cod.PendingVerificationCount <span class="text-sm font-bold">(৳@cod.PendingVerificationValue.ToString("N0"))</span></p>
+                <a href="/admin/orders?payment=unconfirmed" class="inline-block text-xs font-bold text-amber-800 hover:underline mt-1">Review receipts →</a>
+            </div>
+        </div>
+
+        <div class="grid gap-6 lg:grid-cols-2 mb-6 items-start">
+            <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">COD Receivable by Courier (Live In-Transit)</h2>
+                </div>
+                @if (cod.Couriers.Count == 0)
+                {
+                    <p class="p-8 text-center text-xs text-slate-500">No orders currently In Transit with couriers.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Courier</th>
+                                    <th class="text-center">In-Transit Orders</th>
+                                    <th class="text-right">COD Receivable</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in cod.Couriers)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900 text-xs">@c.CourierName</td>
+                                        <td class="text-center text-xs font-semibold tabular-nums">@c.InTransitOrders</td>
+                                        <td class="text-right font-mono text-xs font-bold text-slate-900 tabular-nums">৳@c.CodReceivable.ToString("N0")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">Verified Advance Payments (In Range)</h2>
+                </div>
+                @if (cod.AdvanceByMethod.Count == 0)
+                {
+                    <p class="p-8 text-center text-xs text-slate-500">No advance payments recorded in this date range.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Method</th>
+                                    <th class="text-center">Payments</th>
+                                    <th class="text-right">Amount Collected</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var a in cod.AdvanceByMethod)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900 text-xs">@a.MethodLabel</td>
+                                        <td class="text-center text-xs font-semibold tabular-nums">@a.PaymentCount</td>
+                                        <td class="text-right font-mono text-xs font-bold text-emerald-700 tabular-nums">৳@a.AmountCollected.ToString("N0")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100">
+                <h2 class="text-base font-bold text-slate-900">Sales by Order Channel (In Range)</h2>
+                <p class="text-xs text-slate-500">Compares self-serve Website checkouts against WhatsApp, Phone Call, Messenger, and Showroom orders.</p>
+            </div>
+            @if (cod.Channels.Count == 0)
+            {
+                <p class="p-8 text-center text-xs text-slate-500">No orders placed in this date range.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Channel</th>
+                                <th class="text-center">Total Orders</th>
+                                <th class="text-center">Delivered</th>
+                                <th class="text-center">Cancelled</th>
+                                <th class="text-right">Cancel Rate</th>
+                                <th class="text-right">AOV (Excl. Delivery)</th>
+                                <th class="text-right">Net Order Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ch in cod.Channels)
+                            {
+                                <tr>
+                                    <td class="font-bold text-slate-900 text-xs">@ch.Channel</td>
+                                    <td class="text-center text-xs font-bold tabular-nums">@ch.TotalOrders</td>
+                                    <td class="text-center text-xs text-emerald-700 font-semibold tabular-nums">@ch.DeliveredOrders</td>
+                                    <td class="text-center text-xs text-rose-600 tabular-nums">@ch.CancelledOrders</td>
+                                    <td class="text-right text-xs tabular-nums">@ch.CancellationRatePct.ToString("N1")%</td>
+                                    <td class="text-right font-mono text-xs text-slate-700 tabular-nums">৳@ch.AverageOrderValue.ToString("N0")</td>
+                                    <td class="text-right font-mono text-xs font-bold text-slate-900 tabular-nums">৳@ch.NetSales.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "preset")] public string? Preset { get; set; }
+    [SupplyParameterFromQuery(Name = "start")] public string? Start { get; set; }
+    [SupplyParameterFromQuery(Name = "end")] public string? End { get; set; }
+
+    private static readonly (string Key, string Label)[] Presets =
+    [
+        ("7d", "Last 7 Days"),
+        ("30d", "Last 30 Days"),
+        ("this-month", "This Month"),
+        ("last-month", "Last Month"),
+        ("year", "This Year"),
+        ("all", "All Time")
+    ];
+
+    private string ActiveTab => (Tab ?? "pnl").ToLowerInvariant() switch
+    {
+        "categories" or "matrix" or "timing" or "cod" => Tab!.ToLowerInvariant(),
+        _ => "pnl"
+    };
+
+    private DateOnly? StartDate => DateOnly.TryParse(Start, out var d) ? d : null;
+    private DateOnly? EndDate => DateOnly.TryParse(End, out var d) ? d : null;
+
+    private BusinessIntelligenceReport? report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        report = await BiService.GetBusinessIntelligenceAsync(Preset ?? "30d", StartDate, EndDate);
+    }
+
+    private static string TabUrl(string tab, string? preset = null, string? start = null, string? end = null)
+    {
+        var parts = new List<string> { $"tab={Uri.EscapeDataString(tab)}" };
+        if (!string.IsNullOrWhiteSpace(start)) parts.Add($"start={Uri.EscapeDataString(start)}");
+        if (!string.IsNullOrWhiteSpace(end)) parts.Add($"end={Uri.EscapeDataString(end)}");
+        if (string.IsNullOrWhiteSpace(start) && string.IsNullOrWhiteSpace(end) && !string.IsNullOrWhiteSpace(preset))
+        {
+            parts.Add($"preset={Uri.EscapeDataString(preset)}");
+        }
+        return $"/admin/reports/intelligence?{string.Join("&", parts)}";
+    }
+
+    private string BuildCsvDataUrl()
+    {
+        if (report is null) return "#";
+        var sb = new StringBuilder();
+        if (ActiveTab == "categories")
+        {
+            sb.AppendLine("Type,Name,Orders,UnitsSold,RevenueSharePct,NetSales,Cost,GrossProfit,MarginPct,StockUnits,TiedUpStockCost");
+            foreach (var c in report.Categories)
+                sb.AppendLine($"Category,{Csv(c.Name)},{c.Orders},{c.UnitsSold},{c.RevenueSharePct:F1},{c.NetSales:F2},{c.Cost:F2},{c.GrossProfit:F2},{c.MarginPct:F1},{c.CurrentStockUnits},{c.TiedUpStockCost:F2}");
+            foreach (var b in report.Brands)
+                sb.AppendLine($"Brand,{Csv(b.Name)},{b.Orders},{b.UnitsSold},{b.RevenueSharePct:F1},{b.NetSales:F2},{b.Cost:F2},{b.GrossProfit:F2},{b.MarginPct:F1},{b.CurrentStockUnits},{b.TiedUpStockCost:F2}");
+        }
+        else if (ActiveTab == "matrix")
+        {
+            sb.AppendLine("ProductId,ProductName,Category,Brand,UnitsSold,NetSales,Cost,GrossProfit,MarginPct,Quadrant");
+            foreach (var p in report.MarginMatrix)
+                sb.AppendLine($"{p.ProductId},{Csv(p.ProductName)},{Csv(p.CategoryName)},{Csv(p.BrandName)},{p.UnitsSold},{p.NetSales:F2},{p.Cost:F2},{p.GrossProfit:F2},{p.MarginPct:F1},{Csv(p.Quadrant)}");
+        }
+        else if (ActiveTab == "timing")
+        {
+            sb.AppendLine("Dimension,Bucket,ActiveOrders,Cancelled,NetSales");
+            foreach (var w in report.SalesTiming.Weekdays)
+                sb.AppendLine($"Weekday,{Csv(w.Label)},{w.Orders},{w.Cancelled},{w.NetSales:F2}");
+            foreach (var h in report.SalesTiming.Hours)
+                sb.AppendLine($"Hour,{Csv(h.Label)},{h.Orders},{h.Cancelled},{h.NetSales:F2}");
+        }
+        else if (ActiveTab == "cod")
+        {
+            sb.AppendLine("Channel,TotalOrders,DeliveredOrders,CancelledOrders,CancelRatePct,AOV,NetSales");
+            foreach (var ch in report.CodAndChannels.Channels)
+                sb.AppendLine($"{Csv(ch.Channel)},{ch.TotalOrders},{ch.DeliveredOrders},{ch.CancelledOrders},{ch.CancellationRatePct:F1},{ch.AverageOrderValue:F2},{ch.NetSales:F2}");
+        }
+        else
+        {
+            sb.AppendLine("Month,Orders,Units,NetProductSales,Discounts,DeliveryFees,COGS,GrossProfit,MarginPct");
+            foreach (var m in report.MonthlyBreakdown)
+                sb.AppendLine($"{Csv(m.MonthLabel)},{m.Orders},{m.Units},{m.NetSales:F2},{m.Discounts:F2},{m.DeliveryFees:F2},{m.Cost:F2},{m.GrossProfit:F2},{m.MarginPct:F1}");
+        }
+        return "data:text/csv;charset=utf-8," + Uri.EscapeDataString(sb.ToString());
+    }
+
+    private static string Csv(string? value)
+    {
+        var v = (value ?? "").Replace("\"", "\"\"");
+        if (v.Length > 0 && (v[0] is '=' or '+' or '-' or '@')) v = "'" + v;
+        return $"\"{v}\"";
+    }
+}

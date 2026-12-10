@@ -33,13 +33,17 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5">
-        <a href="/admin/products/new" class="btn-primary shadow-xs">
+        <a href="/admin/orders/new" class="btn-primary shadow-xs">
             <Icon Name="plus" Class="size-4" />
-            Add Product
+            Create Order
         </a>
         <a href="/admin/orders" class="btn-secondary">
             <Icon Name="cart" Class="size-4" />
             Manage Orders
+        </a>
+        <a href="/admin/products/new" class="btn-secondary">
+            <Icon Name="box" Class="size-4" />
+            Add Product
         </a>
     </div>
 </div>
@@ -75,7 +79,7 @@
     </a>
 
     <!-- Low Stock Card -->
-    <a href="/admin/inventory?filter=low" class="metric-stock group">
+    <a href="/admin/inventory?status=low" class="metric-stock group">
         <span class="metric-icon-amber">
             <Icon Name="alert" />
         </span>
@@ -111,9 +115,9 @@
 <!-- Quick Operations Hub Cards -->
 <div class="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 mb-7">
     <HubCard Href="/admin/orders?status=Pending" Title="Fulfill Orders" Hint="Verify COD & dispatch shipments" IconName="truck" Theme="blue" />
-    <HubCard Href="/admin/inventory" Title="Inventory Health" Hint="Track stock quantities & reserved units" IconName="box" Theme="amber" />
-    <HubCard Href="/admin/analytics" Title="Profit Margins" Hint="Period comparisons & best sales days" IconName="history" Theme="emerald" />
-    <HubCard Href="/admin/carousel" Title="Marketing Slides" Hint="Update homepage promotional campaigns" IconName="camera" Theme="purple" />
+    <HubCard Href="/admin/reports" Title="POS BI & Reports" Hint="P&L, category margins, timing & COD clearing" IconName="dashboard" Theme="emerald" />
+    <HubCard Href="/admin/reports/stock-intelligence" Title="Stock Intelligence" Hint="Dead stock capital, velocity & reorder qty" IconName="box" Theme="amber" />
+    <HubCard Href="/admin/customers" Title="Customers Directory" Hint="Every buyer by phone, address & ordered items" IconName="users" Theme="purple" />
 </div>
 
 <!-- Main Split: Recent Orders & Stock Alerts -->

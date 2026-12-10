@@ -8,6 +8,7 @@ public static class EndpointRouteBuilderExtensions
         {
             endpoints.MapAdminCatalogEndpoints();
             endpoints.MapAdminProductEditorEndpoints();
+            endpoints.MapAdminNotificationEndpoints();
             endpoints.MapCartEndpoints();
             endpoints.MapOrderEndpoints();
             endpoints.MapHealthEndpoints();
