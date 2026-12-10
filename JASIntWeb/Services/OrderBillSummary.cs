@@ -34,6 +34,7 @@ public sealed record OrderBillSummary(
     public string InvoiceTimeText => CreatedAtBdt.ToString("hh:mm:ss tt");
     public string ThermalDateTimeText => CreatedAtBdt.ToString("dd.MM.yyyy hh:mm:ss tt");
     public string BarcodeLabel => $"JAS {OrderId}";
+    public decimal RemainingDue => Math.Max(0m, GrandTotal - TotalPaid);
 
     public static OrderBillSummary FromOrder(Order order)
     {

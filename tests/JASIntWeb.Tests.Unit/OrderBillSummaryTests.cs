@@ -177,8 +177,29 @@ public class OrderBillSummaryTests
 
         await bill.TotalPaid.Should().BeEqualTo(2500m);
         await bill.CollectAmount.Should().BeEqualTo(1600m);
+        await bill.RemainingDue.Should().BeEqualTo(1600m);
         await bill.PaymentLines.Count.Should().BeEqualTo(2);
         await bill.PaymentLines[0].Label.Should().BeEqualTo("Paid via Bank Transfer (EBL-101)");
         await bill.PaymentLines[1].Label.Should().BeEqualTo("Paid via Online Payment (PGW-202)");
+    }
+
+    [Test]
+    public async Task FromOrder_PartiallyPaidCancelledOrder_KeepsRemainingDueForPrintableBill()
+    {
+        var order = CreateOrder(
+            status: OrderStatus.Cancelled,
+            subtotal: 1429m,
+            delivery: 130m,
+            paidAmount: 150m,
+            payments:
+            [
+                new Payment { OrderId = 10, Method = PaymentMethod.Bkash, Status = PaymentStatus.Completed, Amount = 150m }
+            ]);
+
+        var bill = OrderBillSummary.FromOrder(order);
+
+        await bill.GrandTotal.Should().BeEqualTo(1559m);
+        await bill.TotalPaid.Should().BeEqualTo(150m);
+        await bill.RemainingDue.Should().BeEqualTo(1409m);
     }
 }

@@ -363,17 +363,38 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
 
         using var admin = AdminClient;
         var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+        await a4Html.Should().Contain("PAYMENT");
         await a4Html.Should().Contain("Paid via Bank Transfer (EBL-99881)");
         await a4Html.Should().Contain("Paid via Online Payment (SSL-7721)");
+        await (a4Html.IndexOf(">PAYMENT<", StringComparison.Ordinal) < a4Html.IndexOf("Paid via Bank Transfer (EBL-99881)", StringComparison.Ordinal)).Should().BeTrue();
         await a4Html.Should().Contain("1,500.00");
         await a4Html.Should().Contain("CASH ON DELIVERY, COLLECT");
         await a4Html.Should().Contain(expectedCollect.ToString("N2"));
+        await a4Html.Should().NotContain("PAID IN FULL");
 
         var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
+        var thermalStart = thermalHtml.IndexOf("id=\"invoice-thermal-sheet\"", StringComparison.Ordinal);
+        await thermalStart.Should().BeGreaterThan(0);
         await thermalHtml.Should().Contain("Paid via Bank Transfer (EBL-99881)");
         await thermalHtml.Should().Contain("Paid via Online Payment (SSL-7721)");
+        await (thermalHtml.IndexOf("<span>Paid</span>", thermalStart, StringComparison.Ordinal)
+            < thermalHtml.IndexOf("Paid via Bank Transfer (EBL-99881)", thermalStart, StringComparison.Ordinal)).Should().BeTrue();
         await thermalHtml.Should().Contain("1,500.00");
         await thermalHtml.Should().Contain(expectedCollect.ToString("N2"));
+        await thermalHtml.Should().NotContain("Paid in Full");
+
+        // Even if order status is Cancelled or Pending review, partially paid bill must show COD balance, never PAID IN FULL
+        await using (var cancelScope = CreateScope())
+        {
+            var db = cancelScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var entity = await db.Orders.SingleAsync(o => o.Id == order.OrderId);
+            entity.Status = OrderStatus.Cancelled;
+            await db.SaveChangesAsync();
+        }
+        var cancelledHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
+        await cancelledHtml.Should().Contain("CASH ON DELIVERY, COLLECT");
+        await cancelledHtml.Should().Contain(expectedCollect.ToString("N2"));
+        await cancelledHtml.Should().NotContain("PAID IN FULL");
     }
 
     [Test]
