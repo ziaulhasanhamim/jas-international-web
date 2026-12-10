@@ -247,6 +247,7 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddScoped<CampaignService>();
         builder.Services.AddScoped<ShoppingService>();
         builder.Services.AddScoped<AdminService>();
+        builder.Services.AddScoped<AdminCustomerDirectoryService>();
         builder.Services.AddScoped<SalesMetricsService>();
         builder.Services.AddScoped<AdminSession>();
         builder.Services.AddScoped<IAdminCatalogBackend, ServerAdminCatalogBackend>();

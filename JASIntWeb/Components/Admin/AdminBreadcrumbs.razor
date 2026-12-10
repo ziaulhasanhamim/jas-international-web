@@ -6,7 +6,27 @@
 </nav>
 @code {
     private string Path => new Uri(Nav.Uri).AbsolutePath.TrimEnd('/');
-    private string Current => string.Join(" ", Path.Split('/').Last().Split('-').Select(word => char.ToUpperInvariant(word[0]) + word[1..]));
+    private string Current
+    {
+        get
+        {
+            var segments = Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments is ["admin", "orders", "new"]) return "Create Order";
+            if (segments is ["admin", "customers", _]) return "Customer Details";
+            var last = segments.LastOrDefault() ?? "Admin";
+            return string.Join(" ", last.Split('-', StringSplitOptions.RemoveEmptyEntries)
+                .Select(word => char.ToUpperInvariant(word[0]) + word[1..]));
+        }
+    }
     private (string Href, string Name)? Parent => Path.Split('/', StringSplitOptions.RemoveEmptyEntries) is ["admin", var section, .. var rest] && rest.Length > 0
-        ? section switch { "settings" => null, "products" => ("/admin/products", "Products"), "attributes" => ("/admin/attributes", "Attribute definitions"), "users" => ("/admin/users", "Customers"), _ => ($"/admin/{section}", char.ToUpperInvariant(section[0]) + section[1..]) } : null;
+        ? section switch
+        {
+            "settings" => null,
+            "products" => ("/admin/products", "Products"),
+            "attributes" => ("/admin/attributes", "Attribute definitions"),
+            "customers" => ("/admin/customers", "Customers"),
+            "users" => ("/admin/users", "User accounts"),
+            _ => ($"/admin/{section}", char.ToUpperInvariant(section[0]) + section[1..])
+        }
+        : null;
 }

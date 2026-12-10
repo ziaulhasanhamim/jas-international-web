@@ -1,0 +1,245 @@
+@page "/admin/customers/{CustomerKey}"
+@attribute [Authorize(Roles = "Admin")]
+@attribute [StreamRendering]
+@inject AdminCustomerDirectoryService Directory
+
+<PageTitle>@(customer?.DisplayName ?? "Customer Details") · JAS Admin</PageTitle>
+
+@if (customer is null)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
+        <Icon Name="users" Class="size-10 text-slate-300 mx-auto mb-3" />
+        <h1 class="text-lg font-bold text-slate-900">Customer not found</h1>
+        <p class="text-xs text-slate-500 mt-1 mb-4">No orders matched this customer identifier.</p>
+        <a href="/admin/customers" class="btn-secondary text-xs">Back to Customers</a>
+    </div>
+}
+else
+{
+    <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <p class="eyebrow">CUSTOMER ORDER PROFILE</p>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">@customer.DisplayName</h1>
+                @if (customer.OrderCount >= 2)
+                {
+                    <span class="badge badge-blue">Repeat Buyer</span>
+                }
+                @if (customer.UserId.HasValue)
+                {
+                    <span class="badge badge-purple">Registered Account</span>
+                }
+            </div>
+            <p class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-3">
+                <span class="font-mono font-semibold text-slate-700">@customer.PhoneNumber</span>
+                @if (!string.IsNullOrWhiteSpace(customer.Email))
+                {
+                    <span class="font-mono">@customer.Email</span>
+                }
+                <span>Customer since @BangladeshTime.ToBdt(customer.FirstOrderAt).ToString("dd MMM yyyy")</span>
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if (!string.IsNullOrWhiteSpace(customer.NormalizedPhone))
+            {
+                <a href="/admin/orders/new?phone=@Uri.EscapeDataString(customer.NormalizedPhone)" class="btn-primary text-xs shadow-xs">
+                    <Icon Name="plus" Class="size-4" />
+                    <span>Create Order</span>
+                </a>
+                <a href="tel:@customer.NormalizedPhone" class="btn-secondary text-xs">
+                    Call
+                </a>
+            }
+            @if (!string.IsNullOrWhiteSpace(customer.WhatsAppDigits))
+            {
+                <a href="https://wa.me/@customer.WhatsAppDigits" target="_blank" rel="noopener" class="btn-secondary text-emerald-700! bg-emerald-50! border-emerald-200! text-xs">
+                    WhatsApp ↗
+                </a>
+            }
+            @if (customer.UserId.HasValue)
+            {
+                <a href="/admin/users/@customer.UserId.Value" class="btn-secondary text-xs">
+                    User Account
+                </a>
+            }
+            <a href="/admin/customers" class="btn-secondary text-xs">
+                Back to Customers
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Metrics -->
+    <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Orders</p>
+            <p class="mt-1 text-2xl font-bold text-slate-900 tabular-nums">@customer.OrderCount</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">@customer.DeliveredOrderCount delivered · @customer.CancelledOrderCount cancelled</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Units Ordered</p>
+            <p class="mt-1 text-2xl font-bold text-slate-900 tabular-nums">@customer.TotalUnitsOrdered</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">@customer.ProductsOrdered.Count distinct items</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Spent</p>
+            <p class="mt-1 text-2xl font-bold text-slate-900 tabular-nums">৳@customer.TotalSpent.ToString("N0")</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Excludes cancelled orders</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Verified Paid</p>
+            <p class="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">৳@customer.TotalPaid.ToString("N0")</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Last order @BangladeshTime.ToBdt(customer.LastOrderAt).ToString("dd MMM yyyy")</p>
+        </div>
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-3 mb-7 items-start">
+        <!-- Products Ordered Breakdown -->
+        <div class="lg:col-span-2 rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">What This Customer Ordered</h2>
+                    <p class="text-xs text-slate-500">Aggregated product and variant history across orders.</p>
+                </div>
+                <span class="text-xs font-semibold text-slate-500">@customer.ProductsOrdered.Count items</span>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Product &amp; Variant</th>
+                            <th class="text-center">Orders</th>
+                            <th class="text-center">Total Qty</th>
+                            <th class="text-right">Total Spend</th>
+                            <th>Last Ordered</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in customer.ProductsOrdered)
+                        {
+                            <tr>
+                                <td>
+                                    <strong class="block text-xs font-semibold text-slate-900">@p.ProductName</strong>
+                                    <span class="block text-[11px] text-slate-500">@p.VariantName</span>
+                                </td>
+                                <td class="text-center text-xs font-semibold text-slate-700 tabular-nums">@p.OrderCount</td>
+                                <td class="text-center">
+                                    <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-900 tabular-nums">×@p.TotalQuantity</span>
+                                </td>
+                                <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">৳@p.TotalSpend.ToString("N0")</td>
+                                <td class="text-xs text-slate-500 whitespace-nowrap">@BangladeshTime.ToBdt(p.LastOrderedAt).ToString("dd MMM yyyy")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Known Delivery Addresses -->
+        <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-3">
+            <h2 class="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">Delivery Addresses Used</h2>
+            @foreach (var addr in customer.Addresses)
+            {
+                <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 text-xs space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-slate-900 font-bold">@addr.CustomerName</strong>
+                        <span class="font-mono text-[11px] text-slate-500">@addr.PhoneNumber</span>
+                    </div>
+                    <p class="text-slate-700 leading-relaxed">@addr.FullAddress</p>
+                    <p class="font-semibold text-slate-600">@addr.Thana, @addr.District (@addr.Division)</p>
+                    <p class="text-[10px] text-slate-400">Last used @BangladeshTime.ToBdt(addr.LastUsedAt).ToString("dd MMM yyyy")</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Full Order History -->
+    <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">Complete Order History</h2>
+            <span class="text-xs font-semibold text-slate-500">@customer.Orders.Count orders</span>
+        </div>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Order #</th>
+                        <th>Date (BDT)</th>
+                        <th>Channel</th>
+                        <th>Items</th>
+                        <th>Status</th>
+                        <th>Payment</th>
+                        <th class="text-right">Total</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in customer.Orders)
+                    {
+                        <tr>
+                            <td class="font-mono text-xs font-bold">
+                                <a href="/admin/orders/@o.OrderId" class="text-blue-600 hover:underline">#@o.OrderId</a>
+                            </td>
+                            <td class="text-xs text-slate-500 whitespace-nowrap">
+                                @BangladeshTime.ToBdt(o.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")
+                            </td>
+                            <td>
+                                @if (o.ManualChannel is { } ch)
+                                {
+                                    <span class="badge @ch.BadgeClass">@ch.Label</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-slate">Website</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="space-y-0.5 text-xs max-w-[260px]">
+                                    @foreach (var line in o.Items)
+                                    {
+                                        <div class="text-slate-700">
+                                            <span class="font-medium text-slate-900">@line.ProductName</span>
+                                            <span class="text-slate-500">(@line.VariantName)</span>
+                                            <strong class="font-mono text-slate-900">×@line.Quantity</strong>
+                                        </div>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge @(o.Status == OrderStatus.Delivered ? "badge-emerald" : o.Status == OrderStatus.Cancelled ? "badge-rose" : o.Status == OrderStatus.InTransit ? "badge-purple" : o.Status == OrderStatus.Processing ? "badge-blue" : "badge-amber")">@o.Status</span>
+                            </td>
+                            <td class="text-xs text-slate-700">
+                                @o.PaymentLabel
+                                @if (o.RemainingDue > 0m)
+                                {
+                                    <span class="block text-[11px] text-amber-700 font-mono">Due ৳@o.RemainingDue.ToString("N0")</span>
+                                }
+                            </td>
+                            <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">
+                                ৳@o.Total.ToString("N0")
+                            </td>
+                            <td class="text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    <a href="/admin/orders/@o.OrderId/invoice" class="btn-secondary !px-2.5 !py-1 text-xs">Bill</a>
+                                    <a href="/admin/orders/@o.OrderId" class="btn-secondary !px-2.5 !py-1 text-xs">Open</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string CustomerKey { get; set; } = "";
+
+    private AdminCustomerDetail? customer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        customer = await Directory.GetCustomerDetailAsync(CustomerKey);
+    }
+}

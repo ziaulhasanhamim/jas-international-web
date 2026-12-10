@@ -12,6 +12,15 @@
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Customer Orders</h1>
         <p class="text-sm text-slate-500 mt-1">Review incoming orders, bKash receipts, and shipments.</p>
     </div>
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/admin/customers" class="btn-secondary text-xs">
+            Customers
+        </a>
+        <a href="/admin/orders/new" class="btn-primary shadow-xs">
+            <Icon Name="plus" Class="size-4" />
+            Create Order
+        </a>
+    </div>
 </div>
 
 <!-- Filter Toolbar -->
@@ -70,22 +79,33 @@
     <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
         <div class="table-scroll">
             <QuickGrid Items="@ordersQuery" class="data-table">
-                <TemplateColumn Title="Order #" Sortable="false" Class="col-id font-mono text-xs w-20 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Order #" SortKey="Id" /></HeaderTemplate><ChildContent>
-                    <a href="/admin/orders/@context.Id" class="font-bold text-blue-600 hover:underline">
+                <TemplateColumn Title="Order #" Sortable="false" Class="col-id font-mono text-xs w-24 text-center" Align="Align.Center"><HeaderTemplate><AdminSortHeader Label="Order #" SortKey="Id" /></HeaderTemplate><ChildContent>
+                    <a href="/admin/orders/@context.Id" class="font-bold text-blue-600 hover:underline block">
                         #@context.Id
                     </a>
+                    @if (OrderChannelHelper.GetManualChannel(context) is { } ch)
+                    {
+                        <span class="badge @ch.BadgeClass !text-[10px] mt-1 font-sans">@ch.Label</span>
+                    }
                 </ChildContent></TemplateColumn>
 
                 <TemplateColumn Title="Date & Time" Sortable="false"><HeaderTemplate><AdminSortHeader Label="Date & Time" SortKey="CreatedAt" /></HeaderTemplate><ChildContent>
                     <span class="text-xs text-slate-500 whitespace-nowrap">
-                        @context.CreatedAt.ToOffset(TimeSpan.FromHours(6)).ToString("dd MMM yyyy, hh:mm tt")
+                        @BangladeshTime.ToBdt(context.CreatedAt).ToString("dd MMM yyyy, hh:mm tt")
                     </span>
                 </ChildContent></TemplateColumn>
 
                 <TemplateColumn Title="Customer Name">
-                    <strong class="font-semibold text-slate-800 block text-xs">
+                    @{
+                        var customerKey = AdminCustomerDirectoryService.BuildCustomerKey(
+                            context.DeliveryAddress?.PhoneNumber,
+                            context.DeliveryAddress?.Email,
+                            context.UserId,
+                            context.Id);
+                    }
+                    <a href="/admin/customers/@customerKey" class="font-semibold text-slate-800 hover:text-blue-600 hover:underline block text-xs">
                         @(context.DeliveryAddress?.CustomerName ?? "Guest")
-                    </strong>
+                    </a>
                     <span class="text-xs font-mono text-slate-500">
                         @(context.DeliveryAddress?.PhoneNumber ?? "-")
                     </span>

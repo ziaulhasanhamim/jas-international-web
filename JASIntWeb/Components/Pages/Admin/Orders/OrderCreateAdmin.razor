@@ -1,0 +1,847 @@
+@page "/admin/orders/new"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using JASIntWeb.Client.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IServiceScopeFactory ScopeFactory
+@inject AdminSession Session
+@inject AdminCustomerDirectoryService CustomerDirectory
+@inject NavigationManager Nav
+
+<PageTitle>Create Order on Behalf of Customer · JAS Admin</PageTitle>
+
+<AdminPageHeader
+    Title="Create Order on Behalf of Customer"
+    Description="Place orders received via WhatsApp, phone call, Messenger, or showroom walk-in. Stock, invoice, and customer history update automatically."
+    ActionHref="/admin/orders"
+    ActionText="Back to Orders"
+/>
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-800 flex items-center justify-between gap-3" role="alert">
+        <div class="flex items-center gap-2">
+            <Icon Name="alert" Class="size-4 text-rose-600 shrink-0" />
+            <span>@errorMessage</span>
+        </div>
+        <button type="button" @onclick="() => errorMessage = null" class="text-rose-600 hover:text-rose-900 font-bold cursor-pointer">✕</button>
+    </div>
+}
+
+@if (loading)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
+        <p class="text-sm font-semibold text-slate-500">Loading products and store delivery settings…</p>
+    </div>
+}
+else
+{
+    <div class="grid gap-6 lg:grid-cols-3 items-start">
+        <!-- Main Column -->
+        <div class="lg:col-span-2 space-y-6">
+            <!-- 1. Order Source Channel -->
+            <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs">
+                <h2 class="text-sm font-bold text-slate-900 mb-1">1. Order Source / Channel</h2>
+                <p class="text-xs text-slate-500 mb-3.5">Choose how this order arrived so you can track WhatsApp, phone, Messenger, and showroom sales separately.</p>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (var ch in OrderChannelHelper.ManualChannels)
+                    {
+                        var selected = string.Equals(channel, ch.Slug, StringComparison.OrdinalIgnoreCase);
+                        <button type="button"
+                                @onclick="() => SelectChannel(ch.Slug)"
+                                class="rounded-xl px-3.5 py-2 text-xs font-bold border transition cursor-pointer @(selected ? "bg-slate-900 text-white border-slate-900 shadow-xs" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50")">
+                            @(ch.Slug == "showroom" ? "Showroom / Walk-in" : ch.Label)
+                        </button>
+                    }
+                </div>
+            </section>
+
+            <!-- 2. Customer & Delivery Details -->
+            <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">2. Customer &amp; Delivery Details</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Search an existing customer to auto-fill, or enter new details below.</p>
+                    </div>
+                </div>
+
+                <!-- Returning Customer Lookup -->
+                <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+                    <label class="text-xs font-semibold text-slate-700 block">Quick Fill Returning Customer (Optional)</label>
+                    <div class="flex flex-wrap gap-2">
+                        <input type="text"
+                               value="@customerLookupQuery"
+                               @oninput="OnCustomerLookupInput"
+                               placeholder="Search past customer by phone, name, or email..."
+                               class="field flex-1 min-w-[200px] !bg-white text-xs" />
+                        @if (customerPresets.Count > 0 && !string.IsNullOrWhiteSpace(customerLookupQuery))
+                        {
+                            <button type="button" @onclick="ClearCustomerLookup" class="btn-secondary text-xs !px-3 !py-1.5 cursor-pointer">Clear</button>
+                        }
+                    </div>
+                    @if (customerPresets.Count > 0)
+                    {
+                        <div class="flex flex-wrap gap-1.5 pt-1">
+                            @foreach (var preset in customerPresets)
+                            {
+                                <button type="button"
+                                        @onclick="() => ApplyCustomerPreset(preset)"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 hover:border-blue-400 hover:bg-blue-50/60 transition cursor-pointer shadow-2xs">
+                                    <span class="font-semibold text-slate-900">@preset.CustomerName</span>
+                                    <span class="font-mono text-[11px] text-slate-500">@preset.PhoneNumber</span>
+                                    @if (preset.OrderCount > 0)
+                                    {
+                                        <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">@preset.OrderCount orders</span>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="field-label">Recipient Full Name *</label>
+                        <input type="text" @bind="customerName" placeholder="e.g. Nafis Rahman" class="field" />
+                    </div>
+                    <div>
+                        <label class="field-label">Contact Mobile Number *</label>
+                        <input type="tel" @bind="phoneNumber" placeholder="e.g. 01712345678" class="field font-mono" />
+                    </div>
+                </div>
+
+                <div>
+                    <label class="field-label">Email Address <span class="text-slate-400 font-normal">(Optional)</span></label>
+                    <input type="email" @bind="email" placeholder="e.g. nafis.rahman@example.com" class="field" />
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div>
+                        <label class="field-label">Division *</label>
+                        <select value="@selectedDivision" @onchange="OnDivisionChanged" class="field">
+                            @foreach (var div in BangladeshLocationService.Divisions)
+                            {
+                                <option value="@div">@div</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label">District *</label>
+                        <select value="@selectedDistrict" @onchange="OnDistrictChanged" class="field">
+                            @foreach (var dist in availableDistricts)
+                            {
+                                <option value="@dist">@dist</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label">Thana / Upazila *</label>
+                        <select value="@selectedThana" @onchange="OnThanaChanged" class="field">
+                            @foreach (var thana in availableThanas)
+                            {
+                                <option value="@thana">@thana</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="field-label">Detailed Street Address / House / Landmark *</label>
+                    <textarea rows="2" @bind="streetAddress" placeholder="e.g. Flat 4B, House 28, KDA Avenue, near Shib Bari More" class="field"></textarea>
+                </div>
+            </section>
+
+            <!-- 3. Select Products -->
+            <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">3. Products &amp; Pricing</h2>
+                        <p class="text-xs text-slate-500">Search by product name, SKU, or brand and add items to the order.</p>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-500">@selectedLines.Count item(s) selected</span>
+                </div>
+
+                <div class="relative">
+                    <input type="text"
+                           value="@productSearchQuery"
+                           @oninput="OnProductSearchInput"
+                           placeholder="Search product name, variant, SKU, or brand..."
+                           class="field pr-9 text-sm" />
+                    <span class="absolute right-3 top-3 text-slate-400">
+                        <Icon Name="search" Class="size-4" />
+                    </span>
+                </div>
+
+                @if (productResults.Count == 0)
+                {
+                    <p class="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                        No matching active products found.
+                    </p>
+                }
+                else
+                {
+                    <div class="grid gap-2 sm:grid-cols-2 max-h-72 overflow-y-auto pr-1">
+                        @foreach (var v in productResults)
+                        {
+                            var alreadyQty = selectedLines.Where(l => l.VariantId == v.VariantId).Sum(l => l.Quantity);
+                            var remainingStock = v.AvailableStock - alreadyQty;
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-slate-50/40 p-2.5 hover:border-blue-300 transition">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    @if (!string.IsNullOrWhiteSpace(v.ImageUrl))
+                                    {
+                                        <img src="@v.ImageUrl" alt="@v.ProductName" class="size-10 rounded-lg object-cover border border-slate-200 bg-white shrink-0" />
+                                    }
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-slate-900 truncate" title="@v.ProductName">@v.ProductName</p>
+                                        <p class="text-[11px] text-slate-500 truncate">@v.VariantLabel · <span class="font-mono">@v.Sku</span></p>
+                                        <div class="flex items-center gap-2 mt-0.5 text-[11px]">
+                                            <span class="font-bold text-slate-900 tabular-nums">৳@v.EffectivePrice.ToString("N0")</span>
+                                            <span class="font-semibold @(remainingStock > 0 ? "text-emerald-700" : "text-rose-600")">
+                                                @(remainingStock > 0 ? $"{remainingStock} in stock" : "Out of stock")
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="button"
+                                        disabled="@(remainingStock <= 0)"
+                                        @onclick="() => AddVariant(v)"
+                                        class="btn-secondary !px-3 !py-1.5 text-xs shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                                    + Add
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (selectedLines.Count > 0)
+                {
+                    <div class="table-scroll border border-slate-200 rounded-xl overflow-hidden mt-3">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Item</th>
+                                    <th class="text-center">Qty</th>
+                                    <th class="text-right">Unit Price (৳)</th>
+                                    <th class="text-right">Total</th>
+                                    <th class="text-right">Remove</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in selectedLines)
+                                {
+                                    <tr>
+                                        <td>
+                                            <strong class="block text-xs font-semibold text-slate-900">@line.ProductName</strong>
+                                            <span class="block text-[11px] text-slate-500">@line.VariantLabel · Stock: @line.MaxStock</span>
+                                        </td>
+                                        <td class="text-center">
+                                            <div class="inline-flex items-center gap-1">
+                                                <button type="button" @onclick="() => AdjustQuantity(line, -1)" class="size-7 rounded-lg border border-slate-200 bg-white text-xs font-bold hover:bg-slate-50 cursor-pointer">-</button>
+                                                <input type="number"
+                                                       min="1"
+                                                       max="@Math.Max(1, Math.Min(99, line.MaxStock))"
+                                                       value="@line.Quantity"
+                                                       @onchange="e => UpdateQuantity(line, e.Value?.ToString())"
+                                                       class="w-14 rounded-lg border border-slate-200 px-2 py-1 text-center text-xs font-bold tabular-nums" />
+                                                <button type="button" @onclick="() => AdjustQuantity(line, 1)" class="size-7 rounded-lg border border-slate-200 bg-white text-xs font-bold hover:bg-slate-50 cursor-pointer">+</button>
+                                            </div>
+                                        </td>
+                                        <td class="text-right">
+                                            <input type="number"
+                                                   step="0.01"
+                                                   min="0"
+                                                   value="@line.UnitPrice"
+                                                   @onchange="e => UpdateUnitPrice(line, e.Value?.ToString())"
+                                                   class="w-28 rounded-lg border border-slate-200 px-2.5 py-1 text-right text-xs font-mono font-bold tabular-nums" />
+                                        </td>
+                                        <td class="text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">
+                                            ৳@((line.UnitPrice * line.Quantity).ToString("N2"))
+                                        </td>
+                                        <td class="text-right">
+                                            <button type="button" @onclick="() => RemoveLine(line)" class="text-xs font-semibold text-rose-600 hover:text-rose-800 cursor-pointer">Remove</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <!-- 4. Delivery Fee, Discount, Status & Payment -->
+            <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <h2 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">4. Charges, Status &amp; Payment</h2>
+
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div>
+                        <label class="field-label flex items-center justify-between">
+                            <span>Delivery Charge (৳)</span>
+                            <button type="button" @onclick="ResetDeliveryChargeToAuto" class="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer">Auto (৳@AutoDeliveryCharge.ToString("N0"))</button>
+                        </label>
+                        <input type="number" step="0.01" min="0" value="@deliveryCharge" @oninput="OnDeliveryChargeInput" class="field font-mono tabular-nums" />
+                    </div>
+                    <div>
+                        <label class="field-label">Discount (৳)</label>
+                        <input type="number" step="0.01" min="0" @bind="discountAmount" @bind:event="oninput" class="field font-mono tabular-nums" />
+                    </div>
+                    <div>
+                        <label class="field-label">Initial Order Status</label>
+                        <select @bind="initialStatus" class="field">
+                            <option value="@OrderStatus.Processing">Processing (Confirmed)</option>
+                            <option value="@OrderStatus.Pending">Pending Review</option>
+                            <option value="@OrderStatus.Delivered">Delivered (Handed Over)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-4">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="field-label">Advance / Payment Received</label>
+                            <select value="@selectedAdvanceMethodStr" @onchange="OnAdvanceMethodChanged" class="field !bg-white">
+                                <option value="">Cash on Delivery (No Advance)</option>
+                                <option value="Bkash">bKash</option>
+                                <option value="BankTransfer">Bank Transfer</option>
+                                <option value="Card">Card / POS</option>
+                                <option value="Online">Online Payment</option>
+                            </select>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(selectedAdvanceMethodStr))
+                        {
+                            <div>
+                                <label class="field-label flex items-center justify-between gap-2">
+                                    <span>Amount Paid (৳)</span>
+                                    <span class="inline-flex items-center gap-2 text-[11px]">
+                                        @if (deliveryCharge > 0)
+                                        {
+                                            <button type="button" @onclick="() => advancePaidAmount = deliveryCharge" class="text-blue-600 font-semibold hover:underline cursor-pointer">Delivery</button>
+                                        }
+                                        <button type="button" @onclick="() => advancePaidAmount = GrandTotal" class="text-emerald-700 font-semibold hover:underline cursor-pointer">Full Total</button>
+                                    </span>
+                                </label>
+                                <input type="number" step="0.01" min="0" @bind="advancePaidAmount" @bind:event="oninput" class="field !bg-white font-mono tabular-nums" />
+                            </div>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(selectedAdvanceMethodStr))
+                    {
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label class="field-label">Transaction ID / Reference</label>
+                                <input type="text" @bind="advanceReference" placeholder="e.g. TRX987654 or Bank Ref" class="field !bg-white font-mono" />
+                            </div>
+                            @if (selectedAdvanceMethodStr == "Bkash")
+                            {
+                                <div>
+                                    <label class="field-label">bKash Sender Number <span class="text-slate-400 font-normal">(Optional)</span></label>
+                                    <input type="tel" @bind="senderPhoneNumber" placeholder="e.g. 01712345678" class="field !bg-white font-mono" />
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div>
+                    <label class="field-label">Admin / Internal Order Notes <span class="text-slate-400 font-normal">(Optional)</span></label>
+                    <textarea rows="2" @bind="adminNotes" placeholder="e.g. Ordered via WhatsApp chat, customer requested evening delivery" class="field"></textarea>
+                </div>
+
+                <label class="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+                    <input type="checkbox" @bind="sendConfirmationEmail" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                    <span>Send order confirmation email to customer (if email address is filled)</span>
+                </label>
+            </section>
+        </div>
+
+        <!-- Sticky Summary Sidebar -->
+        <aside class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs lg:sticky lg:top-24 space-y-4">
+            <div>
+                <p class="eyebrow">ORDER SUMMARY</p>
+                <h2 class="text-lg font-bold text-slate-900">Totals &amp; Collection</h2>
+            </div>
+
+            <dl class="space-y-2.5 text-sm border-y border-slate-100 py-4">
+                <div class="flex items-center justify-between text-slate-600">
+                    <dt>Channel</dt>
+                    <dd class="font-bold text-slate-900">@(OrderChannelHelper.ManualChannels.FirstOrDefault(c => c.Slug == channel)?.Label ?? "WhatsApp")</dd>
+                </div>
+                <div class="flex items-center justify-between text-slate-600">
+                    <dt>Subtotal (@selectedLines.Sum(l => l.Quantity) units)</dt>
+                    <dd class="font-mono font-semibold text-slate-900 tabular-nums">৳@Subtotal.ToString("N2")</dd>
+                </div>
+                <div class="flex items-center justify-between text-slate-600">
+                    <dt>Delivery Charge</dt>
+                    <dd class="font-mono font-semibold text-slate-900 tabular-nums">৳@deliveryCharge.ToString("N2")</dd>
+                </div>
+                @if (discountAmount > 0m)
+                {
+                    <div class="flex items-center justify-between text-emerald-700">
+                        <dt>Discount</dt>
+                        <dd class="font-mono font-semibold tabular-nums">-৳@discountAmount.ToString("N2")</dd>
+                    </div>
+                }
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-base font-extrabold text-slate-900">
+                    <dt>Grand Total</dt>
+                    <dd class="font-mono tabular-nums">৳@GrandTotal.ToString("N2")</dd>
+                </div>
+                @if (EffectiveAdvancePaid > 0m)
+                {
+                    <div class="flex items-center justify-between text-emerald-700 text-xs font-semibold">
+                        <dt>Advance Paid (@selectedAdvanceMethodStr)</dt>
+                        <dd class="font-mono tabular-nums">-৳@EffectiveAdvancePaid.ToString("N2")</dd>
+                    </div>
+                }
+                <div class="flex items-center justify-between text-sm font-bold @(RemainingDue == 0m ? "text-emerald-700" : "text-amber-700")">
+                    <dt>@(initialStatus == OrderStatus.Delivered && RemainingDue > 0m ? "COD Collected" : RemainingDue == 0m ? "Paid in Full" : "COD Remaining")</dt>
+                    <dd class="font-mono tabular-nums">৳@RemainingDue.ToString("N2")</dd>
+                </div>
+            </dl>
+
+            <button type="button"
+                    disabled="@submitting"
+                    @onclick="SubmitOrderAsync"
+                    class="btn-primary w-full justify-center py-3 text-sm cursor-pointer disabled:opacity-50">
+                @(submitting ? "Creating Order…" : "Create Order")
+            </button>
+            <p class="text-[11px] text-slate-500 text-center">
+                Creates the order, reserves/updates stock, and opens the Order Fulfillment &amp; Bill view.
+            </p>
+        </aside>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "phone")]
+    public string? PrefillPhone { get; set; }
+
+    private sealed record VariantPickerRow(
+        int VariantId,
+        int ProductId,
+        string ProductName,
+        string VariantLabel,
+        string Sku,
+        string? ImageUrl,
+        decimal SellingPrice,
+        decimal EffectivePrice,
+        int AvailableStock);
+
+    private sealed class SelectedOrderLine
+    {
+        public int VariantId { get; init; }
+        public string ProductName { get; init; } = "";
+        public string VariantLabel { get; init; } = "";
+        public int MaxStock { get; init; }
+        public int Quantity { get; set; } = 1;
+        public decimal UnitPrice { get; set; }
+    }
+
+    private DeliverySettings deliverySettings = new();
+    private bool loading = true;
+    private bool submitting;
+    private string? errorMessage;
+
+    private string channel = "whatsapp";
+    private string customerLookupQuery = "";
+    private IReadOnlyList<CustomerOrderPreset> customerPresets = [];
+
+    private string customerName = "";
+    private string phoneNumber = "";
+    private string? email;
+    private string selectedDivision = "Khulna";
+    private string selectedDistrict = "Khulna";
+    private string selectedThana = "Khulna Sadar";
+    private string streetAddress = "";
+    private IReadOnlyList<string> availableDistricts = [];
+    private IReadOnlyList<string> availableThanas = [];
+
+    private string productSearchQuery = "";
+    private List<VariantPickerRow> productResults = [];
+    private readonly List<SelectedOrderLine> selectedLines = [];
+
+    private decimal deliveryCharge;
+    private bool deliveryChargeManuallyEdited;
+    private decimal discountAmount;
+    private OrderStatus initialStatus = OrderStatus.Processing;
+    private string selectedAdvanceMethodStr = "";
+    private decimal advancePaidAmount;
+    private string? advanceReference;
+    private string? senderPhoneNumber;
+    private string? adminNotes;
+    private bool sendConfirmationEmail;
+
+    private decimal Subtotal => selectedLines.Sum(l => decimal.Round(l.UnitPrice * l.Quantity, 2));
+    private decimal AutoDeliveryCharge => channel == "showroom"
+        ? 0m
+        : OrderAdvancePolicy.DeliveryCharge(deliverySettings, selectedDistrict, selectedThana, Subtotal);
+    private decimal GrandTotal => Math.Max(0m, decimal.Round(Subtotal + deliveryCharge - discountAmount, 2));
+    private decimal EffectiveAdvancePaid => string.IsNullOrEmpty(selectedAdvanceMethodStr) ? 0m : Math.Max(0m, advancePaidAmount);
+    private decimal RemainingDue => Math.Max(0m, GrandTotal - EffectiveAdvancePaid);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var settingsSvc = scope.ServiceProvider.GetRequiredService<DeliverySettingsService>();
+            deliverySettings = await settingsSvc.GetSettingsAsync();
+
+            availableDistricts = BangladeshLocationService.GetDistricts(selectedDivision);
+            if (!availableDistricts.Contains(selectedDistrict, StringComparer.OrdinalIgnoreCase) && availableDistricts.Count > 0)
+            {
+                selectedDistrict = availableDistricts[0];
+            }
+            availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
+            if (!availableThanas.Contains(selectedThana, StringComparer.OrdinalIgnoreCase) && availableThanas.Count > 0)
+            {
+                selectedThana = availableThanas[0];
+            }
+
+            if (!string.IsNullOrWhiteSpace(PrefillPhone))
+            {
+                var preset = await CustomerDirectory.GetCustomerPresetByPhoneAsync(PrefillPhone);
+                if (preset is not null)
+                {
+                    ApplyCustomerPreset(preset);
+                }
+                else
+                {
+                    phoneNumber = PrefillPhone.Trim();
+                }
+            }
+
+            RecalculateDeliveryIfAuto();
+            customerPresets = await CustomerDirectory.SearchCustomerPresetsAsync(null, 6);
+            await LoadVariantsAsync("");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to initialize order form: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void SelectChannel(string slug)
+    {
+        channel = slug;
+        if (channel == "showroom")
+        {
+            deliveryCharge = 0m;
+            deliveryChargeManuallyEdited = false;
+            if (string.IsNullOrWhiteSpace(streetAddress))
+            {
+                streetAddress = "Showroom Pickup — Khulna Shopping Complex";
+            }
+        }
+        else
+        {
+            deliveryChargeManuallyEdited = false;
+            RecalculateDeliveryIfAuto();
+        }
+    }
+
+    private async Task OnCustomerLookupInput(ChangeEventArgs e)
+    {
+        customerLookupQuery = e.Value?.ToString() ?? "";
+        customerPresets = await CustomerDirectory.SearchCustomerPresetsAsync(customerLookupQuery, 8);
+    }
+
+    private async Task ClearCustomerLookup()
+    {
+        customerLookupQuery = "";
+        customerPresets = await CustomerDirectory.SearchCustomerPresetsAsync(null, 6);
+    }
+
+    private void ApplyCustomerPreset(CustomerOrderPreset preset)
+    {
+        customerName = preset.CustomerName;
+        phoneNumber = preset.PhoneNumber;
+        email = preset.Email;
+
+        if (BangladeshLocationService.Divisions.Contains(preset.Division, StringComparer.OrdinalIgnoreCase))
+        {
+            selectedDivision = BangladeshLocationService.Divisions.First(d => d.Equals(preset.Division, StringComparison.OrdinalIgnoreCase));
+        }
+        availableDistricts = BangladeshLocationService.GetDistricts(selectedDivision);
+        if (availableDistricts.Contains(preset.District, StringComparer.OrdinalIgnoreCase))
+        {
+            selectedDistrict = availableDistricts.First(d => d.Equals(preset.District, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (availableDistricts.Count > 0)
+        {
+            selectedDistrict = availableDistricts[0];
+        }
+
+        availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
+        if (availableThanas.Contains(preset.Thana, StringComparer.OrdinalIgnoreCase))
+        {
+            selectedThana = availableThanas.First(t => t.Equals(preset.Thana, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (availableThanas.Count > 0)
+        {
+            selectedThana = availableThanas[0];
+        }
+
+        streetAddress = preset.StreetAddress;
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void OnDivisionChanged(ChangeEventArgs e)
+    {
+        selectedDivision = e.Value?.ToString() ?? "Khulna";
+        availableDistricts = BangladeshLocationService.GetDistricts(selectedDivision);
+        selectedDistrict = availableDistricts.Count > 0 ? availableDistricts[0] : "";
+        availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
+        selectedThana = availableThanas.Count > 0 ? availableThanas[0] : "";
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void OnDistrictChanged(ChangeEventArgs e)
+    {
+        selectedDistrict = e.Value?.ToString() ?? "Khulna";
+        availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
+        selectedThana = availableThanas.Count > 0 ? availableThanas[0] : "";
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void OnThanaChanged(ChangeEventArgs e)
+    {
+        selectedThana = e.Value?.ToString() ?? "";
+        RecalculateDeliveryIfAuto();
+    }
+
+    private async Task OnProductSearchInput(ChangeEventArgs e)
+    {
+        productSearchQuery = e.Value?.ToString() ?? "";
+        await LoadVariantsAsync(productSearchQuery);
+    }
+
+    private async Task LoadVariantsAsync(string query)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var q = db.ProductVariants.AsNoTracking()
+            .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted);
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var search = query.Trim().ToLower();
+            q = q.Where(v =>
+                v.Product!.Name.ToLower().Contains(search)
+                || v.SKU.ToLower().Contains(search)
+                || (v.Product.Brand != null && v.Product.Brand.Name.ToLower().Contains(search))
+                || v.Options.Any(o => o.ProductAttributeOption != null && o.ProductAttributeOption.Value.ToLower().Contains(search)));
+        }
+
+        var raw = await q
+            .OrderByDescending(v => v.ProductId)
+            .ThenBy(v => v.Id)
+            .Take(24)
+            .Select(v => new
+            {
+                v.Id,
+                v.ProductId,
+                ProductName = v.Product!.Name,
+                v.SKU,
+                v.Product.MainImageUrl,
+                v.SellingPrice,
+                v.CompareAtPrice,
+                Stock = db.InventoryItems
+                    .Where(i => i.ProductVariantId == v.Id)
+                    .Select(i => i.QuantityOnHand - i.QuantityReserved)
+                    .FirstOrDefault(),
+                Options = v.Options
+                    .OrderBy(o => o.ProductAttributeOption!.ProductAttributeDefinition!.SortOrder)
+                    .ThenBy(o => o.ProductAttributeDefinitionId)
+                    .Select(o => o.ProductAttributeOption!.Value)
+                    .ToList()
+            })
+            .ToListAsync();
+
+        Dictionary<int, ActiveCampaignDiscountDto> offers = [];
+        if (raw.Count > 0)
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var pricing = scope.ServiceProvider.GetService<CampaignPricingService>();
+            if (pricing is not null)
+            {
+                offers = await pricing.ResolveVariantOffersAsync(
+                    raw.Select(x => (x.ProductId, x.Id, x.SellingPrice, x.CompareAtPrice)).ToList());
+            }
+        }
+
+        productResults = raw.Select(v =>
+        {
+            var effective = offers.TryGetValue(v.Id, out var offer) && offer.EffectivePrice < v.SellingPrice
+                ? offer.EffectivePrice
+                : v.SellingPrice;
+            var label = string.Join(" / ", v.Options.Where(o => !string.IsNullOrWhiteSpace(o)));
+            if (string.IsNullOrWhiteSpace(label)) label = "Standard";
+            return new VariantPickerRow(
+                v.Id,
+                v.ProductId,
+                v.ProductName,
+                label,
+                string.IsNullOrWhiteSpace(v.SKU) ? $"V{v.Id}" : v.SKU,
+                v.MainImageUrl,
+                v.SellingPrice,
+                effective,
+                v.Stock);
+        }).ToList();
+    }
+
+    private void AddVariant(VariantPickerRow v)
+    {
+        errorMessage = null;
+        var existing = selectedLines.FirstOrDefault(l => l.VariantId == v.VariantId);
+        if (existing is not null)
+        {
+            if (existing.Quantity < existing.MaxStock && existing.Quantity < 99)
+            {
+                existing.Quantity++;
+            }
+        }
+        else
+        {
+            selectedLines.Add(new SelectedOrderLine
+            {
+                VariantId = v.VariantId,
+                ProductName = v.ProductName,
+                VariantLabel = v.VariantLabel,
+                MaxStock = v.AvailableStock,
+                Quantity = 1,
+                UnitPrice = v.EffectivePrice
+            });
+        }
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void AdjustQuantity(SelectedOrderLine line, int delta)
+    {
+        var next = Math.Clamp(line.Quantity + delta, 1, Math.Max(1, Math.Min(99, line.MaxStock)));
+        line.Quantity = next;
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void UpdateQuantity(SelectedOrderLine line, string? raw)
+    {
+        if (int.TryParse(raw, out var parsed))
+        {
+            line.Quantity = Math.Clamp(parsed, 1, Math.Max(1, Math.Min(99, line.MaxStock)));
+            RecalculateDeliveryIfAuto();
+        }
+    }
+
+    private void UpdateUnitPrice(SelectedOrderLine line, string? raw)
+    {
+        if (decimal.TryParse(raw, out var parsed) && parsed >= 0m)
+        {
+            line.UnitPrice = decimal.Round(parsed, 2);
+            RecalculateDeliveryIfAuto();
+        }
+    }
+
+    private void RemoveLine(SelectedOrderLine line)
+    {
+        selectedLines.Remove(line);
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void OnDeliveryChargeInput(ChangeEventArgs e)
+    {
+        deliveryChargeManuallyEdited = true;
+        if (decimal.TryParse(e.Value?.ToString(), out var parsed) && parsed >= 0m)
+        {
+            deliveryCharge = decimal.Round(parsed, 2);
+        }
+    }
+
+    private void ResetDeliveryChargeToAuto()
+    {
+        deliveryChargeManuallyEdited = false;
+        RecalculateDeliveryIfAuto();
+    }
+
+    private void RecalculateDeliveryIfAuto()
+    {
+        if (!deliveryChargeManuallyEdited)
+        {
+            deliveryCharge = AutoDeliveryCharge;
+        }
+    }
+
+    private void OnAdvanceMethodChanged(ChangeEventArgs e)
+    {
+        selectedAdvanceMethodStr = e.Value?.ToString() ?? "";
+        if (string.IsNullOrEmpty(selectedAdvanceMethodStr))
+        {
+            advancePaidAmount = 0m;
+        }
+    }
+
+    private async Task SubmitOrderAsync()
+    {
+        errorMessage = null;
+        if (selectedLines.Count == 0)
+        {
+            errorMessage = "Please add at least one product to the order.";
+            return;
+        }
+
+        PaymentMethod? advanceMethod = null;
+        if (!string.IsNullOrEmpty(selectedAdvanceMethodStr)
+            && Enum.TryParse<PaymentMethod>(selectedAdvanceMethodStr, out var parsedMethod))
+        {
+            advanceMethod = parsedMethod;
+        }
+
+        var request = new ManualOrderRequest
+        {
+            Channel = channel,
+            CustomerName = customerName,
+            PhoneNumber = phoneNumber,
+            Email = email,
+            Division = selectedDivision,
+            District = selectedDistrict,
+            Thana = selectedThana,
+            StreetAddress = streetAddress,
+            DeliveryCharge = deliveryCharge,
+            DiscountAmount = discountAmount,
+            InitialStatus = initialStatus,
+            AdvancePaymentMethod = advanceMethod,
+            AdvancePaidAmount = EffectiveAdvancePaid,
+            AdvanceReference = advanceReference,
+            SenderPhoneNumber = senderPhoneNumber,
+            AdminNotes = adminNotes,
+            SendConfirmationEmail = sendConfirmationEmail,
+            Items = selectedLines.Select(l => new ManualOrderLineRequest(l.VariantId, l.Quantity, l.UnitPrice)).ToList()
+        };
+
+        submitting = true;
+        try
+        {
+            var result = await Session.RunAsync(s => s.CreateManualOrderAsync(request));
+            switch (result)
+            {
+                case int orderId:
+                    Nav.NavigateTo($"/admin/orders/{orderId}?created=1", forceLoad: true);
+                    return;
+                case Error failure:
+                    errorMessage = failure.Message;
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            submitting = false;
+        }
+    }
+}

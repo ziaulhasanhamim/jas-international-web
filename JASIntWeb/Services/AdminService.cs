@@ -6,7 +6,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 namespace JASIntWeb.Services;
 // Called through AdminSession, which authorizes every operation in a fresh service scope.
 
-public sealed partial class AdminService(AppDbContext db, UserManager<User> users, HybridCache cache, AccountMailService mailService, IMetaConversionsApiService? metaApi = null, CatalogService? catalog = null)
+public sealed partial class AdminService(AppDbContext db, UserManager<User> users, HybridCache cache, AccountMailService mailService, IMetaConversionsApiService? metaApi = null, CatalogService? catalog = null, CampaignPricingService? campaignPricing = null)
 {
     private static void Validate(object input)
     {

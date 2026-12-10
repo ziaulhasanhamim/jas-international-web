@@ -11,10 +11,14 @@
 <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
         <p class="eyebrow">ORDER FULFILLMENT</p>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Order #@Id</h1>
             @if (order is not null)
             {
+                @if (OrderChannelHelper.GetManualChannel(order) is { } ch)
+                {
+                    <span class="badge @ch.BadgeClass text-xs font-bold">@ch.Label</span>
+                }
                 @switch (order.Status)
                 {
                     case OrderStatus.Pending:
@@ -46,6 +50,15 @@
     <div class="flex flex-wrap items-center gap-2">
         @if (order is not null)
         {
+            var customerKey = AdminCustomerDirectoryService.BuildCustomerKey(
+                order.DeliveryAddress?.PhoneNumber,
+                order.DeliveryAddress?.Email ?? order.User?.Email,
+                order.UserId,
+                order.Id);
+            <a href="/admin/customers/@customerKey" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
+                <Icon Name="users" Class="size-4 text-slate-600" />
+                <span>Customer History</span>
+            </a>
             <a href="/admin/orders/@order.Id/invoice" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
                 <Icon Name="receipt" Class="size-4 text-sky-600" />
                 <span>Invoice (A4)</span>
@@ -651,6 +664,9 @@ else
     [SupplyParameterFromQuery(Name = "type")]
     public string? NoticeTypeQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = "created")]
+    public string? CreatedQuery { get; set; }
+
     [SupplyParameterFromForm(FormName = "order-payment-action")]
     private string? PaymentAction { get; set; }
 
@@ -695,6 +711,11 @@ else
         {
             alertMessage = NoticeQuery;
             alertType = string.IsNullOrWhiteSpace(NoticeTypeQuery) ? "emerald" : NoticeTypeQuery;
+        }
+        else if (CreatedQuery == "1")
+        {
+            alertMessage = "Order created on behalf of customer and inventory updated.";
+            alertType = "emerald";
         }
 
         await ReloadOrderAsync();
