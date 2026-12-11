@@ -6,6 +6,7 @@ import { initOverlayDelegation, closeAllOverlays } from './core/overlay.js';
 
 let cleanupHandlers = [];
 let uiDelegationBound = false;
+let adminEditorModule = null;
 
 function registerCleanup(fn) {
     if (typeof fn === 'function') {
@@ -171,6 +172,16 @@ async function initRouteModules() {
         const { initVisitorAnalytics } = await import('./modules/analytics.js');
         initVisitorAnalytics();
     }
+
+    const isAdminSurface = path.startsWith('/admin')
+        || Boolean(document.querySelector('.admin-shell'))
+        || Boolean(document.getElementById('admin-notification-bell'));
+    if (isAdminSurface) {
+        adminEditorModule ??= await import('./modules/admin-editor.js');
+        adminEditorModule.initAdminEditor();
+    } else if (adminEditorModule) {
+        adminEditorModule.cleanupAdminSession?.();
+    }
 }
 
 function initModules() {
@@ -217,6 +228,7 @@ function boot() {
     }
 
     connectBlazorNavigation();
+    window.addEventListener('load', connectBlazorNavigation, { once: true });
     window.addEventListener('pagehide', onPageHide);
 }
 

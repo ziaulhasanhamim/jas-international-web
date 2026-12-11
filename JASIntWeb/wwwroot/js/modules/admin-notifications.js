@@ -480,3 +480,8 @@ export function initAdminNotifications() {
     }
     connectSse();
 }
+
+export function cleanupAdminNotifications() {
+    disconnectSse();
+    closePanel();
+}

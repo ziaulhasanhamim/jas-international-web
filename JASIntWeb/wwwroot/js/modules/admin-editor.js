@@ -1,7 +1,7 @@
 // Handle admin draft controls and uploads.
 
 import { request } from '../core/api.js';
-import { initAdminNotifications } from './admin-notifications.js';
+import { initAdminNotifications, cleanupAdminNotifications } from './admin-notifications.js';
 
 const dirtyForms = new Set();
 let leaving = false;
@@ -624,6 +624,11 @@ export function initAdminEditor() {
     initUniversalImageUploaders();
     restoreFormDrafts();
     initAdminNotifications();
+}
+
+export function cleanupAdminSession() {
+    cleanupAdminNotifications();
+    document.body.classList.remove('print-mode-thermal');
 }
 
 function bindLifecycle() {

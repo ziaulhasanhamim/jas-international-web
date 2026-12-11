@@ -506,6 +506,13 @@ public class SeoSuiteTests
         var adminLayout = Path.Combine(repoRoot, "JASIntWeb", "Components", "Layout", "AdminLayout.razor");
         var adminLayoutText = await File.ReadAllTextAsync(adminLayout);
         await adminLayoutText.Should().Contain("admin-editor.js");
+
+        // Ensure enhanced navigation from storefront to /admin dynamically initializes admin-editor.js
+        var jasAppJs = Path.Combine(repoRoot, "JASIntWeb", "wwwroot", "js", "jas-app.js");
+        var jasAppJsText = await File.ReadAllTextAsync(jasAppJs);
+        await jasAppJsText.Should().Contain("./modules/admin-editor.js");
+        await jasAppJsText.Should().Contain("initAdminEditor");
+        await jasAppJsText.Should().Contain("cleanupAdminSession");
     }
 
     [Test]
