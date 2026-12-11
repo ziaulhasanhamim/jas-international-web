@@ -395,6 +395,8 @@ public sealed partial class AdminService
             await tx.CommitAsync();
         }
 
+        notifications?.NotifyChanged();
+
         if (catalog is not null)
         {
             await catalog.InvalidateProductCacheAsync();
@@ -447,6 +449,11 @@ public sealed partial class AdminService
                 db.ChangeTracker.Clear();
                 errors.Add($"Order #{orderId}: {ex.Message}");
             }
+        }
+
+        if (succeeded > 0)
+        {
+            notifications?.NotifyChanged();
         }
 
         return new BulkOrderUpdateResult(succeeded, errors.Count, errors);

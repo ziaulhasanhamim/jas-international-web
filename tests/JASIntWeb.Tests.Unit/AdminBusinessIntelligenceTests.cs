@@ -1,9 +1,15 @@
+using JASIntWeb.Persistence;
 using JASIntWeb.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace JASIntWeb.Tests.Unit;
 
 public class AdminBusinessIntelligenceTests
 {
+    private sealed class StubDbContextFactory : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => throw new NotSupportedException();
+    }
     [Test]
     public async Task ClassifyQuadrant_MapsVolumeAndMarginAgainstMedians()
     {
@@ -43,5 +49,33 @@ public class AdminBusinessIntelligenceTests
         await sig1.Should().NotBeEqualTo(sig2);
         await sig1.Should().NotBeEqualTo(sig3);
         await sig1.Length.Should().BeEqualTo(16);
+    }
+
+    [Test]
+    public async Task NotificationSubscription_ReceivesCoalescedSignals_AndStopsAfterDispose()
+    {
+        var service = new AdminNotificationService(new StubDbContextFactory());
+
+        using (var sub = service.Subscribe())
+        {
+            // Rapid bursts coalesce into the bounded capacity=1 channel without blocking.
+            service.NotifyChanged();
+            service.NotifyChanged();
+            service.NotifyChanged();
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            var hasData = await sub.Reader.WaitToReadAsync(cts.Token);
+            await hasData.Should().BeTrue();
+
+            var readCount = 0;
+            while (sub.Reader.TryRead(out _))
+            {
+                readCount++;
+            }
+            await readCount.Should().BeEqualTo(1);
+        }
+
+        // Disposing removes subscriber and completes the channel safely.
+        service.NotifyChanged();
     }
 }

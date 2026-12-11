@@ -33,24 +33,127 @@ public class AdminBiAndNotificationsTests : JasIntegrationTestBase
         using var sseRes = await admin.SendAsync(sseReq, HttpCompletionOption.ResponseHeadersRead, sseCts.Token);
         await sseRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
         await sseRes.Content.Headers.ContentType!.MediaType.Should().BeEqualTo("text/event-stream");
+        await sseRes.Headers.TryGetValues("X-Accel-Buffering", out var accelValues).Should().BeTrue();
+        await accelValues!.Should().Contain("no");
+        await (sseRes.Headers.CacheControl?.NoCache == true).Should().BeTrue();
+        await (sseRes.Headers.CacheControl?.NoStore == true).Should().BeTrue();
+        await (sseRes.Headers.CacheControl?.NoTransform == true).Should().BeTrue();
 
         await using var stream = await sseRes.Content.ReadAsStreamAsync(sseCts.Token);
         using var reader = new StreamReader(stream, Encoding.UTF8);
-        var chunk = new StringBuilder();
-        for (var i = 0; i < 6; i++)
+
+        var (firstEventType, firstData) = await ReadNextSseEventAsync(reader, sseCts.Token);
+        await firstEventType.Should().BeEqualTo("notifications");
+        using var firstDoc = JsonDocument.Parse(firstData);
+        await firstDoc.RootElement.TryGetProperty("signature", out _).Should().BeTrue();
+        await firstDoc.RootElement.TryGetProperty("latestOrderId", out _).Should().BeTrue();
+        await firstDoc.RootElement.TryGetProperty("counts", out _).Should().BeTrue();
+        await firstDoc.RootElement.TryGetProperty("items", out _).Should().BeTrue();
+
+        // Trigger a real mutation while the SSE stream is open and assert instant push (< 4s vs 15s fallback).
+        int variantId;
+        int initialOnHand;
+        int initialReserved;
+        await using (var prepScope = CreateScope())
         {
-            var line = await reader.ReadLineAsync(sseCts.Token);
-            if (line is null) break;
-            chunk.AppendLine(line);
-            if (line.Length == 0 && chunk.ToString().Contains("data:", StringComparison.Ordinal))
+            var db = prepScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var candidate = await db.ProductVariants
+                .Include(v => v.Product)
+                .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted)
+                .OrderBy(v => v.Id)
+                .FirstAsync();
+            variantId = candidate.Id;
+            var inv = await db.InventoryItems.SingleAsync(i => i.ProductVariantId == variantId);
+            if (inv.AvailableQuantity < 5)
+            {
+                inv.QuantityOnHand = inv.QuantityReserved + 5;
+                await db.SaveChangesAsync();
+            }
+            initialOnHand = inv.QuantityOnHand;
+            initialReserved = inv.QuantityReserved;
+        }
+
+        try
+        {
+            int createdOrderId;
+            await using (var orderScope = CreateScope())
+            {
+                var adminService = orderScope.ServiceProvider.GetRequiredService<AdminService>();
+                createdOrderId = await adminService.CreateManualOrderAsync(new ManualOrderRequest
+                {
+                    Channel = "whatsapp",
+                    CustomerName = "SSE Push Probe",
+                    PhoneNumber = "01799001199",
+                    Division = "Khulna",
+                    District = "Khulna",
+                    Thana = "Khulna Sadar",
+                    StreetAddress = "25 South Central Road",
+                    DeliveryCharge = 50m,
+                    InitialStatus = OrderStatus.Pending,
+                    Items = [new ManualOrderLineRequest(variantId, 1, 950m)]
+                });
+            }
+
+            using var pushCts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            var receivedOrderUpdate = false;
+            while (!pushCts.IsCancellationRequested)
+            {
+                var (nextEventType, nextData) = await ReadNextSseEventAsync(reader, pushCts.Token);
+                if (nextEventType != "notifications" || string.IsNullOrWhiteSpace(nextData))
+                {
+                    continue;
+                }
+                using var nextDoc = JsonDocument.Parse(nextData);
+                if (nextDoc.RootElement.TryGetProperty("latestOrderId", out var latestProp)
+                    && latestProp.GetInt32() >= createdOrderId)
+                {
+                    receivedOrderUpdate = true;
+                    break;
+                }
+            }
+            await receivedOrderUpdate.Should().BeTrue();
+        }
+        finally
+        {
+            await using var cleanupScope = CreateScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var inv = await db.InventoryItems.SingleAsync(i => i.ProductVariantId == variantId);
+            inv.QuantityOnHand = initialOnHand;
+            inv.QuantityReserved = initialReserved;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task<(string EventType, string Data)> ReadNextSseEventAsync(StreamReader reader, CancellationToken ct)
+    {
+        var eventType = "message";
+        var data = new StringBuilder();
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(ct);
+            if (line is null)
             {
                 break;
             }
+            if (line.Length == 0)
+            {
+                if (data.Length > 0)
+                {
+                    break;
+                }
+                continue;
+            }
+            if (line.StartsWith("event:", StringComparison.Ordinal))
+            {
+                eventType = line["event:".Length..].Trim();
+            }
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (data.Length > 0) data.Append('\n');
+                data.Append(line["data:".Length..].TrimStart());
+            }
         }
-
-        var sseText = chunk.ToString();
-        await sseText.Should().Contain("event: notifications");
-        await sseText.Should().Contain("signature");
+        return (eventType, data.ToString());
     }
 
     [Test]

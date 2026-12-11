@@ -318,6 +318,7 @@ public sealed partial class AdminService
 
         db.CustomerInquiries.Add(inquiry);
         await db.SaveChangesAsync();
+        notifications?.NotifyChanged();
         return inquiry.Id;
     }
 
@@ -361,6 +362,7 @@ public sealed partial class AdminService
         }
 
         await db.SaveChangesAsync();
+        notifications?.NotifyChanged();
     }
 
     public async Task DeleteCustomerInquiryAsync(int inquiryId)
@@ -369,5 +371,6 @@ public sealed partial class AdminService
             ?? throw new InvalidOperationException("Customer inquiry not found.");
         db.CustomerInquiries.Remove(inquiry);
         await db.SaveChangesAsync();
+        notifications?.NotifyChanged();
     }
 }

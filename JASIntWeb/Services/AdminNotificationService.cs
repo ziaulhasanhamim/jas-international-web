@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Channels;
 
 namespace JASIntWeb.Services;
 
@@ -34,6 +36,43 @@ public sealed record AdminNotificationSnapshot(
 
 public sealed class AdminNotificationService(IDbContextFactory<AppDbContext> dbFactory)
 {
+    private readonly ConcurrentDictionary<Guid, Channel<byte>> _subscribers = new();
+
+    public void NotifyChanged()
+    {
+        foreach (var channel in _subscribers.Values)
+        {
+            channel.Writer.TryWrite(1);
+        }
+    }
+
+    public NotificationSubscription Subscribe()
+    {
+        var id = Guid.NewGuid();
+        var channel = Channel.CreateBounded<byte>(new BoundedChannelOptions(1)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false
+        });
+        _subscribers[id] = channel;
+        return new NotificationSubscription(id, channel, _subscribers);
+    }
+
+    public sealed class NotificationSubscription(
+        Guid id,
+        Channel<byte> channel,
+        ConcurrentDictionary<Guid, Channel<byte>> subscribers) : IDisposable
+    {
+        public ChannelReader<byte> Reader => channel.Reader;
+
+        public void Dispose()
+        {
+            subscribers.TryRemove(id, out _);
+            channel.Writer.TryComplete();
+        }
+    }
+
     public async Task<AdminNotificationSnapshot> GetSnapshotAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 namespace JASIntWeb.Services;
 // Called through AdminSession, which authorizes every operation in a fresh service scope.
 
-public sealed partial class AdminService(AppDbContext db, UserManager<User> users, HybridCache cache, AccountMailService mailService, IMetaConversionsApiService? metaApi = null, CatalogService? catalog = null, CampaignPricingService? campaignPricing = null)
+public sealed partial class AdminService(AppDbContext db, UserManager<User> users, HybridCache cache, AccountMailService mailService, IMetaConversionsApiService? metaApi = null, CatalogService? catalog = null, CampaignPricingService? campaignPricing = null, AdminNotificationService? notifications = null)
 {
     private static void Validate(object input)
     {
@@ -177,6 +177,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         }
 
         if (transaction is not null) await transaction.CommitAsync();
+        notifications?.NotifyChanged();
         if (!unifiedEditor)
         {
             await cache.RemoveByTagAsync(CatalogService.TagProducts);
@@ -286,6 +287,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         await SetStockCoreAsync(v.Id, input.Stock, "Variant editor stock count");
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
         await cache.RemoveByTagAsync(CatalogService.TagProducts);
         await cache.RemoveByTagAsync(CatalogService.TagSections);
@@ -334,6 +336,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         await SetStockCoreAsync(input.VariantId, input.Quantity, input.Reason.Trim());
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
         await cache.RemoveByTagAsync(CatalogService.TagProducts);
     }
@@ -681,6 +684,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
 
         if (statusChanged)
@@ -782,6 +786,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
     }
 
     public async Task RemoveAdvancePaymentAsync(int orderId, int paymentId)
@@ -831,6 +836,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
     }
 
     public async Task<int> SaveCategoryAsync(CategoryEditForm input)

@@ -42,7 +42,7 @@ public static class CustomerConfidenceEndpoints
                 return Results.Redirect("/admin/stock-notifications");
             }).RequireAuthorization("AdminOnly");
 
-            endpoints.MapPost("/products/{id:int}/reviews", async (int id, HttpContext context, AppDbContext db, IAntiforgery csrf, CancellationToken ct) =>
+            endpoints.MapPost("/products/{id:int}/reviews", async (int id, HttpContext context, AppDbContext db, IAntiforgery csrf, AdminNotificationService notifications, CancellationToken ct) =>
             {
                 var isAjax = IsAjax(context);
                 if (!await ValidFormAsync(context, csrf))
@@ -86,6 +86,7 @@ public static class CustomerConfidenceEndpoints
                 };
                 db.ProductReviews.Add(review);
                 await db.SaveChangesAsync(ct);
+                notifications.NotifyChanged();
 
                 if (isAjax)
                 {

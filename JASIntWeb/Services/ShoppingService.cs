@@ -18,7 +18,8 @@ public sealed class ShoppingService(
     ILogger<ShoppingService>? logger = null,
     CatalogService? catalog = null,
     CampaignPricingService? campaignPricing = null,
-    Analytics.IVisitorAnalyticsQueue? analyticsQueue = null)
+    Analytics.IVisitorAnalyticsQueue? analyticsQueue = null,
+    AdminNotificationService? notifications = null)
 {
     public static int? UserId(ClaimsPrincipal user) => int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     public async Task<DeliveryRatesDto> GetDeliveryRatesAsync()
@@ -779,6 +780,7 @@ public sealed class ShoppingService(
         }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
 
         // The order contains the durable link; this queued event enriches live analytics only.
@@ -899,6 +901,7 @@ public sealed class ShoppingService(
         order.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
         return order;
     }
@@ -947,6 +950,7 @@ public sealed class ShoppingService(
             if (string.Equals(completed.ExternalReference, transactionId, StringComparison.Ordinal) && completed.Amount == amount)
             {
                 await tx.CommitAsync();
+                notifications?.NotifyChanged();
                 return order;
             }
             return Error.Conflict("This order already has a verified payment. Review it manually.");
@@ -995,6 +999,7 @@ public sealed class ShoppingService(
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
 
         // Send payment verified email with full order summary
@@ -1070,6 +1075,7 @@ public sealed class ShoppingService(
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        notifications?.NotifyChanged();
         return order;
     }
 }

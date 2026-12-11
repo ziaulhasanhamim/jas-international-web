@@ -15,7 +15,7 @@ public sealed class StockNotificationMailTransport(AccountMailService mail) : IS
     public Task<bool> SendAsync(string email, string subject, string message, CancellationToken ct) => mail.SendAsync(email, subject, message);
 }
 
-public sealed class StockNotificationService(AppDbContext db, IStockNotificationMailTransport mail, IConfiguration configuration)
+public sealed class StockNotificationService(AppDbContext db, IStockNotificationMailTransport mail, IConfiguration configuration, AdminNotificationService? notifications = null)
 {
     public bool MailConfigured => mail.IsConfigured;
 
@@ -38,6 +38,7 @@ public sealed class StockNotificationService(AppDbContext db, IStockNotification
         db.StockNotifications.Add(new StockNotification { ProductVariantId = variantId, Email = email, NormalizedEmail = normalized, Status = StockNotificationStatus.Pending });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        notifications?.NotifyChanged();
         return Result.Success;
     }
 
@@ -129,6 +130,10 @@ public sealed class StockNotificationService(AppDbContext db, IStockNotification
                 .SetProperty(x => x.Status, attempts >= 5 ? StockNotificationStatus.Failed : originalStatus), ct);
         }
         db.Entry(notification).State = EntityState.Detached;
+        if (sent)
+        {
+            notifications?.NotifyChanged();
+        }
         return true;
     }
 }

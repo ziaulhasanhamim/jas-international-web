@@ -3,6 +3,7 @@
 @using Microsoft.AspNetCore.Components.QuickGrid
 @inject AppDbContext Db
 @inject NavigationManager Nav
+@inject AdminNotificationService Notifications
 
 <PageTitle>Customer Reviews &amp; Moderation · JAS Admin</PageTitle>
 
@@ -314,6 +315,7 @@
                 rev.IsApproved = !rev.IsApproved;
                 rev.UpdatedAt = DateTimeOffset.UtcNow;
                 await Db.SaveChangesAsync();
+                Notifications.NotifyChanged();
                 _toast = rev.IsApproved ? "Review approved and published live." : "Review hidden from storefront.";
             }
             ToggleReviewId = 0;
@@ -325,6 +327,7 @@
             {
                 Db.ProductReviews.Remove(rev);
                 await Db.SaveChangesAsync();
+                Notifications.NotifyChanged();
                 _toast = "Review permanently deleted.";
             }
             DeleteReviewId = 0;
@@ -362,6 +365,7 @@
                     break;
             }
             await Db.SaveChangesAsync();
+            Notifications.NotifyChanged();
             BulkAction = null;
             SelectedReviewIds = null;
         }

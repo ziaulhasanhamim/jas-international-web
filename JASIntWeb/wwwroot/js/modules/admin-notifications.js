@@ -1,10 +1,15 @@
 const SEEN_KEY = 'jas-admin-seen-notifications';
 const LAST_ORDER_KEY = 'jas-admin-last-order-id';
+const LIVE_TOAST_CATEGORIES = new Set(['new_order', 'payment_review', 'inquiry_restocked', 'stock_out']);
 
 let eventSource = null;
 let latestSnapshot = null;
 let listenersBound = false;
 let toastTimer = null;
+let reconnectTimer = null;
+let reconnectAttempt = 0;
+let isFetching = false;
+let sessionHighlightIds = new Set();
 
 function readSeenSet() {
     try {
@@ -19,9 +24,18 @@ function readSeenSet() {
 
 function writeSeenSet(ids) {
     try {
-        const trimmed = ids.slice(-150);
+        const trimmed = ids.slice(-300);
         localStorage.setItem(SEEN_KEY, JSON.stringify(trimmed));
     } catch {}
+}
+
+function markCurrentItemsSeen() {
+    if (!latestSnapshot || !Array.isArray(latestSnapshot.items) || latestSnapshot.items.length === 0) return;
+    const seen = readSeenSet();
+    for (const item of latestSnapshot.items) {
+        if (item?.id) seen.add(item.id);
+    }
+    writeSeenSet(Array.from(seen));
 }
 
 function getLastOrderId() {
@@ -85,6 +99,12 @@ function severityPillClass(severity) {
     }
 }
 
+function highestUnreadBadgeClass(unreadItems) {
+    if (unreadItems.some(i => i.severity === 'critical')) return 'bg-rose-600';
+    if (unreadItems.some(i => i.severity === 'warning')) return 'bg-amber-600';
+    return 'bg-blue-600';
+}
+
 function setStatusIndicator(connected) {
     const dot = document.getElementById('admin-notif-live-dot');
     const text = document.getElementById('admin-notif-live-text');
@@ -126,14 +146,15 @@ function renderSnapshot(snapshot) {
     const unreadItems = items.filter(i => !seen.has(i.id));
 
     const badge = document.getElementById('admin-notif-badge');
-    const badgeCount = unreadItems.length > 0 ? unreadItems.length : (snapshot.criticalCount || 0);
+    const badgeCount = unreadItems.length;
     if (badge) {
+        badge.classList.remove('bg-rose-600', 'bg-amber-600', 'bg-blue-600', 'bg-slate-600');
         if (badgeCount > 0) {
             badge.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
             badge.classList.remove('hidden');
-            badge.classList.toggle('bg-rose-600', unreadItems.length > 0 || (snapshot.criticalCount || 0) > 0);
-            badge.classList.toggle('bg-slate-600', unreadItems.length === 0 && (snapshot.criticalCount || 0) === 0);
+            badge.classList.add(highestUnreadBadgeClass(unreadItems));
         } else {
+            badge.textContent = '0';
             badge.classList.add('hidden');
         }
     }
@@ -157,10 +178,10 @@ function renderSnapshot(snapshot) {
             listEl.appendChild(empty);
         } else {
             for (const item of items) {
-                const isUnread = !seen.has(item.id);
+                const isHighlighted = !seen.has(item.id) || sessionHighlightIds.has(item.id);
                 const row = document.createElement('a');
                 row.href = item.href || '/admin';
-                row.className = `block px-4 py-3 border-b border-slate-100 last:border-b-0 transition hover:bg-slate-50 ${isUnread ? 'bg-blue-50/40' : 'bg-white'}`;
+                row.className = `block px-4 py-3 border-b border-slate-100 last:border-b-0 transition hover:bg-slate-50 ${isHighlighted ? 'bg-blue-50/40' : 'bg-white'}`;
                 row.dataset.notifId = item.id;
 
                 const top = document.createElement('div');
@@ -210,7 +231,7 @@ function renderSnapshot(snapshot) {
         showLiveToast(orderAlert.title, orderAlert.subtitle, orderAlert.href);
     } else if (prevSnapshot && Array.isArray(prevSnapshot.items)) {
         const prevIds = new Set(prevSnapshot.items.map(i => i.id));
-        const liveAlert = items.find(i => (i.category === 'inquiry_restocked' || i.category === 'stock_out') && !prevIds.has(i.id));
+        const liveAlert = items.find(i => LIVE_TOAST_CATEGORIES.has(i.category) && !prevIds.has(i.id) && !seen.has(i.id));
         if (liveAlert) {
             showLiveToast(liveAlert.title, liveAlert.subtitle, liveAlert.href);
         }
@@ -221,12 +242,9 @@ function renderSnapshot(snapshot) {
 }
 
 function markAllRead() {
+    sessionHighlightIds.clear();
     if (!latestSnapshot || !Array.isArray(latestSnapshot.items)) return;
-    const seen = readSeenSet();
-    for (const item of latestSnapshot.items) {
-        seen.add(item.id);
-    }
-    writeSeenSet(Array.from(seen));
+    markCurrentItemsSeen();
     renderSnapshot(latestSnapshot);
 }
 
@@ -235,6 +253,57 @@ function closePanel() {
     const toggle = document.getElementById('admin-notif-toggle');
     if (panel) panel.classList.add('hidden');
     if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    if (sessionHighlightIds.size > 0) {
+        sessionHighlightIds.clear();
+        if (latestSnapshot) renderSnapshot(latestSnapshot);
+    }
+}
+
+async function fetchLatestSnapshot() {
+    if (isFetching) return;
+    isFetching = true;
+    try {
+        const res = await fetch('/api/admin/notifications', {
+            credentials: 'same-origin',
+            cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (payload && typeof payload === 'object') {
+            renderSnapshot(payload);
+            const panel = document.getElementById('admin-notif-panel');
+            if (panel && !panel.classList.contains('hidden')) {
+                markCurrentItemsSeen();
+                renderSnapshot(payload);
+            }
+        }
+    } catch {
+        // Silent retry happens via SSE / reconnect loop.
+    } finally {
+        isFetching = false;
+    }
+}
+
+function disconnectSse() {
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+    if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+    }
+}
+
+function scheduleReconnect() {
+    if (reconnectTimer) return;
+    const root = document.getElementById('admin-notification-bell');
+    if (!root) return;
+    const delay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempt++));
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectSse();
+    }, delay);
 }
 
 function bindNotificationDomListeners() {
@@ -252,6 +321,26 @@ function bindNotificationDomListeners() {
                 const willOpen = panel.classList.contains('hidden');
                 panel.classList.toggle('hidden', !willOpen);
                 toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+
+                if (willOpen) {
+                    if (latestSnapshot && Array.isArray(latestSnapshot.items)) {
+                        const seenBeforeOpen = readSeenSet();
+                        sessionHighlightIds = new Set(
+                            latestSnapshot.items
+                                .filter(i => i?.id && !seenBeforeOpen.has(i.id))
+                                .map(i => i.id)
+                        );
+                        markCurrentItemsSeen();
+                        renderSnapshot(latestSnapshot);
+                    }
+                    if (!eventSource || eventSource.readyState !== EventSource.OPEN) {
+                        void fetchLatestSnapshot();
+                        connectSse();
+                    }
+                } else {
+                    sessionHighlightIds.clear();
+                    if (latestSnapshot) renderSnapshot(latestSnapshot);
+                }
             }
             return;
         }
@@ -289,41 +378,105 @@ function bindNotificationDomListeners() {
         if (e.key === 'Escape') closePanel();
     });
 
-    window.addEventListener('beforeunload', () => {
-        if (eventSource) {
-            eventSource.close();
-            eventSource = null;
+    window.addEventListener('storage', e => {
+        if (e.key === SEEN_KEY && latestSnapshot) {
+            renderSnapshot(latestSnapshot);
         }
     });
+
+    window.addEventListener('online', () => {
+        if (!document.getElementById('admin-notification-bell')) return;
+        reconnectAttempt = 0;
+        connectSse();
+        if (!eventSource || eventSource.readyState !== EventSource.OPEN) {
+            void fetchLatestSnapshot();
+        }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (!document.getElementById('admin-notification-bell')) return;
+        connectSse();
+        if (!eventSource || eventSource.readyState !== EventSource.OPEN) {
+            void fetchLatestSnapshot();
+        }
+    });
+
+    window.addEventListener('beforeunload', disconnectSse);
 }
 
 function connectSse() {
     const root = document.getElementById('admin-notification-bell');
-    if (!root || eventSource || typeof EventSource === 'undefined') return;
+    if (!root) {
+        disconnectSse();
+        return;
+    }
+    if (typeof EventSource === 'undefined') return;
+    if (eventSource && eventSource.readyState !== EventSource.CLOSED) return;
+    if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+    }
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
 
     try {
-        eventSource = new EventSource('/api/admin/notifications/sse');
-        eventSource.addEventListener('open', () => setStatusIndicator(true));
-        eventSource.addEventListener('notifications', ev => {
+        const source = new EventSource('/api/admin/notifications/sse');
+        eventSource = source;
+
+        source.addEventListener('open', () => {
+            reconnectAttempt = 0;
+            if (reconnectTimer) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = null;
+            }
+            setStatusIndicator(true);
+        });
+
+        source.addEventListener('notifications', ev => {
+            reconnectAttempt = 0;
+            if (reconnectTimer) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = null;
+            }
             setStatusIndicator(true);
             try {
                 const payload = JSON.parse(ev.data);
                 renderSnapshot(payload);
             } catch {}
         });
-        eventSource.addEventListener('ping', () => setStatusIndicator(true));
-        eventSource.onerror = () => {
+
+        source.addEventListener('ping', () => {
+            reconnectAttempt = 0;
+            setStatusIndicator(true);
+        });
+
+        source.onerror = () => {
             setStatusIndicator(false);
+            if (!eventSource || eventSource.readyState === EventSource.CLOSED) {
+                disconnectSse();
+                scheduleReconnect();
+            }
         };
     } catch {
         setStatusIndicator(false);
+        scheduleReconnect();
     }
 }
 
 export function initAdminNotifications() {
+    const root = document.getElementById('admin-notification-bell');
+    if (!root) {
+        disconnectSse();
+        return;
+    }
     bindNotificationDomListeners();
     if (latestSnapshot) {
         renderSnapshot(latestSnapshot);
+    } else {
+        void fetchLatestSnapshot();
     }
     connectSse();
 }
