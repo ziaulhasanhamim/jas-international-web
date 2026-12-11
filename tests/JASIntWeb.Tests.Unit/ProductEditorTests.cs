@@ -89,4 +89,25 @@ public class ProductEditorTests
         await state.Dirty.Should().BeTrue();
         await state.Draft.Information.Name.Should().BeEqualTo("Restored Watch");
     }
+
+    [Test]
+    public async Task VariantImageUrl_PreservedAcrossCopyAndSessionEdits()
+    {
+        var state = new ProductEditorSession();
+        var draft = new ProductEditorDraft
+        {
+            Id = 9,
+            Information = new() { Name = "Color Watch", Image = "/uploads/cover.webp", Images = "/uploads/gold.webp" },
+            Variants = [new() { Id = 11, Price = 2500m, ImageUrl = "/uploads/gold.webp" }]
+        };
+
+        var copy = ProductEditorRules.Copy(draft);
+        await copy.Variants.Single().ImageUrl.Should().BeEqualTo("/uploads/gold.webp");
+
+        state.Load(new(draft, [], [], [], ""));
+        await state.Dirty.Should().BeFalse();
+        state.Change(d => d.Variants[0].ImageUrl = "/uploads/cover.webp");
+        await state.Dirty.Should().BeTrue();
+        await state.Draft.Variants[0].ImageUrl.Should().BeEqualTo("/uploads/cover.webp");
+    }
 }

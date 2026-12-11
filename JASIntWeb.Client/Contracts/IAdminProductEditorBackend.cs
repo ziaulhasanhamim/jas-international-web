@@ -46,6 +46,7 @@ public sealed class EditorVariant
     public decimal? Price { get; set; }
     public decimal? Cost { get; set; }
     public decimal? CompareAt { get; set; }
+    public string? ImageUrl { get; set; }
     public bool Active { get; set; }
     public bool Default { get; set; }
     public bool Archived { get; set; }

@@ -54,7 +54,7 @@ public sealed record ProductAttributeDto(string Code, string Name, List<Attribut
 public sealed record AttributeOptionDto(int Id, string Code, string Value, int SortOrder, string? SwatchHex = null);
 
 public sealed record ProductVariantDto(int Id, string Sku, decimal Price, int Stock, bool IsDefault,
-    Dictionary<string, string> Options, decimal? OriginalPrice = null, ActiveCampaignDiscountDto? CampaignOffer = null);
+    Dictionary<string, string> Options, decimal? OriginalPrice = null, ActiveCampaignDiscountDto? CampaignOffer = null, string? ImageUrl = null);
 
 public sealed record CategoryLinkDto(int Id, string Name, string Slug, int? ParentId)
 {

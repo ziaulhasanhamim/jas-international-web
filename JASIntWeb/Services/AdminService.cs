@@ -242,6 +242,10 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         v.SKU = input.Sku.Trim();
         v.SellingPrice = input.SellingPrice;
         v.CostPrice = input.CostPrice;
+        if (input.ImageUrl is not null)
+        {
+            v.ImageUrl = string.IsNullOrWhiteSpace(input.ImageUrl) ? null : Url(input.ImageUrl);
+        }
         v.IsActive = input.Active;
         v.IsDefault = input.Default;
         v.OptionSignature = signature;

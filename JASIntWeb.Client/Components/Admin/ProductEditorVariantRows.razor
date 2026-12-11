@@ -34,6 +34,7 @@
 
     @{
         var visibleVariants = Draft.Variants.Where(v => showArchived || !v.Archived).ToList();
+        var galleryImages = AvailableImages();
     }
 
     @if (visibleVariants.Count == 0)
@@ -55,6 +56,7 @@
                     <tr>
                         <th class="py-3 px-3.5 min-w-[150px]">Variant / Combination</th>
                         <th class="py-3 px-3 min-w-[190px]">SKU</th>
+                        <th class="py-3 px-3 min-w-[195px]">Variant Image</th>
                         <th class="py-3 px-3 min-w-[140px]">Selling Price (৳) *</th>
                         <th class="py-3 px-3 min-w-[140px]">Compare-At (৳)</th>
                         <th class="py-3 px-3 min-w-[150px]">Stock &amp; Inventory</th>
@@ -111,6 +113,42 @@
                                             @onclick="@(() => Patch(key, v => v.Sku = ""))">
                                         ↻
                                     </button>
+                                </div>
+                            </td>
+
+                            <!-- Variant Image -->
+                            <td class="py-3 px-3 align-middle">
+                                @{
+                                    var hasCustomImage = !string.IsNullOrWhiteSpace(variant.ImageUrl);
+                                    var previewUrl = hasCustomImage ? variant.ImageUrl : galleryImages.FirstOrDefault();
+                                }
+                                <div class="flex items-center gap-2">
+                                    @if (!string.IsNullOrWhiteSpace(previewUrl))
+                                    {
+                                        <img src="@ImageUrlHelper.GetAutoOptimizedUrl(previewUrl)"
+                                             alt="Variant thumbnail"
+                                             class="size-9 rounded-lg object-contain bg-white p-0.5 shrink-0 border @(hasCustomImage ? "border-blue-400 ring-1 ring-blue-500/20" : "border-dashed border-slate-200 opacity-55")" />
+                                    }
+                                    else
+                                    {
+                                        <span class="size-9 rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400 shrink-0" title="No product images yet">🖼️</span>
+                                    }
+                                    <select aria-label="Variant image for @Label(variant)"
+                                            class="field text-xs !py-1 !px-2 w-36"
+                                            disabled="@isArchived"
+                                            value="@(variant.ImageUrl ?? "")"
+                                            @onchange="@(e => Patch(key, v => { var raw = Text(e).Trim(); v.ImageUrl = raw.Length == 0 ? null : raw; }))">
+                                        <option value="">Product Default</option>
+                                        @for (var imgIdx = 0; imgIdx < galleryImages.Count; imgIdx++)
+                                        {
+                                            var candidateUrl = galleryImages[imgIdx];
+                                            <option value="@candidateUrl">@(imgIdx == 0 ? "Cover Image" : $"Gallery #{imgIdx + 1}")</option>
+                                        }
+                                        @if (hasCustomImage && !galleryImages.Contains(variant.ImageUrl!, StringComparer.Ordinal))
+                                        {
+                                            <option value="@variant.ImageUrl">Custom Image</option>
+                                        }
+                                    </select>
                                 </div>
                             </td>
 
@@ -224,42 +262,84 @@
                             </td>
                         </tr>
 
-                        <!-- Expanded Drawer for Barcode & Cost Price -->
+                        <!-- Expanded Drawer for Barcode, Cost Price & Visual Variant Image -->
                         @if (isExpanded)
                         {
                             <tr class="bg-slate-50/70" @key="@($"{key}-expanded")">
-                                <td colspan="8" class="p-3 px-4 border-b border-slate-200/80">
-                                    <div class="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs flex flex-wrap items-center gap-5 text-xs">
-                                        <div class="flex items-center gap-1.5 font-bold text-slate-700">
-                                            <span class="inline-flex items-center justify-center size-5 rounded-md bg-blue-50 text-blue-600 text-[11px]">🏷️</span>
-                                            <span>Variant Details:</span>
-                                        </div>
-                                        <div class="flex items-center gap-2">
-                                            <label class="font-medium text-slate-600">Barcode / EAN:</label>
-                                            <input class="field text-xs font-mono w-44 !py-1 !px-2.5"
-                                                   value="@variant.Barcode"
-                                                   maxlength="100"
-                                                   placeholder="Barcode number"
-                                                   disabled="@isArchived"
-                                                   @oninput="@(e => Patch(key, v => v.Barcode = Text(e)))" />
-                                        </div>
-                                        <div class="flex items-center gap-2">
-                                            <label class="font-medium text-slate-600">Cost Price:</label>
-                                            <div class="relative w-32">
-                                                <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">৳</span>
-                                                <input type="number"
-                                                       min="0"
-                                                       step="1"
-                                                       class="field text-xs !pl-8 !pr-2 w-full !py-1 font-semibold text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                                       value="@Number(variant.Cost)"
-                                                       placeholder="Cost"
+                                <td colspan="9" class="p-3 px-4 border-b border-slate-200/80">
+                                    <div class="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-3 text-xs">
+                                        <div class="flex flex-wrap items-center gap-5">
+                                            <div class="flex items-center gap-1.5 font-bold text-slate-700">
+                                                <span class="inline-flex items-center justify-center size-5 rounded-md bg-blue-50 text-blue-600 text-[11px]">🏷️</span>
+                                                <span>Variant Details:</span>
+                                            </div>
+                                            <div class="flex items-center gap-2">
+                                                <label class="font-medium text-slate-600">Barcode / EAN:</label>
+                                                <input class="field text-xs font-mono w-44 !py-1 !px-2.5"
+                                                       value="@variant.Barcode"
+                                                       maxlength="100"
+                                                       placeholder="Barcode number"
                                                        disabled="@isArchived"
-                                                       @oninput="@(e => Patch(key, v => v.Cost = Decimal(e)))" />
+                                                       @oninput="@(e => Patch(key, v => v.Barcode = Text(e)))" />
+                                            </div>
+                                            <div class="flex items-center gap-2">
+                                                <label class="font-medium text-slate-600">Cost Price:</label>
+                                                <div class="relative w-32">
+                                                    <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">৳</span>
+                                                    <input type="number"
+                                                           min="0"
+                                                           step="1"
+                                                           class="field text-xs !pl-8 !pr-2 w-full !py-1 font-semibold text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                           value="@Number(variant.Cost)"
+                                                           placeholder="Cost"
+                                                           disabled="@isArchived"
+                                                           @oninput="@(e => Patch(key, v => v.Cost = Decimal(e)))" />
+                                                </div>
+                                            </div>
+                                            <div class="text-[11px] text-slate-500 sm:ml-auto flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-100">
+                                                <span class="size-1.5 rounded-full bg-emerald-500"></span>
+                                                <span>Inventory tracking: <strong class="text-slate-800 font-bold">@variant.OnHand units</strong> on hand</span>
                                             </div>
                                         </div>
-                                        <div class="text-[11px] text-slate-500 sm:ml-auto flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-100">
-                                            <span class="size-1.5 rounded-full bg-emerald-500"></span>
-                                            <span>Inventory tracking: <strong class="text-slate-800 font-bold">@variant.OnHand units</strong> on hand</span>
+
+                                        <div class="pt-3 border-t border-slate-100 flex flex-col gap-2.5">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="font-bold text-slate-700">Click a gallery photo to link this variant, or enter an image URL:</span>
+                                                <input class="field text-xs font-mono w-full sm:w-80 !py-1 !px-2.5"
+                                                       value="@variant.ImageUrl"
+                                                       maxlength="2048"
+                                                       placeholder="Leave blank for Product Default image"
+                                                       disabled="@isArchived"
+                                                       @oninput="@(e => Patch(key, v => { var raw = Text(e).Trim(); v.ImageUrl = raw.Length == 0 ? null : raw; }))" />
+                                            </div>
+
+                                            @if (galleryImages.Count > 0)
+                                            {
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <button type="button"
+                                                            disabled="@isArchived"
+                                                            class="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer @(string.IsNullOrWhiteSpace(variant.ImageUrl) ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-500/20" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")"
+                                                            @onclick="@(() => Patch(key, v => v.ImageUrl = null))">
+                                                        Product Default
+                                                    </button>
+                                                    @for (var imgIdx = 0; imgIdx < galleryImages.Count; imgIdx++)
+                                                    {
+                                                        var candidateUrl = galleryImages[imgIdx];
+                                                        var activeImg = string.Equals(variant.ImageUrl, candidateUrl, StringComparison.Ordinal);
+                                                        <button type="button"
+                                                                disabled="@isArchived"
+                                                                title="@(imgIdx == 0 ? "Cover Image" : $"Gallery #{imgIdx + 1}")"
+                                                                class="relative size-12 rounded-lg border-2 p-0.5 bg-white overflow-hidden transition cursor-pointer @(activeImg ? "border-blue-600 ring-2 ring-blue-500/20" : "border-slate-200 hover:border-slate-300")"
+                                                                @onclick="@(() => Patch(key, v => v.ImageUrl = candidateUrl))">
+                                                            <img src="@ImageUrlHelper.GetAutoOptimizedUrl(candidateUrl)" alt="Pick gallery image @(imgIdx + 1)" class="size-full object-contain" />
+                                                            @if (activeImg)
+                                                            {
+                                                                <span class="absolute top-0.5 right-0.5 size-4 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">✓</span>
+                                                            }
+                                                        </button>
+                                                    }
+                                                </div>
+                                            }
                                         </div>
                                     </div>
                                 </td>
@@ -269,7 +349,7 @@
                         @if (Errors.TryGetValue($"Variants.{key:N}", out var errors))
                         {
                             <tr class="bg-rose-50" @key="@($"{key}-errors")">
-                                <td colspan="8" class="p-2.5 px-4 text-xs text-rose-700 font-semibold" role="alert">
+                                <td colspan="9" class="p-2.5 px-4 text-xs text-rose-700 font-semibold" role="alert">
                                     ⚠ @string.Join(" ", errors)
                                 </td>
                             </tr>
@@ -320,5 +400,29 @@
             .ToList();
 
         return parts.Count > 0 ? string.Join(" / ", parts) : "Standard Variant";
+    }
+
+    private List<string> AvailableImages()
+    {
+        var list = new List<string>();
+        void AddIfValid(string? candidate)
+        {
+            var trimmed = candidate?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed) && !list.Contains(trimmed, StringComparer.Ordinal))
+            {
+                list.Add(trimmed);
+            }
+        }
+
+        AddIfValid(Draft.Information?.Image);
+        if (!string.IsNullOrWhiteSpace(Draft.Information?.Images))
+        {
+            foreach (var line in Draft.Information.Images.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                AddIfValid(line);
+            }
+        }
+
+        return list;
     }
 }

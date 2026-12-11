@@ -70,6 +70,8 @@ public sealed class VariantEditForm
     public decimal CostPrice { get; set; }
     [Range(0, int.MaxValue)]
     public int Stock { get; set; }
+    [StringLength(2048)]
+    public string? ImageUrl { get; set; }
     public bool Active { get; set; } = true;
     public bool Default { get; set; }
     public List<VariantChoiceForm> Choices { get; set; } = [];

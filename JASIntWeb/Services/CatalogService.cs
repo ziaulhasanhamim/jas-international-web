@@ -221,6 +221,7 @@ public sealed class CatalogService(
                         v.SKU,
                         v.SellingPrice,
                         v.CompareAtPrice,
+                        v.ImageUrl,
                         v.IsDefault,
                         Stock = db.InventoryItems.Where(i => i.ProductVariantId == v.Id)
                         .Select(i => i.QuantityOnHand - i.QuantityReserved)
@@ -254,10 +255,16 @@ public sealed class CatalogService(
                     .Select(pt => new TagDto(pt.Tag.Id, pt.Tag.Name, pt.Tag.Slug, pt.Tag.IsHidden, pt.Tag.BadgeColor, pt.Tag.SortOrder, 0))
                     .ToListAsync(ct);
 
+                var variantImages = variants
+                    .Select(v => v.ImageUrl)
+                    .Where(u => !string.IsNullOrWhiteSpace(u))
+                    .Select(u => u!)
+                    .ToList();
+
                 return new ProductDetailsDto(p.Id, p.Name, p.Slug, p.Category.Name, p.Category.Slug, p.Description, p.Details, p.MainImageUrl,
-                    [.. p.Images.Prepend(p.MainImageUrl).Distinct()], bindings,
+                    [.. p.Images.Prepend(p.MainImageUrl).Concat(variantImages).Distinct()], bindings,
                     [.. variants.Select(v => new ProductVariantDto(v.Id, v.SKU, v.SellingPrice, v.Stock, v.IsDefault,
-                            v.Options.ToDictionary(o => o.DefinitionCode, o => o.Code), v.CompareAtPrice))], breadcrumbs, p.BrandName, p.BrandSlug)
+                            v.Options.ToDictionary(o => o.DefinitionCode, o => o.Code), v.CompareAtPrice, ImageUrl: v.ImageUrl))], breadcrumbs, p.BrandName, p.BrandSlug)
                 {
                     MetaTitle = p.MetaTitle,
                     MetaDescription = p.MetaDescription,

@@ -659,7 +659,7 @@ else
                 v.ProductId,
                 ProductName = v.Product!.Name,
                 v.SKU,
-                v.Product.MainImageUrl,
+                ImageUrl = !string.IsNullOrWhiteSpace(v.ImageUrl) ? v.ImageUrl : v.Product.MainImageUrl,
                 v.SellingPrice,
                 v.CompareAtPrice,
                 Stock = db.InventoryItems
@@ -699,7 +699,7 @@ else
                 v.ProductName,
                 label,
                 string.IsNullOrWhiteSpace(v.SKU) ? $"V{v.Id}" : v.SKU,
-                v.MainImageUrl,
+                v.ImageUrl,
                 v.SellingPrice,
                 effective,
                 v.Stock);
@@ -717,7 +717,7 @@ else
                 v.ProductId,
                 ProductName = v.Product!.Name,
                 v.SKU,
-                v.Product.MainImageUrl,
+                ImageUrl = !string.IsNullOrWhiteSpace(v.ImageUrl) ? v.ImageUrl : v.Product.MainImageUrl,
                 v.SellingPrice,
                 v.CompareAtPrice,
                 Stock = db.InventoryItems.Where(i => i.ProductVariantId == v.Id).Select(i => i.QuantityOnHand - i.QuantityReserved).FirstOrDefault(),
@@ -727,7 +727,7 @@ else
 
         if (raw is null) return null;
         var label = string.Join(" / ", raw.Options.Where(o => !string.IsNullOrWhiteSpace(o)));
-        return new VariantPickerRow(raw.Id, raw.ProductId, raw.ProductName, string.IsNullOrWhiteSpace(label) ? "Standard" : label, string.IsNullOrWhiteSpace(raw.SKU) ? $"V{raw.Id}" : raw.SKU, raw.MainImageUrl, raw.SellingPrice, raw.SellingPrice, raw.Stock);
+        return new VariantPickerRow(raw.Id, raw.ProductId, raw.ProductName, string.IsNullOrWhiteSpace(label) ? "Standard" : label, string.IsNullOrWhiteSpace(raw.SKU) ? $"V{raw.Id}" : raw.SKU, raw.ImageUrl, raw.SellingPrice, raw.SellingPrice, raw.Stock);
     }
 
     private void AddVariant(VariantPickerRow v)

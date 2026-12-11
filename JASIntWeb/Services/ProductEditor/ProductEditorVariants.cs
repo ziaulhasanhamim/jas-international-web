@@ -18,6 +18,7 @@ public sealed partial class ProductEditorService
         HashSet<string> signatures = [];
         HashSet<string> skus = [with(StringComparer.OrdinalIgnoreCase)];
         Dictionary<EditorVariant, List<ProductAttributeOption>> choices = [];
+        Dictionary<Guid, string?> imageUrls = [];
         foreach (var row in draft.Variants)
         {
             var field = $"Variants.{row.ClientId:N}";
@@ -64,6 +65,10 @@ public sealed partial class ProductEditorService
             if (row.Barcode?.Length > 100) throw Invalid(field, "Barcode must be at most 100 characters.");
             if (!string.IsNullOrWhiteSpace(row.Barcode) && (await db.ProductVariants.AnyAsync(v => v.Id != row.Id && v.Barcode == row.Barcode.Trim(), ct)
                 || draft.Variants.Any(v => v.ClientId != row.ClientId && v.Barcode?.Trim() == row.Barcode.Trim()))) throw Invalid(field, "This barcode is already used.", 409);
+            var imageUrl = string.IsNullOrWhiteSpace(row.ImageUrl) ? null : row.ImageUrl.Trim();
+            if (imageUrl is not null && (imageUrl.Length > 2048 || !CategoryVisuals.IsImage(imageUrl)))
+                throw Invalid(field, "Enter a valid HTTP(S) URL or local image path for the variant image.");
+            imageUrls[row.ClientId] = imageUrl;
         }
         // Two-phase replacement permits combination swaps and a new default under unique indexes.
         foreach (var row in existing.Where(v => !v.IsDeleted || draft.Variants.Any(d => d.Id == v.Id && !d.Archived)))
@@ -89,6 +94,7 @@ public sealed partial class ProductEditorService
             else db.ProductVariants.Add(entity);
             entity.SKU = row.Sku; entity.Barcode = string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim();
             entity.SellingPrice = row.Price ?? 0; entity.CostPrice = row.Cost ?? 0; entity.CompareAtPrice = row.CompareAt;
+            entity.ImageUrl = imageUrls.GetValueOrDefault(row.ClientId);
             entity.IsActive = row.Active; entity.IsDefault = row.Default; entity.IsDeleted = false;
             entity.OptionSignature = ProductEditorRules.Signature(choices[row].Select(o => o.Id));
         }

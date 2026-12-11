@@ -42,6 +42,7 @@ public sealed class WorkspaceVariant
     public decimal SellingPrice { get; set; }
     public decimal CostPrice { get; set; }
     public decimal? CompareAtPrice { get; set; }
+    public string? ImageUrl { get; set; }
     public bool Active { get; set; }
     public bool Default { get; set; }
     public bool Archived { get; set; }

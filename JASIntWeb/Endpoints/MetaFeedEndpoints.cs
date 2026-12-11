@@ -110,9 +110,11 @@ public static class MetaFeedEndpoints
             var availableStock = inventoryMap.TryGetValue(v.Id, out var qty) ? qty : 0;
             var inStock = availableStock > 0;
 
-            var prodImage = prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
-                            ?? prod.MainImageUrl
-                            ?? "/jas-logo.png";
+            var prodImage = !string.IsNullOrWhiteSpace(v.ImageUrl)
+                            ? v.ImageUrl
+                            : (prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
+                                ?? prod.MainImageUrl
+                                ?? "/jas-logo.png");
 
             if (!prodImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                 !prodImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -238,9 +240,11 @@ public static class MetaFeedEndpoints
             var availableStock = inventoryMap.TryGetValue(v.Id, out var qty) ? qty : 0;
             var inStock = availableStock > 0;
 
-            var prodImage = prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
-                            ?? prod.MainImageUrl
-                            ?? "/jas-logo.png";
+            var prodImage = !string.IsNullOrWhiteSpace(v.ImageUrl)
+                            ? v.ImageUrl
+                            : (prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
+                                ?? prod.MainImageUrl
+                                ?? "/jas-logo.png");
 
             if (!prodImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                 !prodImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -319,9 +323,11 @@ public static class MetaFeedEndpoints
             var availableStock = inventoryMap.TryGetValue(v.Id, out var qty) ? qty : 0;
             var inStock = availableStock > 0;
 
-            var prodImage = prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
-                            ?? prod.MainImageUrl
-                            ?? "/jas-logo.png";
+            var prodImage = !string.IsNullOrWhiteSpace(v.ImageUrl)
+                            ? v.ImageUrl
+                            : (prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
+                                ?? prod.MainImageUrl
+                                ?? "/jas-logo.png");
 
             if (!prodImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                 !prodImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase))

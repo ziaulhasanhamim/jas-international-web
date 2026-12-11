@@ -102,7 +102,7 @@ else
              JsonLd="jsonLdList" />
 
     <HeadContent>
-        <link rel="preload" as="image" href="@Seo.BuildAbsoluteUrl(product.MainImage)" fetchpriority="high" />
+        <link rel="preload" as="image" href="@Seo.BuildAbsoluteUrl(string.IsNullOrWhiteSpace(image) ? product.MainImage : image)" fetchpriority="high" />
     </HeadContent>
 
     @if (selected is not null)
@@ -699,7 +699,7 @@ else
         product.Slug,
         selected?.Price ?? 0,
         product.Category,
-        product.MainImage,
+        !string.IsNullOrWhiteSpace(selected?.ImageUrl) ? selected.ImageUrl : product.MainImage,
         selected?.Id,
         selected?.Stock ?? 0,
         product.BrandName,
@@ -750,7 +750,11 @@ else
                 _ = MetaApi.EnqueueViewContentEventAsync(sku, product.Name, product.Category, selected.Price, viewContentEventId, HttpContext);
             }
         }
-        image = product.Images.ElementAtOrDefault(ImageIndex ?? 0) ?? product.MainImage;
+        image = ImageIndex is int explicitIndex
+            ? (product.Images.ElementAtOrDefault(explicitIndex) ?? product.MainImage)
+            : ((!string.IsNullOrWhiteSpace(selected?.ImageUrl) ? selected.ImageUrl : null)
+                ?? product.Images.FirstOrDefault()
+                ?? product.MainImage);
 
         relatedProducts = await Catalog.LatestAsync(product.CategorySlug, 4, product.Id);
 

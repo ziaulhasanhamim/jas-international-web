@@ -301,4 +301,61 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
         await ((int)(await c.PutAsJsonAsync("/api/admin/products/1/workspace/configuration", new { })).StatusCode).Should().BeEqualTo(410);
         await (await Read(c)).Variants.Count.Should().BeEqualTo(1);
     }
+
+    [Test]
+    public async Task VariantImage_PersistsInEditor_AndSwitchesStorefrontCartAndFeeds()
+    {
+        using var c = AdminClient;
+        var d = await Read(c);
+        var axis = await Axis("Color", 2);
+        Map(d, axis);
+        d.Information.Image = "/uploads/watch-cover.webp";
+        d.Information.Images = "/uploads/watch-gold.webp";
+        d.Variants[0].ImageUrl = null;
+        d.Variants.Add(new()
+        {
+            Price = 14500m,
+            Active = true,
+            OpeningStock = 5,
+            ImageUrl = "/uploads/watch-gold.webp",
+            Choices = new() { [axis.DefinitionId] = axis.Options[1].ClientId }
+        });
+
+        // Invalid javascript: scheme is rejected with 422
+        var invalidDraft = ProductEditorRules.Copy(d);
+        invalidDraft.Variants[1].ImageUrl = "javascript:alert(1)";
+        await ((int)(await Send(c, invalidDraft)).StatusCode).Should().BeEqualTo(422);
+
+        d = await Save(c, d);
+        var reloaded = await Read(c);
+        var defaultVariant = reloaded.Variants.Single(v => v.Default);
+        var goldVariant = reloaded.Variants.Single(v => !v.Default);
+        await defaultVariant.ImageUrl.Should().BeNull();
+        await goldVariant.ImageUrl.Should().BeEqualTo("/uploads/watch-gold.webp");
+
+        var attrCode = axis.Name.ToLowerInvariant();
+        var defaultCode = reloaded.Attributes[0].Options.Single(o => o.ClientId == defaultVariant.Choices[axis.DefinitionId]).Code;
+        var goldCode = reloaded.Attributes[0].Options.Single(o => o.ClientId == goldVariant.Choices[axis.DefinitionId]).Code;
+
+        var defaultHtml = await c.GetStringAsync($"/product/{reloaded.Information.Slug}?attribute-{attrCode}={defaultCode}");
+        var goldHtml = await c.GetStringAsync($"/product/{reloaded.Information.Slug}?attribute-{attrCode}={goldCode}");
+        await defaultHtml.Should().Contain("id=\"main-product-img\"");
+        await defaultHtml.Should().Contain("src=\"/uploads/watch-cover.webp\"");
+        await goldHtml.Should().Contain("src=\"/uploads/watch-gold.webp\"");
+
+        await using var scope = CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+        var details = (await catalog.DetailsAsync(reloaded.Information.Slug!))!;
+        await details.Variants.Single(v => v.Id == goldVariant.Id).ImageUrl.Should().BeEqualTo("/uploads/watch-gold.webp");
+
+        var cart = (await scope.ServiceProvider.GetRequiredService<ShoppingService>().ResolveAsync([new(goldVariant.Id, 1)])).Unwrap();
+        await cart.Items.Single().Image.Should().BeEqualTo("/uploads/watch-gold.webp");
+
+        var metaXml = await c.GetStringAsync("/feeds/meta.xml");
+        var metaCsv = await c.GetStringAsync("/feeds/meta.csv");
+        var googleXml = await c.GetStringAsync("/feeds/google.xml");
+        await metaXml.Should().Contain("/uploads/watch-gold.webp");
+        await metaCsv.Should().Contain("/uploads/watch-gold.webp");
+        await googleXml.Should().Contain("/uploads/watch-gold.webp");
+    }
 }

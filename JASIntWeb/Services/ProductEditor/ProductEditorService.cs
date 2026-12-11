@@ -82,7 +82,7 @@ public sealed partial class ProductEditorService(AppDbContext db, AdminService a
             var inventory = await db.InventoryItems.AsNoTracking().Where(i => i.ProductVariant!.ProductId == id).ToDictionaryAsync(i => i.ProductVariantId, ct);
             var definitions = attributes.ToDictionary(a => a.Id, a => a.AttributeDefinitionId);
             draft.Variants = variants.Select(v => new EditorVariant { Id = v.Id, ClientId = ProductEditorRules.Identity("variant", v.Id), Sku = v.SKU, Barcode = v.Barcode,
-                Price = v.SellingPrice, Cost = v.CostPrice, CompareAt = v.CompareAtPrice, Active = v.IsActive, Default = v.IsDefault, Archived = v.IsDeleted,
+                Price = v.SellingPrice, Cost = v.CostPrice, CompareAt = v.CompareAtPrice, ImageUrl = v.ImageUrl, Active = v.IsActive, Default = v.IsDefault, Archived = v.IsDeleted,
                 OnHand = inventory.GetValueOrDefault(v.Id)?.QuantityOnHand ?? 0, Reserved = inventory.GetValueOrDefault(v.Id)?.QuantityReserved ?? 0,
                 InventoryVersion = inventory.GetValueOrDefault(v.Id)?.Version ?? 0,
                 Choices = v.Options.ToDictionary(o => definitions[o.ProductAttributeDefinitionId], o => ProductEditorRules.Identity("option", o.ProductAttributeOptionId)) }).ToList();

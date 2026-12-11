@@ -105,6 +105,7 @@ internal static class ProductAttributeModel
             });
         b.Entity<ProductVariant>(e =>
             {
+                e.Property(x => x.ImageUrl).HasMaxLength(2048);
                 e.HasAlternateKey(x => new
                     {
                         x.Id,

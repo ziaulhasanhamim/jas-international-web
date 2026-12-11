@@ -118,6 +118,7 @@ public sealed class ShoppingService(
                 v.SKU,
                 v.SellingPrice,
                 v.CompareAtPrice,
+                VariantImageUrl = v.ImageUrl,
                 v.Product!.Name,
                 v.Product.Slug,
                 v.Product.MainImageUrl,
@@ -154,7 +155,8 @@ public sealed class ShoppingService(
                         ? v.SellingPrice
                         : (v?.CompareAtPrice > v?.SellingPrice ? v.CompareAtPrice : null);
                     return new CartItemDto(l.VariantId, v?.Name ?? "Unavailable product", v?.Slug ?? "",
-                        v?.MainImageUrl ?? "", v is null ? "" : string.Join(" / ", v.Options),
+                        !string.IsNullOrWhiteSpace(v?.VariantImageUrl) ? v.VariantImageUrl : (v?.MainImageUrl ?? ""),
+                        v is null ? "" : string.Join(" / ", v.Options),
                         unitPrice, l.Quantity, available ? v!.Stock : 0, available, sku,
                         regularPrice, offer?.CampaignName, offer?.CampaignSlug)
                     {

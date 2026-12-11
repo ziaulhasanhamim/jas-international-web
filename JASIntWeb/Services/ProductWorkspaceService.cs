@@ -37,6 +37,7 @@ public sealed class ProductWorkspaceService(AppDbContext db, HybridCache cache, 
                 SellingPrice = v.SellingPrice,
                 CostPrice = v.CostPrice,
                 CompareAtPrice = v.CompareAtPrice,
+                ImageUrl = v.ImageUrl,
                 Active = v.IsActive,
                 Default = v.IsDefault,
                 Archived = v.IsDeleted,
@@ -179,6 +180,13 @@ public sealed class ProductWorkspaceService(AppDbContext db, HybridCache cache, 
         if (command.Default) await db.ProductVariants.Where(v => v.ProductId == id && v.Id != variant.Id).ExecuteUpdateAsync(update => update.SetProperty(v => v.IsDefault, false));
         variant.SKU = command.Sku.Trim(); variant.Barcode = string.IsNullOrWhiteSpace(command.Barcode) ? null : command.Barcode.Trim();
         variant.SellingPrice = command.SellingPrice; variant.CostPrice = command.CostPrice; variant.CompareAtPrice = command.CompareAtPrice;
+        if (command.ImageUrl is not null)
+        {
+            var imageUrl = string.IsNullOrWhiteSpace(command.ImageUrl) ? null : command.ImageUrl.Trim();
+            if (imageUrl is not null && (imageUrl.Length > 2048 || !CategoryVisuals.IsImage(imageUrl)))
+                throw new InvalidOperationException("Enter a valid HTTP(S) URL or local path for the variant image.");
+            variant.ImageUrl = imageUrl;
+        }
         variant.IsActive = command.Active && !command.Archived; variant.IsDeleted = command.Archived; variant.IsDefault = command.Default;
         product.CatalogRevision++;
         await db.SaveChangesAsync(); await transaction.CommitAsync();
