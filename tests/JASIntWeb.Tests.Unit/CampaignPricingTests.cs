@@ -44,4 +44,27 @@ public class CampaignPricingTests
         await flashPrice.Should().BeEqualTo(1111m);
         await higherThanRegular.Should().BeEqualTo(900m);
     }
+
+    [Test]
+    public async Task ReconcileOfferWithCrossedOutPrice_MatchesPercentageToCrossedOutPriceAndSavings()
+    {
+        // Simulates CompareAt = 2999, normal SellingPrice = 2449, campaign EffectivePrice = 2349 (Save 650)
+        var initial = new ActiveCampaignDiscountDto(
+            CampaignId: 1,
+            CampaignName: "Year Ending Sale",
+            CampaignSlug: "year-ending-sale",
+            BadgeLabel: "YEAR ENDING SALE",
+            ThemeColor: "rose",
+            EffectivePrice: 2349m,
+            RegularPrice: 2449m,
+            SavingsAmount: 100m,
+            DiscountPercent: 4,
+            EndsAt: null);
+
+        var reconciled = CampaignPricingService.ReconcileOfferWithCrossedOutPrice(initial, 2999m);
+
+        await reconciled.RegularPrice.Should().BeEqualTo(2999m);
+        await reconciled.SavingsAmount.Should().BeEqualTo(650m);
+        await reconciled.DiscountPercent.Should().BeEqualTo(22);
+    }
 }

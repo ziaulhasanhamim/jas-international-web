@@ -299,11 +299,7 @@ public sealed class CatalogService(
                 {
                     Price = offer.EffectivePrice,
                     OriginalPrice = crossedOut,
-                    CampaignOffer = offer with
-                    {
-                        RegularPrice = crossedOut,
-                        SavingsAmount = crossedOut - offer.EffectivePrice
-                    }
+                    CampaignOffer = CampaignPricingService.ReconcileOfferWithCrossedOutPrice(offer, crossedOut)
                 };
             }
             return v;

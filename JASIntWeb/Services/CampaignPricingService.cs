@@ -166,23 +166,7 @@ public sealed class CampaignPricingService(
                     continue;
                 }
 
-                var regularPrice = compareAtPrice.HasValue && compareAtPrice.Value > sellingPrice
-                    ? compareAtPrice.Value
-                    : sellingPrice;
-                var campaignSavings = sellingPrice - effectivePrice;
-                var discountPercent = (int)Math.Round(campaignSavings / sellingPrice * 100m, 0, MidpointRounding.AwayFromZero);
-
-                bestOffer = new ActiveCampaignDiscountDto(
-                    CampaignId: campaign.CampaignId,
-                    CampaignName: campaign.Name,
-                    CampaignSlug: campaign.Slug,
-                    BadgeLabel: campaign.BadgeLabel,
-                    ThemeColor: campaign.ThemeColor,
-                    EffectivePrice: effectivePrice,
-                    RegularPrice: regularPrice,
-                    SavingsAmount: regularPrice - effectivePrice,
-                    DiscountPercent: Math.Clamp(discountPercent, 1, 99),
-                    EndsAt: campaign.EndDate);
+                bestOffer = BuildOffer(campaign, effectivePrice, compareAtPrice, sellingPrice);
             }
 
             if (bestOffer is not null)
@@ -231,11 +215,7 @@ public sealed class CampaignPricingService(
                 {
                     Price = offer.EffectivePrice,
                     OriginalPrice = crossedOut,
-                    CampaignOffer = offer with
-                    {
-                        RegularPrice = crossedOut,
-                        SavingsAmount = crossedOut - offer.EffectivePrice
-                    }
+                    CampaignOffer = ReconcileOfferWithCrossedOutPrice(offer, crossedOut)
                 });
             }
             else
@@ -390,22 +370,7 @@ public sealed class CampaignPricingService(
                     continue;
                 }
 
-                var regularPrice = compareAtPrice.HasValue && compareAtPrice.Value > sellingPrice
-                    ? compareAtPrice.Value
-                    : sellingPrice;
-                var discountPercent = (int)Math.Round((sellingPrice - effectivePrice) / sellingPrice * 100m, 0, MidpointRounding.AwayFromZero);
-
-                bestOffer = new ActiveCampaignDiscountDto(
-                    CampaignId: campaign.CampaignId,
-                    CampaignName: campaign.Name,
-                    CampaignSlug: campaign.Slug,
-                    BadgeLabel: campaign.BadgeLabel,
-                    ThemeColor: campaign.ThemeColor,
-                    EffectivePrice: effectivePrice,
-                    RegularPrice: regularPrice,
-                    SavingsAmount: regularPrice - effectivePrice,
-                    DiscountPercent: Math.Clamp(discountPercent, 1, 99),
-                    EndsAt: campaign.EndDate);
+                bestOffer = BuildOffer(campaign, effectivePrice, compareAtPrice, sellingPrice);
             }
 
             if (bestOffer is not null)
@@ -415,6 +380,50 @@ public sealed class CampaignPricingService(
         }
 
         return Task.FromResult(result);
+    }
+
+    public static ActiveCampaignDiscountDto ReconcileOfferWithCrossedOutPrice(ActiveCampaignDiscountDto offer, decimal crossedOutPrice)
+    {
+        if (crossedOutPrice <= offer.EffectivePrice)
+        {
+            return offer;
+        }
+
+        var savings = crossedOutPrice - offer.EffectivePrice;
+        var discountPercent = (int)Math.Round(savings / crossedOutPrice * 100m, 0, MidpointRounding.AwayFromZero);
+        return offer with
+        {
+            RegularPrice = crossedOutPrice,
+            SavingsAmount = savings,
+            DiscountPercent = Math.Clamp(discountPercent, 1, 99)
+        };
+    }
+
+    private static ActiveCampaignDiscountDto BuildOffer(
+        CachedCampaignPricingRule campaign,
+        decimal effectivePrice,
+        decimal? compareAtPrice,
+        decimal sellingPrice)
+    {
+        var regularPrice = compareAtPrice.HasValue && compareAtPrice.Value > sellingPrice
+            ? compareAtPrice.Value
+            : sellingPrice;
+        var savingsAmount = regularPrice - effectivePrice;
+        var discountPercent = regularPrice > 0m
+            ? (int)Math.Round(savingsAmount / regularPrice * 100m, 0, MidpointRounding.AwayFromZero)
+            : 0;
+
+        return new ActiveCampaignDiscountDto(
+            CampaignId: campaign.CampaignId,
+            CampaignName: campaign.Name,
+            CampaignSlug: campaign.Slug,
+            BadgeLabel: campaign.BadgeLabel,
+            ThemeColor: campaign.ThemeColor,
+            EffectivePrice: effectivePrice,
+            RegularPrice: regularPrice,
+            SavingsAmount: savingsAmount,
+            DiscountPercent: Math.Clamp(discountPercent, 1, 99),
+            EndsAt: campaign.EndDate);
     }
 
     private async Task<List<CachedCampaignPricingRule>> GetActiveWindowRulesAsync(CancellationToken ct)
