@@ -19,7 +19,7 @@ function isEligibleEntityForm(form) {
 
     const path = (location.pathname || '').toLowerCase();
     const isEditOrCreatePath = (path.endsWith('/new') || path.includes('/edit')) &&
-        (path.startsWith('/admin/coupons') || path.startsWith('/admin/categories') || path.startsWith('/admin/brands') || path.startsWith('/admin/carousel'));
+        (path.startsWith('/admin/categories') || path.startsWith('/admin/brands') || path.startsWith('/admin/carousel'));
     if (!isEditOrCreatePath) return false;
 
     const hasEntityClass = form.classList.contains('admin-form') || form.hasAttribute('data-admin-entity-form');
@@ -125,7 +125,7 @@ function purgeStaleDrafts() {
             if (k.startsWith('jas-admin-form-draft:')) {
                 const p = k.substring('jas-admin-form-draft:'.length).toLowerCase();
                 const isAllowed = (p.endsWith('/new') || p.includes('/edit')) &&
-                    (p.startsWith('/admin/coupons') || p.startsWith('/admin/categories') || p.startsWith('/admin/brands') || p.startsWith('/admin/carousel'));
+                    (p.startsWith('/admin/categories') || p.startsWith('/admin/brands') || p.startsWith('/admin/carousel'));
                 if (!isAllowed) toDelete.push(k);
             }
         }
@@ -381,7 +381,11 @@ function bindAdminDelegation() {
         if (debounceInput instanceof HTMLInputElement || debounceInput instanceof HTMLTextAreaElement) {
             const delay = parseInt(debounceInput.dataset.debounceSubmit || '350', 10) || 350;
             clearTimeout(debounceTimers.get(debounceInput));
-            const timer = setTimeout(() => debounceInput.form?.requestSubmit(), delay);
+            const timer = setTimeout(() => {
+                if (debounceInput.isConnected && debounceInput.form?.isConnected) {
+                    debounceInput.form.requestSubmit();
+                }
+            }, delay);
             debounceTimers.set(debounceInput, timer);
         }
     });
@@ -554,10 +558,13 @@ function bindAdminDelegation() {
 
     document.addEventListener('submit', event => {
         if (event.target instanceof HTMLFormElement) {
-            clearFormDraft();
-            dirtyForms.delete(event.target);
-            if (!event.target.hasAttribute('data-admin-draft')) {
-                window.jasAdminDrafts?.clear();
+            const isPost = (event.target.method || 'get').toLowerCase() === 'post';
+            if (isPost) {
+                clearFormDraft();
+                dirtyForms.delete(event.target);
+                if (!event.target.hasAttribute('data-admin-draft')) {
+                    window.jasAdminDrafts?.clear();
+                }
             }
         }
     });

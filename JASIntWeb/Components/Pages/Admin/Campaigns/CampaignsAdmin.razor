@@ -23,7 +23,7 @@
         <a href="/offers" target="_blank" rel="noopener noreferrer" class="btn-secondary shadow-xs flex items-center gap-1.5 text-xs">
             <span>View Offers Hub ↗</span>
         </a>
-        <a href="/admin/campaigns/new" data-enhance-nav="false" data-enhance="false" class="btn-primary shadow-xs flex items-center gap-1.5">
+        <a href="/admin/campaigns/new" class="btn-primary shadow-xs flex items-center gap-1.5">
             <Icon Name="plus" Class="size-4" />
             Create Campaign
         </a>
@@ -89,7 +89,7 @@
                             <span class="text-xs text-slate-400 font-mono block mt-0.5">/campaigns/@context.Slug</span>
                             @if (context.Collection != null)
                             {
-                                <a href="/admin/collections/@context.Collection.Id/edit" data-enhance-nav="false" data-enhance="false" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">
+                                <a href="/admin/collections/@context.Collection.Id/edit" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">
                                     📦 @context.Collection.Name
                                 </a>
                             }
@@ -193,8 +193,6 @@
                             <Icon Name="external-link" Class="size-4" />
                         </a>
                         <a href="/admin/campaigns/@context.Id/edit"
-                           data-enhance-nav="false"
-                           data-enhance="false"
                            class="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition-colors"
                            title="Edit Campaign"
                            aria-label="Edit @context.Name">

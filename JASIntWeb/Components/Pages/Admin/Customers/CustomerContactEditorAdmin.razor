@@ -502,7 +502,7 @@ else
             switch (result)
             {
                 case string normalized:
-                    Nav.NavigateTo($"/admin/customers/p-{normalized}?saved=1", forceLoad: true);
+                    Nav.NavigateTo($"/admin/customers/p-{normalized}?saved=1");
                     return;
                 case Error failure:
                     errorMessage = failure.Message;

@@ -54,15 +54,15 @@
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50/80 text-slate-600 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
-                        <th class="py-3 px-3.5 min-w-[150px]">Variant / Combination</th>
-                        <th class="py-3 px-3 min-w-[190px]">SKU</th>
-                        <th class="py-3 px-3 min-w-[195px]">Variant Image</th>
-                        <th class="py-3 px-3 min-w-[140px]">Selling Price (৳) *</th>
-                        <th class="py-3 px-3 min-w-[140px]">Compare-At (৳)</th>
-                        <th class="py-3 px-3 min-w-[150px]">Stock &amp; Inventory</th>
-                        <th class="py-3 px-2 text-center w-14">Default</th>
-                        <th class="py-3 px-2 text-center w-14">Active</th>
-                        <th class="py-3 px-3 text-right w-20">Actions</th>
+                        <th class="py-3 px-2.5 min-w-[125px]">Variant / Combination</th>
+                        <th class="py-3 px-2 min-w-[140px]">SKU</th>
+                        <th class="py-3 px-2 min-w-[135px]">Variant Image</th>
+                        <th class="py-3 px-2 min-w-[100px]">Price (৳) *</th>
+                        <th class="py-3 px-2 min-w-[100px]">Compare (৳)</th>
+                        <th class="py-3 px-2 min-w-[115px]">Stock</th>
+                        <th class="py-3 px-1.5 text-center w-11">Default</th>
+                        <th class="py-3 px-1.5 text-center w-11">Active</th>
+                        <th class="py-3 px-2 text-right w-16">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -74,7 +74,7 @@
 
                         <tr class="hover:bg-slate-50/60 transition @(isArchived ? "opacity-50 bg-slate-50" : "")" @key="key">
                             <!-- Combination Name -->
-                            <td class="py-3 px-3.5 align-middle">
+                            <td class="py-2.5 px-2.5 align-middle">
                                 <div class="space-y-1">
                                     <strong class="text-xs font-bold text-slate-900 block leading-tight">
                                         @Label(variant)
@@ -97,9 +97,9 @@
                             </td>
 
                             <!-- SKU -->
-                            <td class="py-3 px-3 align-middle">
-                                <div class="flex items-center gap-1.5">
-                                    <input class="field text-xs font-mono w-40 !py-1 !px-2.5"
+                            <td class="py-2.5 px-2 align-middle">
+                                <div class="flex items-center gap-1">
+                                    <input class="field text-xs font-mono w-28 !py-1 !px-2"
                                            value="@variant.Sku"
                                            maxlength="100"
                                            disabled="@isArchived"
@@ -117,24 +117,24 @@
                             </td>
 
                             <!-- Variant Image -->
-                            <td class="py-3 px-3 align-middle">
+                            <td class="py-2.5 px-2 align-middle">
                                 @{
                                     var hasCustomImage = !string.IsNullOrWhiteSpace(variant.ImageUrl);
                                     var previewUrl = hasCustomImage ? variant.ImageUrl : galleryImages.FirstOrDefault();
                                 }
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-1.5">
                                     @if (!string.IsNullOrWhiteSpace(previewUrl))
                                     {
                                         <img src="@ImageUrlHelper.GetAutoOptimizedUrl(previewUrl)"
                                              alt="Variant thumbnail"
-                                             class="size-9 rounded-lg object-contain bg-white p-0.5 shrink-0 border @(hasCustomImage ? "border-blue-400 ring-1 ring-blue-500/20" : "border-dashed border-slate-200 opacity-55")" />
+                                             class="size-8 rounded-lg object-contain bg-white p-0.5 shrink-0 border @(hasCustomImage ? "border-blue-400 ring-1 ring-blue-500/20" : "border-dashed border-slate-200 opacity-55")" />
                                     }
                                     else
                                     {
-                                        <span class="size-9 rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400 shrink-0" title="No product images yet">🖼️</span>
+                                        <span class="size-8 rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400 shrink-0" title="No product images yet">🖼️</span>
                                     }
                                     <select aria-label="Variant image for @Label(variant)"
-                                            class="field text-xs !py-1 !px-2 w-36"
+                                            class="field text-xs !py-1 !px-1.5 w-24"
                                             disabled="@isArchived"
                                             value="@(variant.ImageUrl ?? "")"
                                             @onchange="@(e => Patch(key, v => { var raw = Text(e).Trim(); v.ImageUrl = raw.Length == 0 ? null : raw; }))">
@@ -153,14 +153,14 @@
                             </td>
 
                             <!-- Selling Price -->
-                            <td class="py-3 px-3 align-middle">
-                                <div class="relative w-32">
-                                    <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">৳</span>
+                            <td class="py-2.5 px-2 align-middle">
+                                <div class="relative w-24">
+                                    <span class="pointer-events-none select-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">৳</span>
                                     <input type="number"
                                            min="0"
                                            step="1"
                                            disabled="@isArchived"
-                                           class="field text-xs !pl-8 !pr-2 w-full !py-1 font-bold text-blue-600 focus:text-blue-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                           class="field text-xs !pl-6 !pr-1.5 w-full !py-1 font-bold text-blue-600 focus:text-blue-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                            value="@Number(variant.Price)"
                                            placeholder="0"
                                            @oninput="@(e => Patch(key, v => v.Price = Decimal(e)))" />
@@ -168,14 +168,14 @@
                             </td>
 
                             <!-- Compare-At Price -->
-                            <td class="py-3 px-3 align-middle">
-                                <div class="relative w-32">
-                                    <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">৳</span>
+                            <td class="py-2.5 px-2 align-middle">
+                                <div class="relative w-24">
+                                    <span class="pointer-events-none select-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">৳</span>
                                     <input type="number"
                                            min="0"
                                            step="1"
                                            disabled="@isArchived"
-                                           class="field text-xs !pl-8 !pr-2 w-full !py-1 text-slate-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                           class="field text-xs !pl-6 !pr-1.5 w-full !py-1 text-slate-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                            value="@Number(variant.CompareAt)"
                                            placeholder="Optional"
                                            @oninput="@(e => Patch(key, v => v.CompareAt = Decimal(e)))" />
@@ -183,12 +183,12 @@
                             </td>
 
                             <!-- Stock & Inventory -->
-                            <td class="py-3 px-3 align-middle">
+                            <td class="py-2.5 px-2 align-middle">
                                 @if (variant.Id > 0)
                                 {
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <div class="space-y-0.5">
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold @(variant.OnHand > 0 ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80" : "bg-rose-50 text-rose-800 border border-rose-200/80")">
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap @(variant.OnHand > 0 ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80" : "bg-rose-50 text-rose-800 border border-rose-200/80")">
                                                 @variant.OnHand in stock
                                             </span>
                                             @if (variant.Reserved > 0)
@@ -199,7 +199,7 @@
                                             }
                                         </div>
                                         <button type="button"
-                                                class="btn-secondary !py-1 !px-2.5 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                                class="btn-secondary !py-1 !px-2 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                                 disabled="@isArchived"
                                                 @onclick="@(() => Stock.InvokeAsync(key))">
                                             <span>📦</span> Adjust
@@ -208,12 +208,12 @@
                                 }
                                 else
                                 {
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex items-center gap-1">
                                         <label class="sr-only" for="@($"opening-stock-{key}")">Opening stock</label>
                                         <input id="@($"opening-stock-{key}")"
                                                type="number"
                                                min="0"
-                                               class="field text-xs w-20 !py-1"
+                                               class="field text-xs w-16 !py-1 !px-1.5"
                                                placeholder="Qty"
                                                value="@variant.OpeningStock"
                                                @oninput="@(e => Patch(key, v => v.OpeningStock = int.TryParse(Text(e), out var q) ? q : 0))" />
@@ -223,7 +223,7 @@
                             </td>
 
                             <!-- Default Radio -->
-                            <td class="py-3 px-2 text-center align-middle">
+                            <td class="py-2.5 px-1.5 text-center align-middle">
                                 <button type="button"
                                         class="cursor-pointer text-xs p-1 rounded hover:bg-slate-100 transition @(variant.Default ? "text-amber-500 font-bold" : "text-slate-300 hover:text-slate-500")"
                                         disabled="@isArchived"

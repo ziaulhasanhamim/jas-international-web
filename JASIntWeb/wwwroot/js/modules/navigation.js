@@ -11,6 +11,7 @@ let animFrame = null;
 let capsuleTimer = null;
 let capsuleHideTimer = null;
 let submitListenerBound = false;
+let restoreTimer = null;
 
 const getIndicator = () => document.getElementById('navigation-progress');
 const getProgressBar = () => getIndicator()?.querySelector('.navigation-progress-bar') ?? null;
@@ -39,6 +40,8 @@ function stopTimers() {
 }
 
 export function restorePendingForm() {
+    clearTimeout(restoreTimer);
+    restoreTimer = null;
     if (!pendingForm) return;
 
     const {
@@ -214,6 +217,10 @@ function handleFormSubmit(event) {
         : [];
 
     queueMicrotask(() => {
+        if (!form.noValidate && typeof form.checkValidity === 'function' && !form.checkValidity()) return;
+        const isEnhanced = form.hasAttribute?.('data-enhance') || form.closest?.('[data-enhance="true"], [data-enhance=""]') !== null;
+        if (event.defaultPrevented && !isEnhanced) return;
+
         restorePendingForm();
         const spinnerElements = [...(form.querySelectorAll?.('.form-submit-spinner') ?? [])];
         const label = button?.hasAttribute?.('data-pending-text')
@@ -248,6 +255,7 @@ function handleFormSubmit(event) {
             spinner.removeAttribute('hidden');
         }
         form.setAttribute?.('aria-busy', 'true');
+        restoreTimer = setTimeout(restorePendingForm, 15000);
     });
 }
 

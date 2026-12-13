@@ -31,7 +31,7 @@
 }
 else
 {
-    <EditForm Model="settings" OnValidSubmit="SaveSettings" FormName="delivery-settings" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-6">
+    <EditForm Model="settings" OnSubmit="SaveSettings" FormName="delivery-settings" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-6">
         <DataAnnotationsValidator />
         <ValidationSummary class="form-error" />
 
@@ -248,7 +248,7 @@ else
         }
     }
 
-    private async Task SaveSettings()
+    private async Task SaveSettings(EditContext editContext)
     {
         error = null;
         if (settings is null) return;
@@ -266,6 +266,7 @@ else
             saved = false;
             return;
         }
+        if (!await editContext.ValidateAsync()) return;
         error = DeliveryRateRules.Validate(settings.DeliveryRateRules);
         if (error is not null) return;
         if (!string.IsNullOrWhiteSpace(settings?.SmsWebhookSecret) && settings.SmsWebhookSecret.Trim().Length < 16)

@@ -8,7 +8,7 @@
 
 <PageTitle>Buying Guides · JAS Admin</PageTitle>
 
-<AdminPageHeader Title="Buying Guides" Eyebrow="Storefront Content & SEO" Description="Create and manage comprehensive tech buying guides, model comparisons and product recommendations using database QuickGrid." ActionHref="/admin/guides/new" ActionText="Write guide" ActionEnhance="false" />
+<AdminPageHeader Title="Buying Guides" Eyebrow="Storefront Content & SEO" Description="Create and manage comprehensive tech buying guides, model comparisons and product recommendations using database QuickGrid." ActionHref="/admin/guides/new" ActionText="Write guide" />
 
 @if (!string.IsNullOrWhiteSpace(_toast))
 {
@@ -57,7 +57,7 @@
             <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                 @(string.IsNullOrWhiteSpace(Query) ? "Write informative guides to help customers compare audio, smartwatches, and chargers." : "Try adjusting your search query or clear the filter.")
             </p>
-            <a href="@(string.IsNullOrWhiteSpace(Query) ? "/admin/guides/new" : "/admin/guides")" data-enhance-nav="@(string.IsNullOrWhiteSpace(Query) ? "false" : null)" data-enhance="@(string.IsNullOrWhiteSpace(Query) ? "false" : null)" class="btn-primary text-xs mt-4 inline-block">
+            <a href="@(string.IsNullOrWhiteSpace(Query) ? "/admin/guides/new" : "/admin/guides")" class="btn-primary text-xs mt-4 inline-block">
                 @(string.IsNullOrWhiteSpace(Query) ? "Write your first guide" : "Clear filters")
             </a>
         </div>
@@ -83,7 +83,7 @@
                             }
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2 flex-wrap mb-0.5">
-                                    <a href="/admin/guides/@context.Id/edit" data-enhance-nav="false" data-enhance="false" class="text-sm font-bold text-slate-900 hover:text-blue-600 transition truncate max-w-sm">
+                                    <a href="/admin/guides/@context.Id/edit" class="text-sm font-bold text-slate-900 hover:text-blue-600 transition truncate max-w-sm">
                                         @context.Title
                                     </a>
                                     @if (context.HasBangla)
@@ -115,7 +115,7 @@
                             <a href="/guides/@context.Slug" target="_blank" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition" title="View live on storefront">
                                 <span class="text-xs font-semibold">Live ↗</span>
                             </a>
-                            <a href="/admin/guides/@context.Id/edit" data-enhance-nav="false" data-enhance="false" class="btn-secondary text-xs !px-2.5 !py-1">
+                            <a href="/admin/guides/@context.Id/edit" class="btn-secondary text-xs !px-2.5 !py-1">
                                 Edit
                             </a>
                             <form method="post" @formname="@($"delete-guide-{context.Id}")" data-enhance class="inline">

@@ -864,7 +864,7 @@ else
             switch (result)
             {
                 case int orderId:
-                    Nav.NavigateTo($"/admin/orders/{orderId}?created=1", forceLoad: true);
+                    Nav.NavigateTo($"/admin/orders/{orderId}?created=1");
                     return;
                 case Error failure:
                     errorMessage = failure.Message;

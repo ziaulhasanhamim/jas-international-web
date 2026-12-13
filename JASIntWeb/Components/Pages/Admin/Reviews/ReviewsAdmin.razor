@@ -1,5 +1,4 @@
 @page "/admin/reviews"
-@attribute [StreamRendering]
 @using Microsoft.AspNetCore.Components.QuickGrid
 @inject AppDbContext Db
 @inject NavigationManager Nav
@@ -224,7 +223,7 @@
                 <p class="text-slate-600 italic">"@_activeReplyReview.Comment"</p>
             </div>
 
-            <form method="post" @formname="review-reply-modal" data-enhance class="space-y-3">
+            <form method="post" @formname="review-reply-modal" @onsubmit="SaveReplyModalAsync" data-enhance class="space-y-3">
                 <AntiforgeryToken />
                 <input type="hidden" name="ModalReplyId" value="@_activeReplyReview.Id" />
                 <div>
@@ -253,6 +252,9 @@
 
     [SupplyParameterFromQuery(Name = "reply")]
     public int ReplyId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "toast")]
+    public string? ToastQuery { get; set; }
 
     [SupplyParameterFromForm(FormName = "reviews-table-action")]
     public int ToggleReviewId { get; set; }
@@ -307,6 +309,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (ToastQuery == "reply")
+        {
+            _toast = "Official response saved.";
+        }
+
         if (ToggleReviewId > 0)
         {
             var rev = await Db.ProductReviews.FindAsync(ToggleReviewId);
@@ -331,20 +338,6 @@
                 _toast = "Review permanently deleted.";
             }
             DeleteReviewId = 0;
-        }
-        else if (ModalReplyId > 0)
-        {
-            var rev = await Db.ProductReviews.FindAsync(ModalReplyId);
-            if (rev != null)
-            {
-                rev.StaffReply = string.IsNullOrWhiteSpace(StaffReply) ? null : StaffReply.Trim();
-                rev.UpdatedAt = DateTimeOffset.UtcNow;
-                await Db.SaveChangesAsync();
-                _toast = "Official response saved.";
-            }
-            ModalReplyId = 0;
-            StaffReply = null;
-            ReplyId = 0;
         }
         else if (!string.IsNullOrWhiteSpace(BulkAction) && SelectedReviewIds != null && SelectedReviewIds.Count > 0)
         {
@@ -393,6 +386,26 @@
                 );
             }
         }
+    }
+
+    private async Task SaveReplyModalAsync()
+    {
+        var targetId = ModalReplyId > 0 ? ModalReplyId : ReplyId;
+        if (targetId <= 0) return;
+
+        var rev = await Db.ProductReviews.FindAsync(targetId);
+        if (rev != null)
+        {
+            rev.StaffReply = string.IsNullOrWhiteSpace(StaffReply) ? null : StaffReply.Trim();
+            rev.UpdatedAt = DateTimeOffset.UtcNow;
+            await Db.SaveChangesAsync();
+        }
+
+        ModalReplyId = 0;
+        StaffReply = null;
+        ReplyId = 0;
+        var redirectUrl = FilterUrl(Filter);
+        Nav.NavigateTo(redirectUrl + (redirectUrl.Contains('?') ? "&" : "?") + "toast=reply");
     }
 
     private async Task LoadCountsAsync()
