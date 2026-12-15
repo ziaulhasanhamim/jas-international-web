@@ -1215,6 +1215,8 @@
     private void SetPaymentMode(PaymentModeOption mode)
     {
         selectedPaymentMode = mode;
+        error = null;
+        hasPaymentValidated = false;
         if (!string.IsNullOrEmpty(appliedCouponCode) && !IsPaymentModeCompatibleWithCoupon(mode, appliedCouponPaymentRestriction))
         {
             var removedCode = appliedCouponCode;

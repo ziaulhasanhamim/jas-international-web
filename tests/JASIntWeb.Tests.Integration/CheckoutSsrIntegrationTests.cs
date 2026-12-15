@@ -30,7 +30,9 @@ public class CheckoutSsrIntegrationTests : JasIntegrationTestBase
         using var client = Anonymous(factory);
         client.DefaultRequestHeaders.Add("Cookie", $"jas_cart_id={cartToken}");
         var attempt = Guid.NewGuid();
-        var fields = ReadFields(await client.GetStringAsync("/checkout"));
+        var checkout = await client.GetStringAsync("/checkout");
+        await checkout.Should().Contain("id=\"checkout-place-order\" method=\"post\" data-enhance");
+        var fields = ReadFields(checkout);
         fields["Submission.AttemptId"] = attempt.ToString();
         fields["Submission.CustomerName"] = "SSR customer";
         fields["Submission.PhoneNumber"] = "01712345678";
@@ -98,6 +100,7 @@ public class CheckoutSsrIntegrationTests : JasIntegrationTestBase
         using var client = Anonymous(factory);
         var path = $"/checkout/payment/{order.PublicToken}?method=FullPayment";
         var html = await client.GetStringAsync(path);
+        await html.Should().Contain("method=\"post\" data-enhance");
         var fields = ReadFields(html);
         await fields["_handler"].Should().BeEqualTo("confirm-payment");
         await fields["Confirmation.Method"].Should().BeEqualTo("FullPayment");

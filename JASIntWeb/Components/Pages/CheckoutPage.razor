@@ -5,7 +5,7 @@
 
 <PageTitle>Secure Checkout · JAS International</PageTitle>
 
-<form id="checkout-place-order" method="post" @formname="place-order" @onsubmit="PlaceOrderAsync"
+<form id="checkout-place-order" method="post" data-enhance data-scroll-top @formname="place-order" @onsubmit="PlaceOrderAsync"
       data-submit-indication="true" data-checkout-rejected="@(error is not null ? "true" : null)">
     <AntiforgeryToken />
 </form>
