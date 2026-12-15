@@ -40,7 +40,7 @@
             <div class="payment-wait-body">
                 <div class="payment-wait-orbit" aria-hidden="true"><span class="payment-wait-spinner"></span></div>
                 <p class="payment-wait-eyebrow">Order #@order.Id is saved</p>
-                <h1>Waiting to receive your payment</h1>
+                <h1>@(OrderPaymentState.IsAwaitingVerification(order) ? "Waiting for payment verification" : "Waiting to receive your payment")</h1>
                 <p class="payment-wait-description">We’ll take you to your order receipt automatically as soon as your payment is verified.</p>
                 <div class="payment-wait-live" role="status"><span aria-hidden="true"></span>Checking payment status</div>
                 <dl class="payment-wait-details">

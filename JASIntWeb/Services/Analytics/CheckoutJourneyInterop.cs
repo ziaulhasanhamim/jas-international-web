@@ -16,18 +16,6 @@ public sealed class CheckoutJourneyInterop(IJSRuntime js) : IAsyncDisposable
         catch (OperationCanceledException) { }
         catch (InvalidOperationException) { }
     }
-    public async ValueTask<JourneyIdentity?> ReadIdentityAsync()
-    {
-        try
-        {
-            module ??= await js.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Checkout.razor.js");
-            return await module.InvokeAsync<JourneyIdentity?>("readIdentity");
-        }
-        catch (JSException) { return null; }
-        catch (OperationCanceledException) { return null; }
-        catch (InvalidOperationException) { return null; }
-    }
-    public sealed record JourneyIdentity(string? VisitorId, string? SessionId, bool Allowed = true);
     public async ValueTask DisposeAsync()
     {
         try { if (module is not null) await module.DisposeAsync(); }

@@ -1,0 +1,88 @@
+@page "/checkout"
+@inject ShoppingService Shop
+@inject NavigationManager Nav
+@inject ILogger<CheckoutPage> Logger
+
+<PageTitle>Secure Checkout · JAS International</PageTitle>
+
+<form id="checkout-place-order" method="post" @formname="place-order" @onsubmit="PlaceOrderAsync"
+      data-submit-indication="true" data-checkout-rejected="@(error is not null ? "true" : null)">
+    <AntiforgeryToken />
+</form>
+
+@if (Submission is null || error is not null)
+{
+    <Checkout @rendermode="InteractiveServer" VariantQuery="Variant" QtyQuery="Quantity"
+                  Retry="Submission" SubmissionError="@error" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "variant")] private int? Variant { get; set; }
+    [SupplyParameterFromQuery(Name = "qty")] private int? Quantity { get; set; }
+    [SupplyParameterFromForm(FormName = "place-order")] private CheckoutForm? Submission { get; set; }
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    private string? error;
+
+    private async Task PlaceOrderAsync()
+    {
+        if (Submission is not { } form || form.AttemptId == Guid.Empty || form.ExpectedTotal is null
+            || (form.PaymentMethod == "BkashAdvance" && form.ExpectedAdvance is null))
+        {
+            error = "Confirm your current order total before placing the order.";
+            return;
+        }
+
+        if (form.CustomerName?.Trim().Length is null or < 2 || form.Address?.Trim().Length is null or < 5
+            || string.IsNullOrWhiteSpace(form.Division) || string.IsNullOrWhiteSpace(form.District) || string.IsNullOrWhiteSpace(form.Thana))
+        {
+            error = "Enter a complete delivery name and address before placing the order.";
+            return;
+        }
+
+        var (cartToken, userId) = JASIntWeb.Endpoints.CartEndpoints.ResolveCartIdentity(HttpContext);
+        var request = new CheckoutRequest
+        {
+            RequestId = form.AttemptId,
+            CartToken = cartToken,
+            CustomerName = form.CustomerName?.Trim() ?? "",
+            PhoneNumber = form.PhoneNumber?.Trim() ?? "",
+            Email = string.IsNullOrWhiteSpace(form.Email) ? null : form.Email.Trim(),
+            Address = form.Address?.Trim() ?? "",
+            Division = form.Division,
+            District = form.District,
+            City = form.Thana,
+            Thana = form.Thana,
+            CouponCode = form.CouponCode,
+            PaymentMethod = form.PaymentMethod,
+            ReferenceCode = form.ReferenceCode,
+            SenderPhoneNumber = form.SenderPhoneNumber,
+            TransactionId = form.TransactionId,
+            ExpectedTotal = form.ExpectedTotal,
+            ExpectedAdvanceAmount = form.ExpectedAdvance
+        };
+
+        Result<CheckoutResult> result;
+        try
+        {
+            result = await Shop.CheckoutAsync(userId, request);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Checkout submission failed for attempt {AttemptId}", form.AttemptId);
+            error = "We couldn't complete checkout. Please try again.";
+            return;
+        }
+
+        if (result.TryGet(out var order, out var failure))
+        {
+            Nav.NavigateTo(form.PaymentMethod is "BkashAdvance" or "FullPayment"
+                ? $"/payment-verification?token={order.PublicToken}"
+                : $"/order/{order.PublicToken}");
+        }
+        else
+        {
+            error = failure.Message;
+        }
+    }
+}

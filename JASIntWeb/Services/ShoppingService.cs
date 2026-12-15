@@ -892,6 +892,8 @@ public sealed class ShoppingService(
         }
         else if (request.PaymentMethod == "COD")
         {
+            if (OrderPaymentState.IsAwaitingVerification(order))
+                return new ConflictError("Your bKash payment is already under review.");
             if (OrderAdvancePolicy.ForExistingOrder(dSettings, order) > 0m)
             {
                 return new ShopError("Advance delivery fee is required for cash on delivery orders.");

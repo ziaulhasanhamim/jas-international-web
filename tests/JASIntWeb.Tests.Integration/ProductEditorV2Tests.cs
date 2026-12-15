@@ -66,7 +66,7 @@ public class ProductEditorV2Tests : JasIntegrationTestBase
         await persisted.Payments.Single().Amount.Should().BeEqualTo(480m);
         await persisted.Payments.Single().Status.Should().BeEqualTo(PaymentStatus.Pending);
         await (await customer.GetStringAsync($"/order/{order.PublicToken}")).Should().Contain("Payment pending");
-        await (await customer.GetStringAsync($"/payment-verification?token={order.PublicToken}")).Should().Contain("Waiting to receive your payment");
+        await (await customer.GetStringAsync($"/payment-verification?token={order.PublicToken}")).Should().Contain("Waiting for payment verification");
         var paymentPage = await customer.GetStringAsync($"/payment/{order.PublicToken}");
         await paymentPage.Should().Contain("Pay advance");
         await paymentPage.Contains("Full Cash on Delivery (COD)").Should().BeFalse();

@@ -8,3 +8,10 @@ export function readIdentity() {
     if (document.cookie.split('; ').includes('jas_cookie_consent=essential')) return { allowed: false };
     return { visitorId: getVisitorId(), sessionId: getSessionId(), allowed: true };
 }
+
+export function initCheckoutSubmission(form) {
+    if (form.dataset.journeyBound) return;
+    form.dataset.journeyBound = 'true';
+    form.addEventListener('submit', () => trackCheckout('checkout_submit'));
+    if (form.dataset.checkoutRejected === 'true') trackCheckout('checkout_error', 'checkout_rejected');
+}

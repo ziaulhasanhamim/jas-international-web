@@ -1,5 +1,3 @@
-@page "/checkout"
-@rendermode InteractiveServer
 @using JASIntWeb.Services
 @using JASIntWeb.Client.Services
 @using JASIntWeb.Client.Contracts
@@ -18,8 +16,6 @@
 @inject JASIntWeb.Services.Meta.IMetaConversionsApiService MetaApi
 @inject IHttpContextAccessor HttpContextAccessor
 
-<PageTitle>Secure Checkout · JAS International</PageTitle>
-
 <div class="shop-container checkout-journey py-8 max-w-6xl mx-auto">
     <!-- Breadcrumb / Step Indicator -->
     <div class="mb-8">
@@ -31,8 +27,6 @@
                 <span class="text-blue-600 font-bold">1. Delivery Location</span>
                 <span>/</span>
                 <span class="text-slate-400">2. Payment</span>
-                <span>/</span>
-                <span class="text-slate-400">3. Confirmation</span>
             </div>
             <span class="text-xs font-bold uppercase tracking-widest text-blue-600 block mb-1">STEP 1 OF 2 · DELIVERY DETAILS</span>
             <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Where should we deliver?</h1>
@@ -51,8 +45,6 @@
                 </button>
                 <span>/</span>
                 <span class="text-blue-600 font-bold">2. Payment</span>
-                <span>/</span>
-                <span class="text-slate-400">3. Confirmation</span>
             </div>
             <span class="text-xs font-bold uppercase tracking-widest text-blue-600 block mb-1">STEP 2 OF 2 · PAYMENT DETAILS</span>
             <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">Payment details</h1>
@@ -244,7 +236,14 @@
                             <div>
                                 <strong class="font-bold text-slate-900 block mb-0.5">Next: Payment Details</strong>
                                 <p class="text-slate-600 text-[11px]">
-                                    On the next step, you will choose between <strong>Advance payment (৳@RequiredAdvance:N2)</strong> or <strong>Full Payment</strong> via bKash, and enter your bKash Transaction ID.
+                                    @if (RequiresAdvanceForCOD)
+                                    {
+                                        <text>Pay ৳@RequiredAdvance.ToString("N2") via bKash now and the balance on delivery, or pay in full via bKash.</text>
+                                    }
+                                    else
+                                    {
+                                        <text>Pay the courier on delivery or pay in full now via bKash.</text>
+                                    }
                                 </p>
                             </div>
                         </div>
@@ -464,6 +463,7 @@
                                             class="field text-xs @(hasPaymentValidated && !IsSenderPhoneValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
                                             inputmode="tel"
                                             autocomplete="tel"
+                                            name="Submission.SenderPhoneNumber" form="checkout-place-order"
                                             @bind="senderPhoneNumber"
                                             @bind:event="oninput"
                                             placeholder="01xxxxxxxxx (11 digits)"
@@ -482,6 +482,7 @@
                                                 class="field text-xs font-mono uppercase @(hasPaymentValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
                                                 autocapitalize="characters"
                                                 spellcheck="false"
+                                                name="Submission.TransactionId" form="checkout-place-order"
                                                 @bind="transactionId"
                                                 @bind:event="oninput"
                                                 placeholder="e.g. 9K48X7Q2"
@@ -508,26 +509,33 @@
                             </div>
                         }
 
-                        <!-- Confirm Payment & Place Order Button -->
+                        <input type="hidden" form="checkout-place-order" name="Submission.AttemptId" value="@checkoutAttemptToken" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.CustomerName" value="@customerName" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.PhoneNumber" value="@phoneNumber" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.Email" value="@email" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.Address" value="@streetAddress" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.Division" value="@selectedDivision" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.District" value="@selectedDistrict" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.Thana" value="@selectedThana" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.CouponCode" value="@appliedCouponCode" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.ReferenceCode" value="@paymentReferenceCode" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.PaymentMethod" value="@GetPaymentMethodCode(selectedPaymentMode)" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.ExpectedTotal" value="@total.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                        @if (selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee)
+                        {
+                            <input type="hidden" form="checkout-place-order" name="Submission.ExpectedAdvance" value="@RequiredAdvance.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                        }
+
                         <div class="mt-6 pt-4 border-t border-slate-100">
-                            <button
-                                type="button"
-                                class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2"
-                                @onclick="ConfirmAndPlaceOrder"
-                                disabled="@isSubmitting"
-                            >
-                                @if (isSubmitting)
+                            <button type="submit" form="checkout-place-order" data-pending-text="Placing order…"
+                                    class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2">
+                                @if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
                                 {
-                                    <span class="inline-block size-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                                    <span>Placing Order &amp; Reserving Stock...</span>
-                                }
-                                else if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
-                                {
-                                    <span>Submit Payment Details &amp; Place Order · ৳@PayableAmount.ToString("N2")</span>
+                                    <span data-submit-label>Submit Payment Details &amp; Place Order · ৳@PayableAmount.ToString("N2")</span>
                                 }
                                 else
                                 {
-                                    <span>Place Order (Cash on Delivery) · ৳@total.ToString("N0")</span>
+                                    <span data-submit-label>Place Order (Cash on Delivery) · ৳@total.ToString("N0")</span>
                                 }
                             </button>
                         </div>
@@ -550,7 +558,7 @@
                 <div class="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-xs lg:sticky lg:top-24">
                     <h2 class="font-bold text-slate-900 text-lg mb-4 pb-3 border-b border-slate-100 flex items-center justify-between">
                         <span>Order Summary</span>
-                        <span class="text-xs text-slate-400 font-normal">@Cart.ItemCount items</span>
+                        <span class="text-xs text-slate-400 font-normal">@Cart.ItemCount @(Cart.ItemCount == 1 ? "item" : "items")</span>
                     </h2>
 
                     <!-- Items List -->
@@ -603,13 +611,12 @@
                                 @bind="couponInput"
                                 @bind:event="oninput"
                                 @onkeydown="@(async e => { if (e.Key == "Enter") await ApplyCoupon(); })"
-                                disabled="@isSubmitting"
                             />
                             <button
                                 type="button"
                                 class="btn-secondary text-xs px-3.5 py-2 shrink-0 font-bold"
                                 @onclick="ApplyCoupon"
-                                disabled="@(isSubmitting || string.IsNullOrWhiteSpace(couponInput))"
+                                disabled="@string.IsNullOrWhiteSpace(couponInput)"
                             >
                                 Apply
                             </button>
@@ -749,18 +756,20 @@
         CashOnDelivery
     }
 
-    [SupplyParameterFromQuery(Name = "variant")]
+    [Parameter]
     public int? VariantQuery { get; set; }
 
-    [SupplyParameterFromQuery(Name = "qty")]
+    [Parameter]
     public int? QtyQuery { get; set; }
+
+    [Parameter] public CheckoutForm? Retry { get; set; }
+    [Parameter] public string? SubmissionError { get; set; }
 
     private int currentStep = 1;
     private DeliverySettings? deliverySettings;
     private bool cartReady;
     private bool variantAddedFromQuery;
     private bool initiateCheckoutBrowserScanned;
-    private bool isSubmitting;
     private string? error;
     private bool hasValidated;
     private bool hasPaymentValidated;
@@ -787,7 +796,7 @@
     private string transactionId = "";
     private bool copiedNumber;
     private bool copiedRef;
-    private Guid? checkoutAttemptToken;
+    private Guid checkoutAttemptToken;
 
     // Lists
     private IReadOnlyList<string> availableDistricts = [];
@@ -870,7 +879,9 @@
     {
         availableDistricts = BangladeshLocationService.GetDistricts(selectedDivision);
         availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
-        paymentReferenceCode = $"JAS{Random.Shared.Next(1000, 9999)}";
+        paymentReferenceCode = Retry?.ReferenceCode ?? $"JAS{Random.Shared.Next(1000, 9999)}";
+        checkoutAttemptToken = Retry is { AttemptId: var attempt } && attempt != Guid.Empty ? attempt : Guid.NewGuid();
+        error = SubmissionError;
         Cart.OnChange += OnCartChanged;
 
         if (PersistedState is not null && PersistedState.DeliverySettings is not null)
@@ -967,9 +978,9 @@
 
                 UpdateDeliveryAndTotal();
 
-                // Auto-apply deep-linked coupon from URL
+                // Auto-apply a deep-linked coupon on a fresh visit.
                 var uri = Nav.ToAbsoluteUri(Nav.Uri);
-                if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("coupon", out var couponParam) && !string.IsNullOrWhiteSpace(couponParam))
+                if (Retry is null && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("coupon", out var couponParam) && !string.IsNullOrWhiteSpace(couponParam))
                 {
                     couponInput = couponParam.ToString().Trim().ToUpperInvariant();
                     await ApplyCoupon();
@@ -1023,15 +1034,50 @@
                 };
             }
         }
+
+        if (Retry is { } retry)
+        {
+            customerName = retry.CustomerName;
+            phoneNumber = retry.PhoneNumber;
+            email = retry.Email ?? "";
+            streetAddress = retry.Address;
+            selectedDivision = retry.Division;
+            selectedDistrict = retry.District;
+            selectedThana = retry.Thana;
+            availableDistricts = BangladeshLocationService.GetDistricts(selectedDivision);
+            availableThanas = BangladeshLocationService.GetThanas(selectedDistrict);
+            senderPhoneNumber = retry.SenderPhoneNumber ?? "";
+            transactionId = retry.TransactionId ?? "";
+            currentStep = GetDeliveryValidationError() is null ? 2 : 1;
+            hasValidated = currentStep == 1;
+            hasPaymentValidated = currentStep == 2;
+            selectedPaymentMode = retry.PaymentMethod == "FullPayment" ? PaymentModeOption.FullPayment : CodPaymentMode;
+            UpdateDeliveryAndTotal();
+
+            if (!string.IsNullOrWhiteSpace(retry.CouponCode))
+            {
+                couponInput = retry.CouponCode;
+                await ApplyCoupon();
+            }
+        }
     }
+
+    private int renderedStep = 1;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender && renderedStep != currentStep)
+        {
+            try { await JS.InvokeVoidAsync("window.scrollTo", 0, 0); }
+            catch (JSDisconnectedException) { return; }
+        }
+        renderedStep = currentStep;
+
         if (firstRender)
         {
             await Cart.SynchronizeBadgeAsync();
 
-            if (string.IsNullOrWhiteSpace(appliedCouponCode))
+            if (Retry is null && string.IsNullOrWhiteSpace(appliedCouponCode))
             {
                 try
                 {
@@ -1049,7 +1095,7 @@
                 }
             }
 
-            if (VariantQuery is > 0 && !variantAddedFromQuery)
+            if (Retry is null && VariantQuery is > 0 && !variantAddedFromQuery)
             {
                 variantAddedFromQuery = true;
                 if (!Cart.Items.Any(i => i.VariantId == VariantQuery.Value))
@@ -1108,7 +1154,6 @@
 
     private void OnCartChanged()
     {
-        checkoutAttemptToken = null;
         UpdateDeliveryAndTotal();
         _ = InvokeAsync(StateHasChanged);
     }
@@ -1381,195 +1426,11 @@
         }
     }
 
-    private CheckoutRequest CreateCheckoutRequest(Guid checkoutToken, string paymentMethod)
-    {
-        var paysWithBkash = selectedPaymentMode != PaymentModeOption.CashOnDelivery;
-
-        return new CheckoutRequest
-        {
-            RequestId = checkoutToken,
-            CartToken = Cart.State?.Cart?.Token,
-            CustomerName = customerName.Trim(),
-            PhoneNumber = phoneNumber.Trim(),
-            Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
-            Division = selectedDivision,
-            District = selectedDistrict,
-            Thana = selectedThana,
-            City = selectedThana,
-            Address = streetAddress.Trim(),
-            CouponCode = appliedCouponCode,
-            PaymentMethod = paymentMethod,
-            ReferenceCode = paymentReferenceCode,
-            SenderPhoneNumber = paysWithBkash ? senderPhoneNumber.Trim() : null,
-            TransactionId = paysWithBkash && deliverySettings?.RequireTransactionId != false ? transactionId.Trim().ToUpperInvariant() : null,
-            Items = Cart.Items.Select(i => new CartLineRequest(i.VariantId, i.Quantity)).ToList(),
-            ExpectedAdvanceAmount = selectedPaymentMode == PaymentModeOption.AdvanceDeliveryFee ? RequiredAdvance : null,
-            ExpectedTotal = total
-        };
-    }
-
     private async Task TrackCheckoutAsync(string eventName, string? detail = null)
     {
         try { await using var tracking = new JASIntWeb.Services.Analytics.CheckoutJourneyInterop(JS); await tracking.TrackAsync(eventName, detail); }
         catch (JSException) { }
         catch (InvalidOperationException) { }
-    }
-
-    private async Task ConfirmAndPlaceOrder()
-    {
-        error = null;
-        hasPaymentValidated = true;
-        await TrackCheckoutAsync("checkout_submit");
-
-        if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
-        {
-            if (!IsSenderPhoneValid)
-            {
-                error = "Please enter a valid 11-digit sender bKash number (01xxxxxxxxx).";
-                await TrackCheckoutAsync("checkout_error", "payment_phone_invalid");
-                return;
-            }
-            if (deliverySettings?.RequireTransactionId != false && !IsTrxIdValid)
-            {
-                error = "Please enter a valid bKash Transaction ID (TrxID, at least 6 alphanumeric characters).";
-                await TrackCheckoutAsync("checkout_error", "payment_reference_invalid");
-                return;
-            }
-        }
-        else
-        {
-            if (RequiresAdvanceForCOD)
-            {
-                error = "Advance delivery fee via bKash is required to confirm Cash on Delivery orders.";
-                await TrackCheckoutAsync("checkout_error", "advance_required");
-                return;
-            }
-        }
-
-        isSubmitting = true;
-        var navigated = false;
-
-        try
-        {
-            int? userId = null;
-            if (AuthStateTask != null)
-            {
-                var auth = await AuthStateTask;
-                if (auth?.User != null)
-                {
-                    userId = ShoppingService.UserId(auth.User);
-                }
-            }
-
-            var paymentMethod = GetPaymentMethodCode(selectedPaymentMode);
-            if (!string.IsNullOrEmpty(appliedCouponCode) && !IsPaymentModeCompatibleWithCoupon(selectedPaymentMode, appliedCouponPaymentRestriction))
-            {
-                error = appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly
-                    ? $"Coupon '{appliedCouponCode}' is only valid for Full Online Payment orders."
-                    : $"Coupon '{appliedCouponCode}' is only valid for Cash on Delivery (COD) orders.";
-                await TrackCheckoutAsync("checkout_error", "coupon_payment_mismatch");
-                return;
-            }
-
-            checkoutAttemptToken ??= await Cart.CheckoutTokenAsync();
-            var checkoutToken = checkoutAttemptToken.Value;
-            var checkoutRequest = CreateCheckoutRequest(checkoutToken, paymentMethod);
-
-            // Retrieve client-side Meta Ads attribution if available
-            try
-            {
-                await using var metaModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/meta-tracking.js");
-                var attr = await metaModule.InvokeAsync<MetaAttributionDto>("getAttribution");
-                if (attr != null)
-                {
-                    checkoutRequest.Fbclid = attr.Fbclid;
-                    checkoutRequest.Fbp = attr.Fbp;
-                    checkoutRequest.Fbc = attr.Fbc;
-                    checkoutRequest.UtmSource = attr.UtmSource;
-                    checkoutRequest.UtmMedium = attr.UtmMedium;
-                    checkoutRequest.UtmCampaign = attr.UtmCampaign;
-                    checkoutRequest.UtmContent = attr.UtmContent;
-                    checkoutRequest.UtmTerm = attr.UtmTerm;
-                    checkoutRequest.CampaignId = attr.CampaignId;
-                    checkoutRequest.AdSetId = attr.AdSetId;
-                    checkoutRequest.AdId = attr.AdId;
-                    checkoutRequest.LandingPath = attr.LandingPath;
-                    checkoutRequest.FirstTouchSource = attr.FirstTouchSource;
-                    checkoutRequest.LastTouchSource = attr.LastTouchSource;
-                    checkoutRequest.ExternalId = attr.ExternalId;
-                    await SyncPixelAdvancedMatchingAsync(metaModule, userId?.ToString() ?? attr.ExternalId);
-                }
-            }
-            catch
-            {
-                // In SSR or restricted environments, server middleware provides attribution
-            }
-
-            await using (var tracking = new JASIntWeb.Services.Analytics.CheckoutJourneyInterop(JS))
-            {
-                var identity = await tracking.ReadIdentityAsync();
-                checkoutRequest.TrackingAllowed = identity?.Allowed;
-                checkoutRequest.TrackingVisitorId = identity?.VisitorId;
-                checkoutRequest.TrackingSessionId = identity?.SessionId;
-            }
-            var checkoutRes = await Shop.CheckoutAsync(userId, checkoutRequest);
-            CheckoutResult result = null!;
-            switch (checkoutRes)
-            {
-                case CheckoutResult res:
-                    result = res;
-                    break;
-                case Error err:
-                    error = err.Message;
-                    await TrackCheckoutAsync("checkout_error", "checkout_rejected");
-                    return;
-            }
-            await Cart.CompleteCheckoutAsync(checkoutToken);
-            checkoutAttemptToken = null;
-
-            try
-            {
-                await using var cartModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/cart.js");
-                await cartModule.InvokeVoidAsync("clearCartToken");
-            }
-            catch
-            {
-                // ignore
-            }
-
-            try
-            {
-                await using var ordersModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/device-orders.js");
-                await ordersModule.InvokeVoidAsync("recordGuestOrder", result.OrderId, result.PublicToken.ToString(), result.Total);
-            }
-            catch
-            {
-                // ignore
-            }
-
-            navigated = true;
-            if (checkoutRequest.PaymentMethod is "BkashAdvance" or "FullPayment")
-            {
-                Nav.NavigateTo($"/payment-verification?token={result.PublicToken}");
-            }
-            else
-            {
-                Nav.NavigateTo($"/order/{result.PublicToken}");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[Checkout] Unexpected error during checkout: {ex}");
-            error = "An unexpected error occurred while placing your order. Please try again.";
-            await TrackCheckoutAsync("checkout_error", "network_error");
-        }
-        finally
-        {
-            if (!navigated)
-            {
-                isSubmitting = false;
-            }
-        }
     }
 
     public void Dispose()

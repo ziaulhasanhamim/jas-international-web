@@ -138,6 +138,12 @@ async function initRouteModules() {
         registerCleanup(cleanupOrderTracking);
     }
 
+    const checkoutForm = document.getElementById('checkout-place-order');
+    if (checkoutForm) {
+        const { initCheckoutSubmission } = await import('/Components/Pages/Checkout.razor.js');
+        initCheckoutSubmission(checkoutForm);
+    }
+
     const orderTracker = document.querySelector('[data-record-order-token]');
     const needsDeviceOrders = Boolean(
         orderTracker?.dataset.recordOrderToken ||
