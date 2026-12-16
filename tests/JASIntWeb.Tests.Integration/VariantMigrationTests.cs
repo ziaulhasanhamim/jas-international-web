@@ -11,8 +11,8 @@ public class VariantMigrationTests
     [Test]
     public async Task EditorV2Migration_PreservesIdentitiesSelectionsReservationsAndOrderSnapshots()
     {
-        await using var database = new PostgreSqlBuilder("postgres:16-alpine").Build(); await database.StartAsync();
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.GetConnectionString()).Options;
+        await using var database = await IsolatedDatabase.CreateAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).Options;
         await using var db = new AppDbContext(options); await db.Database.MigrateAsync();
         var category = new Category { Name = "Audio", Slug = "audio" };
         var product = new Product { Name = "Historic product", Slug = "historic", Details = "Details", MainImageUrl = "/jas-logo.png", CategoryId = 0, Category = category, CompareAtPrice = 900 };
@@ -53,8 +53,8 @@ public class VariantMigrationTests
     [Test]
     public async Task EditorV2Migration_StopsOnLegacySkuCollisionsUntilExplicitlyResolved()
     {
-        await using var database = new PostgreSqlBuilder("postgres:16-alpine").Build(); await database.StartAsync();
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.GetConnectionString()).Options;
+        await using var database = await IsolatedDatabase.CreateAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).Options;
         await using var db = new AppDbContext(options); await db.Database.MigrateAsync();
         var category = new Category { Name = "Migration", Slug = "migration" };
         var product = new Product { Name = "Fixture", Slug = "fixture", Details = "Details", MainImageUrl = "/jas-logo.png", CategoryId = 0, Category = category };
@@ -73,5 +73,88 @@ public class VariantMigrationTests
         await migrator.MigrateAsync(); db.ChangeTracker.Clear();
         await (await db.ProductVariants.SingleAsync(v => v.Id == secondId)).SKU.Should().BeEqualTo("EXPLICIT-RESOLUTION");
         await (await db.ProductVariants.SingleAsync(v => v.Id == first.Id)).SKU.Should().BeEqualTo("LEGACY-SKU");
+    }
+
+    private sealed class IsolatedDatabase : IAsyncDisposable
+    {
+        private readonly PostgreSqlContainer? _container;
+        private readonly string? _adminConnectionString;
+        private readonly string? _databaseName;
+
+        public string ConnectionString { get; }
+
+        private IsolatedDatabase(string connectionString, PostgreSqlContainer? container, string? adminConnectionString, string? databaseName)
+        {
+            ConnectionString = connectionString;
+            _container = container;
+            _adminConnectionString = adminConnectionString;
+            _databaseName = databaseName;
+        }
+
+        public static async Task<IsolatedDatabase> CreateAsync()
+        {
+            var testDbUrl = Environment.GetEnvironmentVariable("TEST_DB_URL");
+            if (!string.IsNullOrWhiteSpace(testDbUrl))
+            {
+                var databaseName = $"mig_{Guid.NewGuid():N}";
+                var adminBuilder = new Npgsql.NpgsqlConnectionStringBuilder(testDbUrl);
+                if (string.IsNullOrWhiteSpace(adminBuilder.Database))
+                {
+                    adminBuilder.Database = "postgres";
+                }
+
+                await using (var conn = new Npgsql.NpgsqlConnection(adminBuilder.ConnectionString))
+                {
+                    await conn.OpenAsync();
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText = $"CREATE DATABASE \"{databaseName}\"";
+                    await cmd.ExecuteNonQueryAsync();
+                }
+
+                var targetBuilder = new Npgsql.NpgsqlConnectionStringBuilder(testDbUrl)
+                {
+                    Database = databaseName
+                };
+                return new IsolatedDatabase(targetBuilder.ConnectionString, null, adminBuilder.ConnectionString, databaseName);
+            }
+
+            var image = Environment.GetEnvironmentVariable("TEST_DB_IMAGE");
+            var container = new PostgreSqlBuilder(string.IsNullOrWhiteSpace(image) ? "postgres:16-alpine" : image).Build();
+            await container.StartAsync();
+            return new IsolatedDatabase(container.GetConnectionString(), container, null, null);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_container is not null)
+            {
+                await _container.DisposeAsync();
+                return;
+            }
+
+            if (_adminConnectionString is null || _databaseName is null)
+            {
+                return;
+            }
+
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            await using var conn = new Npgsql.NpgsqlConnection(_adminConnectionString);
+            await conn.OpenAsync();
+
+            await using (var terminateCmd = conn.CreateCommand())
+            {
+                terminateCmd.CommandText = """
+                    SELECT pg_terminate_backend(pid)
+                    FROM pg_stat_activity
+                    WHERE datname = @db AND pid <> pg_backend_pid();
+                    """;
+                terminateCmd.Parameters.AddWithValue("db", _databaseName);
+                await terminateCmd.ExecuteNonQueryAsync();
+            }
+
+            await using var dropCmd = conn.CreateCommand();
+            dropCmd.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\"";
+            await dropCmd.ExecuteNonQueryAsync();
+        }
     }
 }
