@@ -9,11 +9,150 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.Identity;
 
 namespace JASIntWeb.Tests.Integration;
 
 public class CourierFraudIntegrationTests : JasIntegrationTestBase
 {
+    [Test]
+    public async Task ChangeOrderAsync_SelectingSteadfastAndProcessing_AutoCreatesConsignmentAndFillsTracking()
+    {
+        var phone = "01755443322";
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var cache = scope.ServiceProvider.GetRequiredService<HybridCache>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var mailService = scope.ServiceProvider.GetRequiredService<AccountMailService>();
+        var adminSettingsSvc = scope.ServiceProvider.GetRequiredService<AdminService>();
+
+        var user = await db.Users.FirstAsync();
+        var addr = new DeliveryAddress
+        {
+            CustomerName = "Steadfast Auto Buyer",
+            PhoneNumber = "+88" + phone,
+            Division = "Khulna",
+            District = "Khulna",
+            Thana = "Sonadanga",
+            City = "Sonadanga",
+            FullAddress = "House 14, Sonadanga Residential"
+        };
+        db.DeliveryAddresses.Add(addr);
+        await db.SaveChangesAsync();
+
+        var order = new Order
+        {
+            UserId = user.Id,
+            PublicToken = Guid.NewGuid(),
+            Status = OrderStatus.Pending,
+            Subtotal = 1500m,
+            DeliveryCharge = 60m,
+            Total = 1560m,
+            PaidAmount = 150m,
+            DeliveryAddressId = addr.Id,
+            Items =
+            [
+                new OrderItem
+                {
+                    ProductVariantId = 1,
+                    ProductName = "Test Smartwatch",
+                    VariantName = "Black",
+                    UnitPrice = 1500m,
+                    Quantity = 1,
+                    LineTotal = 1500m
+                }
+            ],
+            Payments =
+            [
+                new Payment
+                {
+                    OrderId = 0,
+                    Method = PaymentMethod.Bkash,
+                    Status = PaymentStatus.Completed,
+                    Amount = 150m
+                }
+            ]
+        };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+
+        var captureHandler = new FakeSteadfastCreateHandler();
+        var steadfastSvc = new SteadfastCourierService(
+            new HttpClient(captureHandler),
+            new CourierLogisticsService(),
+            NullLogger<SteadfastCourierService>.Instance);
+
+        var testAdminService = new AdminService(
+            db,
+            userManager,
+            cache,
+            mailService,
+            steadfast: steadfastSvc);
+
+        try
+        {
+            await adminSettingsSvc.SaveCourierFraudSettingsAsync(new CourierFraudSettingsInput
+            {
+                SteadfastApiKey = "sf-key",
+                SteadfastSecretKey = "sf-secret",
+                SteadfastAutoCreateOnProcessing = true
+            });
+
+            await testAdminService.ChangeOrderAsync(new JASIntWeb.Client.Dtos.OrderEditForm
+            {
+                Id = order.Id,
+                Status = OrderStatus.Processing.ToString(),
+                CourierName = "Steadfast Courier"
+            });
+
+            db.ChangeTracker.Clear();
+            var updated = await db.Orders.Include(o => o.TimelineEvents).SingleAsync(o => o.Id == order.Id);
+            await updated.Status.Should().BeEqualTo(OrderStatus.Processing);
+            await updated.CourierName.Should().BeEqualTo("Steadfast Courier");
+            await updated.ConsignmentId.Should().BeEqualTo("99887766");
+            await updated.CourierTrackingId.Should().BeEqualTo("SF998877");
+            await updated.CourierTrackingUrl.Should().BeEqualTo("https://steadfast.com.bd/t/SF998877");
+            await (captureHandler.LastBody?.Contains("\"recipient_phone\":\"01755443322\"") == true).Should().BeTrue();
+            await (captureHandler.LastBody?.Contains("\"cod_amount\":1410.00") == true || captureHandler.LastBody?.Contains("\"cod_amount\":1410") == true).Should().BeTrue();
+            await (captureHandler.LastBody?.Contains("House 14, Sonadanga Residential, Sonadanga, Khulna") == true).Should().BeTrue();
+            await updated.TimelineEvents.Any(e => e.Title == "Steadfast Parcel Created").Should().BeTrue();
+        }
+        finally
+        {
+            await adminSettingsSvc.SaveCourierFraudSettingsAsync(new CourierFraudSettingsInput
+            {
+                ClearSteadfastKeys = true,
+                ClearPathao = true,
+                ClearRedx = true
+            });
+        }
+    }
+
+    private sealed class FakeSteadfastCreateHandler : HttpMessageHandler
+    {
+        public string? LastBody { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            var json = """
+                {
+                  "status": 200,
+                  "message": "Consignment has been created successfully.",
+                  "consignment": {
+                    "consignment_id": 99887766,
+                    "invoice": "JAS-1",
+                    "tracking_code": "SF998877",
+                    "status": "in_review"
+                  }
+                }
+                """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
     [Test]
     public async Task FraudCheckAndSettingsPages_RequireAdminAndRenderCleanly()
     {

@@ -44,9 +44,10 @@ public sealed class AppCustomization
     public string? MailDisplayName { get; set; }
     public string? MailReplyToEmail { get; set; }
 
-    // Direct Courier Fraud Checking API Settings
+    // Direct Courier Fraud Checking & Dispatch API Settings
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
+    public bool SteadfastAutoCreateOnProcessing { get; set; } = true;
     public string? PathaoEmail { get; set; }
     public string? PathaoPassword { get; set; }
     public string? PathaoAccessToken { get; set; }

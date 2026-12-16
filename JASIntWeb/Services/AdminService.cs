@@ -6,8 +6,9 @@ using Microsoft.Extensions.Caching.Hybrid;
 namespace JASIntWeb.Services;
 // Called through AdminSession, which authorizes every operation in a fresh service scope.
 
-public sealed partial class AdminService(AppDbContext db, UserManager<User> users, HybridCache cache, AccountMailService mailService, IMetaConversionsApiService? metaApi = null, CatalogService? catalog = null, CampaignPricingService? campaignPricing = null, AdminNotificationService? notifications = null)
+public sealed partial class AdminService(AppDbContext db, UserManager<User> users, HybridCache cache, AccountMailService mailService, IMetaConversionsApiService? metaApi = null, CatalogService? catalog = null, CampaignPricingService? campaignPricing = null, AdminNotificationService? notifications = null, SteadfastCourierService? steadfast = null, IConfiguration? configuration = null)
 {
+    private static readonly IConfiguration EmptyConfiguration = new ConfigurationBuilder().Build();
     private static void Validate(object input)
     {
         var errors = new List<ValidationResult>();
@@ -548,11 +549,114 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         return count;
     }
 
-    public async Task ChangeOrderAsync(OrderEditForm input)
+    private static bool IsSteadfastCourier(string? courierName) =>
+        !string.IsNullOrWhiteSpace(courierName)
+        && courierName.Contains("steadfast", StringComparison.OrdinalIgnoreCase);
+
+    public async Task<SteadfastCreateOrderResult> BookSteadfastParcelAsync(int orderId)
     {
-        await using var tx = await db.Database.BeginTransactionAsync();
+        if (steadfast is null)
+        {
+            throw new InvalidOperationException("Steadfast courier integration service is unavailable.");
+        }
+
+        var order = await db.Orders.AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .Include(o => o.DeliveryAddress)
+            .SingleOrDefaultAsync(o => o.Id == orderId)
+            ?? throw new InvalidOperationException("Order not found.");
+
+        if (order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Cannot book a courier parcel for a delivered or cancelled order.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(order.ConsignmentId) || !string.IsNullOrWhiteSpace(order.CourierTrackingId))
+        {
+            throw new InvalidOperationException(
+                $"Order #{orderId} already has a parcel/tracking ID ({order.ConsignmentId ?? order.CourierTrackingId}). Clear it first if you want to create a new parcel.");
+        }
+
+        var settings = await db.DeliverySettings.AsNoTracking().FirstOrDefaultAsync();
+        var creds = CourierFraudCheckService.ResolveCredentials(settings?.Customization, configuration ?? EmptyConfiguration);
+        if (!creds.HasSteadfast)
+        {
+            throw new InvalidOperationException("Steadfast API Key and Secret Key are not saved yet. Add them in Settings → Courier & Fraud APIs.");
+        }
+
+        var booking = await steadfast.CreateConsignmentAsync(order, creds.SteadfastApiKey!, creds.SteadfastSecretKey!);
+        if (!booking.Succeeded)
+        {
+            throw new InvalidOperationException(booking.Message);
+        }
+
+        await ChangeOrderAsync(new OrderEditForm
+        {
+            Id = orderId,
+            Status = order.Status.ToString(),
+            CourierName = "Steadfast Courier",
+            ConsignmentId = booking.ConsignmentId,
+            CourierTrackingId = booking.TrackingCode,
+            CourierTrackingUrl = booking.TrackingUrl,
+            AdminNotes = order.AdminNotes
+        }, prebookedSteadfast: booking);
+
+        return booking;
+    }
+
+    public Task ChangeOrderAsync(OrderEditForm input) => ChangeOrderAsync(input, prebookedSteadfast: null);
+
+    private async Task ChangeOrderAsync(OrderEditForm input, SteadfastCreateOrderResult? prebookedSteadfast)
+    {
         Validate(input);
         var id = input.Id;
+        if (!Enum.TryParse<OrderStatus>(input.Status, out var status) || !Enum.IsDefined(status))
+        {
+            throw new InvalidOperationException("Invalid order status.");
+        }
+
+        var steadfastBooking = prebookedSteadfast;
+        if (steadfastBooking is null
+            && steadfast is not null
+            && IsSteadfastCourier(input.CourierName)
+            && status == OrderStatus.Processing
+            && string.IsNullOrWhiteSpace(input.ConsignmentId)
+            && string.IsNullOrWhiteSpace(input.CourierTrackingId))
+        {
+            var snapshot = await db.Orders.AsNoTracking()
+                .Include(o => o.Items)
+                .Include(o => o.Payments)
+                .Include(o => o.DeliveryAddress)
+                .SingleOrDefaultAsync(o => o.Id == id)
+                ?? throw new InvalidOperationException("Order not found.");
+
+            var eligibleState = snapshot.Status is OrderStatus.Pending or OrderStatus.Processing;
+            var noExistingParcel = string.IsNullOrWhiteSpace(snapshot.ConsignmentId)
+                && string.IsNullOrWhiteSpace(snapshot.CourierTrackingId);
+
+            if (eligibleState && noExistingParcel)
+            {
+                var deliverySettings = await db.DeliverySettings.AsNoTracking().FirstOrDefaultAsync();
+                var creds = CourierFraudCheckService.ResolveCredentials(deliverySettings?.Customization, configuration ?? EmptyConfiguration);
+                if (creds.HasSteadfast && creds.SteadfastAutoCreateOnProcessing)
+                {
+                    var result = await steadfast.CreateConsignmentAsync(snapshot, creds.SteadfastApiKey!, creds.SteadfastSecretKey!);
+                    if (!result.Succeeded)
+                    {
+                        throw new InvalidOperationException($"Steadfast automatic delivery booking failed: {result.Message}");
+                    }
+
+                    steadfastBooking = result;
+                    input.CourierName = "Steadfast Courier";
+                    input.ConsignmentId = result.ConsignmentId;
+                    input.CourierTrackingId = result.TrackingCode;
+                    input.CourierTrackingUrl = result.TrackingUrl;
+                }
+            }
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {id} FOR UPDATE");
         var order = (await db.Orders
             .Include(o => o.Items).ThenInclude(i => i.ProductVariant)
@@ -562,10 +666,6 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             .SingleOrDefaultAsync(o => o.Id == id)) ?? throw new InvalidOperationException("Order not found.");
         await db.Entry(order).ReloadAsync();
         foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync();
-        if (!Enum.TryParse<OrderStatus>(input.Status, out var status) || !Enum.IsDefined(status))
-        {
-            throw new InvalidOperationException("Invalid order status.");
-        }
 
         var trackingChanged = order.CourierName != input.CourierName
             || order.CourierTrackingId != input.CourierTrackingId
@@ -677,12 +777,16 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             db.OrderTimelineEvents.Add(new OrderTimelineEvent
             {
                 OrderId = order.Id,
-                Title = "Courier tracking updated",
-                Description = string.IsNullOrWhiteSpace(order.CourierTrackingId) && string.IsNullOrWhiteSpace(order.ConsignmentId)
-                    ? "Courier details updated."
-                    : $"{order.CourierName ?? "Courier"} · {order.CourierTrackingId ?? order.ConsignmentId}",
+                Title = steadfastBooking is not null
+                    ? (steadfastBooking.AlreadyExisted ? "Steadfast Parcel Linked" : "Steadfast Parcel Created")
+                    : "Courier tracking updated",
+                Description = steadfastBooking is not null
+                    ? $"Consignment #{order.ConsignmentId} · Tracking: {order.CourierTrackingId} · COD: ৳{order.CodAmountToCollect:N0}"
+                    : (string.IsNullOrWhiteSpace(order.CourierTrackingId) && string.IsNullOrWhiteSpace(order.ConsignmentId)
+                        ? "Courier details updated."
+                        : $"{order.CourierName ?? "Courier"} · {order.CourierTrackingId ?? order.ConsignmentId}"),
                 Actor = "Admin Staff",
-                BadgeColor = "blue"
+                BadgeColor = steadfastBooking is not null ? "emerald" : "blue"
             });
         }
 
@@ -1725,6 +1829,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         var existingCustom = settings.Customization ?? new AppCustomization();
         normalized.SteadfastApiKey = existingCustom.SteadfastApiKey;
         normalized.SteadfastSecretKey = existingCustom.SteadfastSecretKey;
+        normalized.SteadfastAutoCreateOnProcessing = existingCustom.SteadfastAutoCreateOnProcessing;
         normalized.PathaoEmail = existingCustom.PathaoEmail;
         normalized.PathaoPassword = existingCustom.PathaoPassword;
         normalized.PathaoAccessToken = existingCustom.PathaoAccessToken;
@@ -1798,6 +1903,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             MailReplyToEmail = existing.MailReplyToEmail,
             SteadfastApiKey = MergeSecret(existing.SteadfastApiKey, input.SteadfastApiKey, input.ClearSteadfastKeys),
             SteadfastSecretKey = MergeSecret(existing.SteadfastSecretKey, input.SteadfastSecretKey, input.ClearSteadfastKeys),
+            SteadfastAutoCreateOnProcessing = input.SteadfastAutoCreateOnProcessing,
             PathaoEmail = input.ClearPathao ? null : (Clean(input.PathaoEmail, 200) ?? existing.PathaoEmail),
             PathaoPassword = MergeSecret(existing.PathaoPassword, input.PathaoPassword, input.ClearPathao),
             PathaoAccessToken = MergeSecret(existing.PathaoAccessToken, input.PathaoAccessToken, input.ClearPathao, 3000),
@@ -1816,6 +1922,7 @@ public sealed class CourierFraudSettingsInput
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
     public bool ClearSteadfastKeys { get; set; }
+    public bool SteadfastAutoCreateOnProcessing { get; set; } = true;
     public string? PathaoEmail { get; set; }
     public string? PathaoPassword { get; set; }
     public string? PathaoAccessToken { get; set; }

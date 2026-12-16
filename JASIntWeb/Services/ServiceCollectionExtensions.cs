@@ -267,6 +267,10 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddScoped<EmailVerificationService>();
         builder.Services.AddScoped<AccountRegistrationService>();
         builder.Services.AddSingleton<CourierLogisticsService>();
+        builder.Services.AddHttpClient<SteadfastCourierService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
         builder.Services.AddHttpClient<CourierFraudCheckService>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(12);

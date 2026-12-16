@@ -437,10 +437,27 @@ public sealed partial class AdminService
         {
             try
             {
+                var snapshot = await db.Orders.AsNoTracking()
+                    .Where(o => o.Id == orderId)
+                    .Select(o => new
+                    {
+                        o.CourierName,
+                        o.CourierTrackingId,
+                        o.CourierTrackingUrl,
+                        o.ConsignmentId,
+                        o.AdminNotes
+                    })
+                    .SingleOrDefaultAsync();
+
                 await ChangeOrderAsync(new OrderEditForm
                 {
                     Id = orderId,
-                    Status = targetStatus.ToString()
+                    Status = targetStatus.ToString(),
+                    CourierName = snapshot?.CourierName,
+                    CourierTrackingId = snapshot?.CourierTrackingId,
+                    CourierTrackingUrl = snapshot?.CourierTrackingUrl,
+                    ConsignmentId = snapshot?.ConsignmentId,
+                    AdminNotes = snapshot?.AdminNotes
                 });
                 succeeded++;
             }

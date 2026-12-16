@@ -13,7 +13,8 @@ public sealed record CourierFraudCredentials(
     string? PathaoEmail,
     string? PathaoPassword,
     string? PathaoAccessToken,
-    string? RedxAccessToken)
+    string? RedxAccessToken,
+    bool SteadfastAutoCreateOnProcessing = true)
 {
     public bool HasSteadfast => !string.IsNullOrWhiteSpace(SteadfastApiKey) && !string.IsNullOrWhiteSpace(SteadfastSecretKey);
     public bool HasPathao => !string.IsNullOrWhiteSpace(PathaoAccessToken)
@@ -119,7 +120,8 @@ public sealed partial class CourierFraudCheckService(
             PathaoEmail: Pick(custom?.PathaoEmail, config["CourierFraud:PathaoEmail"], config["PATHAO_EMAIL"]),
             PathaoPassword: Pick(custom?.PathaoPassword, config["CourierFraud:PathaoPassword"], config["PATHAO_PASSWORD"]),
             PathaoAccessToken: Pick(custom?.PathaoAccessToken, config["CourierFraud:PathaoAccessToken"], config["PATHAO_ACCESS_TOKEN"]),
-            RedxAccessToken: Pick(custom?.RedxAccessToken, config["CourierFraud:RedxAccessToken"], config["REDX_ACCESS_TOKEN"]));
+            RedxAccessToken: Pick(custom?.RedxAccessToken, config["CourierFraud:RedxAccessToken"], config["REDX_ACCESS_TOKEN"]),
+            SteadfastAutoCreateOnProcessing: custom?.SteadfastAutoCreateOnProcessing ?? true);
     }
 
     public async Task<CourierFraudReport> CheckPhoneAsync(string? rawPhone, bool forceRefresh = false, CancellationToken ct = default)

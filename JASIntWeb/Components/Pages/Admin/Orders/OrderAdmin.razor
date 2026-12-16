@@ -348,11 +348,18 @@ else
                         <label for="fulfillment-status" class="field-label font-bold text-slate-800 mb-0!">Fulfillment status</label>
                         <span class="text-[11px] text-slate-500">Current <span class="font-bold text-slate-800">@StatusOption(order.Status, 0m)</span></span>
                     </div>
-                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                         <select id="fulfillment-status" name="Status" class="field font-semibold text-slate-900 flex-1" disabled="@(order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)">
                             @foreach (var status in AllowedStatuses().Distinct())
                             {
                                 <option value="@status" selected="@(status == order.Status)">@StatusOption(status, openOrder ? codBalance : 0m)</option>
+                            }
+                        </select>
+                        <select id="fulfillment-courier" name="StatusCourierName" aria-label="Courier delivery partner" class="field font-medium text-xs sm:w-52" disabled="@(order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)">
+                            <option value="">Courier: Unassigned</option>
+                            @foreach (var c in CourierLogisticsService.AvailableCouriers)
+                            {
+                                <option value="@c.Name" selected="@(c.Name == order.CourierName)">@c.Name</option>
                             }
                         </select>
                         <button type="submit" class="btn-primary text-xs px-4 py-2 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs" disabled="@(order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)">
@@ -360,19 +367,32 @@ else
                             <span>Update Status</span>
                         </button>
                     </div>
+                    <p class="text-[11px] text-slate-500">
+                        Select <strong>Steadfast Courier</strong> and set status to <strong>Preparing</strong> (<code class="font-mono">Processing</code>) to automatically book a Steadfast parcel and fill consignment &amp; tracking info.
+                    </p>
                 </form>
 
                 <!-- Form e: Update Courier & Tracking Form -->
                 <form method="post" @formname="update-tracking" @onsubmit="UpdateTrackingAsync" data-enhance class="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 text-xs space-y-3 mb-5">
                     <AntiforgeryToken />
-                    <div class="flex items-center justify-between pb-2 border-b border-slate-200/70">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
                         <label class="field-label font-bold text-slate-800 mb-0!">Courier Logistics &amp; Consignment</label>
-                        @if (!string.IsNullOrWhiteSpace(order.CourierTrackingUrl))
-                        {
-                            <a href="@order.CourierTrackingUrl" target="_blank" rel="noopener" class="text-blue-600 hover:underline text-[11px] font-bold">
-                                Track Live ↗
-                            </a>
-                        }
+                        <div class="flex items-center gap-3">
+                            @if (order.Status is not (OrderStatus.Delivered or OrderStatus.Cancelled)
+                                && string.IsNullOrWhiteSpace(order.ConsignmentId)
+                                && string.IsNullOrWhiteSpace(order.CourierTrackingId))
+                            {
+                                <button type="submit" name="CourierAction" value="book-steadfast" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-bold transition cursor-pointer shadow-2xs">
+                                    ⚡ Book Steadfast Parcel Now
+                                </button>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(order.CourierTrackingUrl))
+                            {
+                                <a href="@order.CourierTrackingUrl" target="_blank" rel="noopener" class="text-blue-600 hover:underline text-[11px] font-bold">
+                                    Track Live ↗
+                                </a>
+                            }
+                        </div>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
@@ -691,8 +711,14 @@ else
     [SupplyParameterFromForm(FormName = "change-status")]
     private string? Status { get; set; }
 
+    [SupplyParameterFromForm(FormName = "change-status")]
+    private string? StatusCourierName { get; set; }
+
     [SupplyParameterFromForm(FormName = "update-tracking")]
     private string? CourierName { get; set; }
+
+    [SupplyParameterFromForm(FormName = "update-tracking")]
+    private string? CourierAction { get; set; }
 
     [SupplyParameterFromForm(FormName = "update-tracking")]
     private string? CourierTrackingId { get; set; }
@@ -767,11 +793,14 @@ else
         {
             error = null;
             var targetStatus = Status.Trim();
+            var targetCourier = StatusCourierName is null
+                ? order.CourierName
+                : (string.IsNullOrWhiteSpace(StatusCourierName) ? null : StatusCourierName.Trim());
             var editForm = new OrderEditForm
             {
                 Id = Id,
                 Status = targetStatus,
-                CourierName = order.CourierName,
+                CourierName = targetCourier,
                 CourierTrackingId = order.CourierTrackingId,
                 CourierTrackingUrl = order.CourierTrackingUrl,
                 ConsignmentId = order.ConsignmentId,
@@ -785,8 +814,12 @@ else
                 await ReloadOrderAsync();
                 return;
             }
+            await ReloadOrderAsync();
             alertType = "emerald";
-            alertMessage = $"Order #{Id} status changed to {targetStatus} successfully!";
+            alertMessage = !string.IsNullOrWhiteSpace(order?.ConsignmentId) && targetStatus == nameof(OrderStatus.Processing)
+                && string.Equals(order.CourierName, "Steadfast Courier", StringComparison.OrdinalIgnoreCase)
+                ? $"Order #{Id} marked Processing and booked on Steadfast (Consignment #{order.ConsignmentId}, Tracking {order.CourierTrackingId})!"
+                : $"Order #{Id} status changed to {targetStatus} successfully!";
             Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
             return;
         }
@@ -897,6 +930,24 @@ else
         try
         {
             error = null;
+            if (CourierAction == "book-steadfast")
+            {
+                var bookResult = await Session.RunAsync(s => s.BookSteadfastParcelAsync(Id));
+                if (bookResult is SteadfastCreateOrderResult created)
+                {
+                    alertType = "emerald";
+                    alertMessage = $"Steadfast parcel booked for Order #{Id} (Consignment #{created.ConsignmentId}, Tracking {created.TrackingCode})!";
+                    Nav.NavigateTo($"/admin/orders/{Id}?notice={Uri.EscapeDataString(alertMessage)}&type={alertType}");
+                    return;
+                }
+                if (bookResult is Error bookErr)
+                {
+                    error = bookErr.Message;
+                    await ReloadOrderAsync();
+                    return;
+                }
+            }
+
             var courierName = CourierName?.Trim();
             var trackingId = CourierTrackingId?.Trim();
             var trackingUrl = CourierTrackingUrl?.Trim();
