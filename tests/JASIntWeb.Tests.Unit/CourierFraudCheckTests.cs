@@ -67,4 +67,27 @@ public class CourierFraudCheckTests
         await report.OverallSuccessRate.Should().BeEqualTo(50.0m);
         await report.RiskLevel.Should().BeEqualTo("High Risk");
     }
+
+    [Test]
+    public async Task SteadfastRatioOnlyResponse_ScoresRiskWithoutMisleadingZeroCounts()
+    {
+        var steadfast = CourierFraudCheckService.ParseSteadfastScore("""
+            { "status": 200, "delivery_ratio": 91, "cancellation_ratio": 9, "volume_band": "high", "volume_range": "20+", "delivered_count": null, "cancelled_count": null, "total_reports": 0, "doubtful_reports": false }
+            """);
+        await steadfast.HasCounts.Should().BeFalse();
+        await steadfast.SuccessRate.Should().BeEqualTo(91m);
+        await steadfast.CancellationRatio.Should().BeEqualTo(9m);
+        await steadfast.VolumeRange.Should().BeEqualTo("20+");
+
+        var report = CourierFraudCheckService.BuildReport(
+            "01711465078",
+            DateTimeOffset.UtcNow,
+            false,
+            1,
+            new(0, 0, 0, 0, 0m, null, false, null, "p-01711465078"),
+            [steadfast]);
+
+        await report.OverallSuccessRate.Should().BeEqualTo(91m);
+        await report.RiskLevel.Should().BeEqualTo("Low Risk");
+    }
 }

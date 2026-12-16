@@ -34,7 +34,12 @@ public sealed record CourierProviderStat(
     int CancelledParcels,
     decimal? SuccessRate,
     string? Rating = null,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    bool HasCounts = true,
+    decimal? CancellationRatio = null,
+    string? VolumeRange = null,
+    int FraudReports = 0,
+    bool DoubtfulReports = false);
 
 public sealed record StoreCustomerHistorySummary(
     int OrderCount,
@@ -189,20 +194,23 @@ public sealed partial class CourierFraudCheckService(
     {
         var summaryRows = externalStats.Where(s => s.Status == "ok").ToList();
 
-        var totalDelivered = summaryRows.Sum(r => r.DeliveredParcels);
-        var totalCancelled = summaryRows.Sum(r => r.CancelledParcels);
-        var totalParcels = summaryRows.Sum(r => r.TotalParcels);
+        var totalDelivered = summaryRows.Where(r => r.HasCounts).Sum(r => r.DeliveredParcels);
+        var totalCancelled = summaryRows.Where(r => r.HasCounts).Sum(r => r.CancelledParcels);
+        var totalParcels = summaryRows.Where(r => r.HasCounts).Sum(r => r.TotalParcels);
         if (totalParcels == 0 && (totalDelivered > 0 || totalCancelled > 0))
         {
             totalParcels = totalDelivered + totalCancelled;
         }
 
+        var ratioRates = summaryRows.Where(r => r.SuccessRate.HasValue).Select(r => r.SuccessRate!.Value).ToList();
         var effectiveTotal = totalParcels + storeHistory.DeliveredCount + storeHistory.CancelledCount;
         var effectiveDelivered = totalDelivered + storeHistory.DeliveredCount;
 
         decimal? overallRate = totalParcels > 0
             ? Math.Round(totalDelivered * 100m / totalParcels, 1)
-            : (effectiveTotal > 0 ? Math.Round(effectiveDelivered * 100m / effectiveTotal, 1) : null);
+            : (ratioRates.Count > 0
+                ? Math.Round(ratioRates.Average(), 1)
+                : (effectiveTotal > 0 ? Math.Round(effectiveDelivered * 100m / effectiveTotal, 1) : null));
 
         var (riskLevel, badgeClass, recommendation) = EvaluateRisk(
             configuredExternalProviders,
@@ -240,11 +248,19 @@ public sealed partial class CourierFraudCheckService(
     {
         var hasHighRiskRating = externalStats.Any(s =>
             s.Status == "ok"
-            && (string.Equals(s.Rating, "high", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(s.Rating, "high_risk", StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(s.Rating, "high_risk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Rating, "high risk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Rating, "very_high_risk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Rating, "risky", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(s.Rating, "fraud", StringComparison.OrdinalIgnoreCase)));
 
-        if (externalTotal == 0 && store.OrderCount == 0)
+        var hasFraudFlag = externalStats.Any(s =>
+            s.Status == "ok"
+            && (s.DoubtfulReports || s.FraudReports > 0));
+
+        var hasRatioOnlySignals = externalStats.Any(s => s.Status == "ok" && (s.SuccessRate.HasValue || !string.IsNullOrWhiteSpace(s.Rating)));
+
+        if (externalTotal == 0 && !hasRatioOnlySignals && store.OrderCount == 0)
         {
             if (configuredExternalProviders == 0)
             {
@@ -258,7 +274,7 @@ public sealed partial class CourierFraudCheckService(
                 : ("New / No History", "badge-blue", "No courier parcel history found across connected providers. Confirm address and advance rules by phone.");
         }
 
-        if (externalTotal == 0 && store.OrderCount > 0)
+        if (externalTotal == 0 && !hasRatioOnlySignals && store.OrderCount > 0)
         {
             if (store.CancelledCount >= 2 && store.CancelledCount > store.DeliveredCount)
             {
@@ -268,34 +284,36 @@ public sealed partial class CourierFraudCheckService(
             if (store.DeliveredCount > 0)
             {
                 return ("Trusted (Store)", "badge-emerald",
-                    $"Repeat JAS International buyer ({store.DeliveredCount} delivered, {store.CancelledCount} cancelled). Direct courier APIs {(configuredExternalProviders == 0 ? "not configured" : "reported 0 parcels")}.");
+                    $"Repeat JAS International buyer ({store.DeliveredCount} delivered, {store.CancelledCount} cancelled). Direct courier APIs {(configuredExternalProviders == 0 ? "not configured" : "reported no parcel history")}.");
             }
             return ("Store History Only", "badge-blue",
                 $"{store.OrderCount} order(s) recorded in JAS Store ({store.ActiveCount} active). Connect Steadfast, Pathao, or RedX APIs for courier parcel ratios.");
         }
 
         var combinedSuccess = overallRate ?? (externalTotal > 0 ? Math.Round(externalDelivered * 100m / externalTotal, 1) : 0m);
+        var scopeSummary = externalTotal > 0 ? $"{combinedSuccess:0.#}% success across {externalTotal} parcels" : $"{combinedSuccess:0.#}% courier delivery ratio";
 
-        if (hasHighRiskRating || combinedSuccess < 60m || (externalCancelled >= 3 && combinedSuccess < 75m))
+        if (hasHighRiskRating || hasFraudFlag || combinedSuccess < 60m || (externalTotal > 0 && externalCancelled >= 3 && combinedSuccess < 75m))
         {
+            var fraudNote = hasFraudFlag ? " Courier flagged doubtful/fraud reports." : "";
             return ("High Risk", "badge-rose",
-                $"High return/cancellation ratio ({combinedSuccess:0.#}% delivered across {externalTotal} parcels). Require advance bKash payment and confirm by phone before dispatch.");
+                $"High return/risk alert ({scopeSummary}).{fraudNote} Require advance bKash payment and confirm by phone before dispatch.");
         }
 
-        if (combinedSuccess < 82m || (externalTotal <= 2 && externalCancelled >= 1))
+        if (combinedSuccess < 82m || (externalTotal > 0 && externalTotal <= 2 && externalCancelled >= 1))
         {
             return ("Moderate Caution", "badge-amber",
-                $"Mixed delivery history ({combinedSuccess:0.#}% success, {externalCancelled} cancelled out of {externalTotal}). Verify shipping details on phone and collect advance.");
+                $"Mixed delivery history ({scopeSummary}). Verify shipping details on phone and collect advance.");
         }
 
-        if (externalTotal >= 3 && combinedSuccess >= 85m)
+        if (combinedSuccess >= 85m)
         {
             return ("Low Risk", "badge-emerald",
-                $"Strong courier delivery record ({combinedSuccess:0.#}% success across {externalTotal} parcels). Safe for standard COD/advance policy.");
+                $"Strong courier delivery record ({scopeSummary}). Safe for standard COD/advance policy.");
         }
 
         return ("Low Risk", "badge-emerald",
-            $"Positive delivery history ({combinedSuccess:0.#}% success across {externalTotal} parcels).");
+            $"Positive delivery history ({scopeSummary}).");
     }
 
     private async Task<StoreCustomerHistorySummary> LoadStoreHistoryAsync(string normalizedPhone, CancellationToken ct)
@@ -471,12 +489,18 @@ public sealed partial class CourierFraudCheckService(
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        var delivered = ReadInt(root, "delivered_count", "total_delivered", "success_parcel", "success") ?? 0;
-        var cancelled = ReadInt(root, "cancelled_count", "total_cancelled", "cancelled_parcel", "cancel") ?? 0;
-        var total = ReadInt(root, "total_parcels", "total_parcel", "total") ?? (delivered + cancelled);
+        var rawDelivered = ReadInt(root, "delivered_count", "total_delivered", "success_parcel", "success");
+        var rawCancelled = ReadInt(root, "cancelled_count", "total_cancelled", "cancelled_parcel", "cancel");
+        var rawTotal = ReadInt(root, "total_parcels", "total_parcel", "total");
+        var hasCounts = rawDelivered.HasValue || rawCancelled.HasValue || rawTotal.HasValue;
+
+        var delivered = rawDelivered ?? 0;
+        var cancelled = rawCancelled ?? 0;
+        var total = rawTotal ?? (delivered + cancelled);
+
         var deliveryRatio = ReadDecimal(root, "delivery_ratio", "success_ratio", "successRate");
         var cancelRatio = ReadDecimal(root, "cancellation_ratio", "return_ratio");
-        if (!deliveryRatio.HasValue && cancelRatio.HasValue && total > 0)
+        if (!deliveryRatio.HasValue && cancelRatio.HasValue && (hasCounts ? total > 0 : true))
         {
             deliveryRatio = Math.Max(0m, 100m - cancelRatio.Value);
         }
@@ -484,10 +508,33 @@ public sealed partial class CourierFraudCheckService(
         {
             deliveryRatio = Math.Round(delivered * 100m / total, 1);
         }
+        if (!cancelRatio.HasValue && deliveryRatio.HasValue)
+        {
+            cancelRatio = Math.Max(0m, Math.Round(100m - deliveryRatio.Value, 1));
+        }
 
-        var band = ReadString(root, "volume_band", "status");
-        var status = total > 0 || deliveryRatio.HasValue ? "ok" : "no_data";
-        return new("steadfast", "Steadfast Courier", "Direct API", status, total, delivered, cancelled, deliveryRatio, band);
+        var band = ReadString(root, "volume_band", "level");
+        var volumeRange = ReadString(root, "volume_range");
+        var totalReports = ReadInt(root, "total_reports") ?? 0;
+        var doubtful = root.TryGetProperty("doubtful_reports", out var doubtProp) && doubtProp.ValueKind == JsonValueKind.True;
+        var status = (hasCounts && total > 0) || deliveryRatio.HasValue || !string.IsNullOrWhiteSpace(band) ? "ok" : "no_data";
+
+        return new(
+            ProviderKey: "steadfast",
+            ProviderName: "Steadfast Courier",
+            SourceLabel: "Direct API",
+            Status: status,
+            TotalParcels: total,
+            DeliveredParcels: delivered,
+            CancelledParcels: cancelled,
+            SuccessRate: deliveryRatio,
+            Rating: band,
+            ErrorMessage: null,
+            HasCounts: hasCounts,
+            CancellationRatio: cancelRatio,
+            VolumeRange: volumeRange,
+            FraudReports: totalReports,
+            DoubtfulReports: doubtful);
     }
 
     public static CourierProviderStat ParsePathaoSuccess(string json)

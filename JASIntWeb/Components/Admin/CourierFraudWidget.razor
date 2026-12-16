@@ -61,10 +61,17 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="badge @report.RiskBadgeClass font-bold text-[11px]">@report.RiskLevel</span>
                 <span class="text-[11px] text-slate-500">
-                    @if (report.TotalParcels > 0 && report.OverallSuccessRate.HasValue)
+                    @if (report.OverallSuccessRate.HasValue)
                     {
                         <strong class="text-slate-900 font-bold">@report.OverallSuccessRate.Value.ToString("0.#")% success</strong>
-                        <span>(@report.TotalDelivered/@report.TotalParcels parcels)</span>
+                        @if (report.TotalParcels > 0)
+                        {
+                            <span>(@report.TotalDelivered/@report.TotalParcels parcels)</span>
+                        }
+                        else
+                        {
+                            <span>(courier ratio)</span>
+                        }
                     }
                     @if (report.FromCache)
                     {
@@ -73,7 +80,7 @@
                 </span>
             </div>
 
-            @if (report.TotalParcels > 0 && report.OverallSuccessRate.HasValue)
+            @if (report.OverallSuccessRate.HasValue)
             {
                 var pct = (int)Math.Clamp(Math.Round(report.OverallSuccessRate.Value), 0, 100);
                 <div class="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
@@ -132,14 +139,33 @@
                                 <span class="font-mono font-bold @(c.SuccessRate >= 82m ? "text-emerald-700" : c.SuccessRate >= 60m ? "text-amber-700" : "text-rose-700")">
                                     @(c.SuccessRate.HasValue ? $"{c.SuccessRate.Value:0.#}% success" : (c.Rating ?? "Verified"))
                                 </span>
-                                <span class="text-[11px] text-slate-500">
-                                    @c.DeliveredParcels delivered · @c.CancelledParcels returned
-                                </span>
+                                @if (c.HasCounts && (c.DeliveredParcels > 0 || c.CancelledParcels > 0 || c.TotalParcels > 0))
+                                {
+                                    <span class="text-[11px] text-slate-500">
+                                        @c.DeliveredParcels delivered · @c.CancelledParcels returned
+                                    </span>
+                                }
+                                else if (c.CancellationRatio.HasValue)
+                                {
+                                    <span class="text-[11px] text-slate-500">
+                                        @c.CancellationRatio.Value.ToString("0.#")% return ratio (exact counts hidden by courier)
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-[11px] text-slate-500">Exact parcel counts not provided by courier</span>
+                                }
                             </div>
-                            @if (!string.IsNullOrWhiteSpace(c.Rating))
-                            {
-                                <span class="inline-block text-[10px] font-semibold text-slate-500">Signal: @c.Rating</span>
-                            }
+                            <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+                                @if (!string.IsNullOrWhiteSpace(c.Rating))
+                                {
+                                    <span class="font-semibold">Volume: @c.Rating@(!string.IsNullOrWhiteSpace(c.VolumeRange) ? $" ({c.VolumeRange})" : "")</span>
+                                }
+                                @if (c.DoubtfulReports || c.FraudReports > 0)
+                                {
+                                    <span class="rounded bg-rose-100 px-1.5 py-0.5 font-bold text-rose-700">⚠ @c.FraudReports report(s)</span>
+                                }
+                            </div>
                         }
                         else if (c.Status == "error")
                         {
