@@ -84,6 +84,25 @@ public class MetaOrderLifecycleTests
     }
 
     [Test]
+    public async Task Purchase_UsesCustomerSnapshotAndOmitsMismatchedClick()
+    {
+        var queue = new MetaCapiQueue();
+        var order = CreateOrder(OrderStatus.Processing);
+        order.Fbclid = "CaseSensitiveClickId";
+        order.Fbc = "fb.1.1796400451596.casesensitiveclickid";
+        order.Fbp = null;
+        order.TrackingVisitorId = "vid_original_customer";
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Headers.Cookie = "_fbc=fb.1.1796400451596.AdminClick; _fbp=fb.1.1796400451596.987654321";
+
+        await (await CreateService(queue).EnqueuePurchaseEventAsync(order, httpContext: context)).Should().BeTrue();
+        var purchase = (await Drain(queue)).Single().UserData;
+        await purchase.Fbc.Should().BeNull();
+        await purchase.Fbp.Should().BeNull();
+        await purchase.ExternalId.Should().BeEqualTo("vid_original_customer");
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task Delivery_NeverQueuesAnotherPurchase(bool sent)

@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.Extensions.Caching.Hybrid;
+using JASIntWeb.Services.Diagnostics;
 
 namespace JASIntWeb.Services;
 
@@ -73,14 +73,11 @@ internal static class ServiceCollectionExtensions
 
     private static void AddCaching(WebApplicationBuilder builder)
     {
-        builder.Services.AddHybridCache(options =>
-        {
-            options.DefaultEntryOptions = new HybridCacheEntryOptions
-            {
-                Expiration = TimeSpan.FromMinutes(30),
-                LocalCacheExpiration = TimeSpan.FromMinutes(30)
-            };
-        });
+        builder.Services.AddMemoryCache();
+        builder.Services.AddSingleton(MemoryBudget.Detect(builder.Configuration));
+        builder.Services.AddSingleton<StoreHybridCache>();
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<StoreHybridCache>().Cache);
+        builder.Services.AddHostedService<MemoryMonitor>();
 
         builder.Services.AddOutputCache(options =>
         {

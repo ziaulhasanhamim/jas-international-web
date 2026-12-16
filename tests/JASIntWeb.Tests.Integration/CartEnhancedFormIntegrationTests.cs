@@ -670,6 +670,7 @@ public class CartEnhancedFormIntegrationTests : JasIntegrationTestBase
             City = "Khulna",
             PaymentMethod = "COD",
             Fbclid = "IwTestOrderFbclid789",
+            Fbc = "fb.1.1796322017319.IwTestOrderFbclid789",
             Fbp = "fb.1.1796322017319.99887766"
         };
 
@@ -688,7 +689,7 @@ public class CartEnhancedFormIntegrationTests : JasIntegrationTestBase
         await savedOrder.Fbclid.Should().BeEqualTo("IwTestOrderFbclid789");
         await savedOrder.Fbp.Should().BeEqualTo("fb.1.1796322017319.99887766");
         await savedOrder.Fbc.Should().NotBeNull();
-        await savedOrder.Fbc!.Should().EndWith(".IwTestOrderFbclid789");
+        await savedOrder.Fbc.Should().BeEqualTo("fb.1.1796322017319.IwTestOrderFbclid789");
         await savedOrder.UtmSource.Should().BeEqualTo("meta_ads");
         await savedOrder.UtmMedium.Should().BeEqualTo("paid_social");
     }

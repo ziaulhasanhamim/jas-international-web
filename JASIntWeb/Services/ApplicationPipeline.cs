@@ -22,6 +22,7 @@ internal static class ApplicationPipeline
         app.UseMiddleware<ApiExceptionMiddleware>();
         app.UseHttpsRedirection();
         app.UseRateLimiter();
+        app.Use(Diagnostics.MemoryMonitor.TrackProducts);
         app.UseAuthentication();
         app.UseAuthorization();
         app.Use(OrderAccess.ProtectAsync);

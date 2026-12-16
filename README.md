@@ -120,6 +120,22 @@ Data-protection keys persist in PostgreSQL by default; `Hosting:DataProtectionPa
 
 ---
 
+## Memory monitoring and HybridCache
+
+Each process sizes HybridCache at startup using the smaller of a percentage of available memory and a fixed ceiling. The defaults give a 512 MiB instance 25.6 MiB, a 2 GiB instance 102.4 MiB, and an 8 GiB instance 256 MiB. The cache grows on demand. Change these environment variables in Render and restart the service to apply them.
+
+| Environment variable | Default | Meaning |
+| --- | ---: | --- |
+| `HybridCache__MemoryPercent` | 5 | Percentage of available memory, from 1 to 50 |
+| `HybridCache__MaxMiB` | 256 | Maximum per-process HybridCache budget in MiB, minimum 1 |
+| `MemoryMonitor__SampleSeconds` | 10 | Seconds between pressure checks, from 1 to 3600 |
+| `MemoryMonitor__LogSeconds` | 60 | Normal log interval, rounded up to the next sample, from 1 to 86400 |
+| `MemoryMonitor__WarningPercent` | 80 | Usage percentage that triggers a warning on each sample, from 1 to 100 |
+
+The app prefers the Linux cgroup memory limit and current usage. When the limit is unavailable, it uses the .NET GC's available-memory estimate. When usage is unavailable, it samples process working set. The cache charges serialized bytes plus key length and an estimated 512 bytes of overhead per entry. This budget covers HybridCache entries only. Other caches, request state, pooled buffers and native allocations also contribute to process memory.
+
+In Render application logs, search for `Memory sample`, `Memory pressure` or `Memory recovered`. Compare cache size and entry count with managed heap, GC committed memory, working set and active product requests. Container usage can include filesystem cache. Hits, misses, product requests and generation 2 collections are cumulative since process startup. Set `Logging__LogLevel__JASIntWeb.Services.Diagnostics.MemoryMonitor` to `Information` if a stricter global log level hides normal samples.
+
 ## Search and marketing
 
 The public site uses `https://www.jasinternational.com.bd` as its canonical origin. Search engines get the sitemap index at `/sitemap.xml`, plus page metadata and JSON-LD for products, breadcrumbs, the store, and FAQs. Cart, checkout, account, and admin pages are outside the public catalog.

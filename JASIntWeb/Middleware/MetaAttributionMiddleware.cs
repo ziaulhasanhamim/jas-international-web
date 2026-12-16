@@ -95,12 +95,26 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
 
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
+        // Try reading from stored attribution cookie
+        MetaAttributionDto? stored = null;
+        if (request.Cookies.TryGetValue(AttributionCookieName, out var storedJson) && !string.IsNullOrWhiteSpace(storedJson))
+        {
+            try
+            {
+                stored = JsonSerializer.Deserialize<MetaAttributionDto>(storedJson, CookieJsonOptions);
+            }
+            catch
+            {
+                stored = null;
+            }
+        }
+
         // Preserve the first observed timestamp for the same opaque click ID.
         var existingFbc = request.Cookies[FbcCookieName];
-        var fbclid = MetaClickId.Validate(query["fbclid"].FirstOrDefault());
-        var fbc = MetaClickId.Resolve(existingFbc, fbclid);
-        fbclid = MetaClickId.Extract(fbc);
-        if (fbc is not null && fbc != existingFbc)
+        var previousFbc = MetaClickId.ValidateFbc(existingFbc) ?? MetaClickId.ValidatePair(stored?.Fbc, stored?.Fbclid);
+        var fbc = MetaClickId.ResolveLanding(previousFbc, query);
+        var fbclid = MetaClickId.Extract(fbc);
+        if (query.ContainsKey("fbclid") && fbc is not null && fbc != existingFbc)
         {
             response.Cookies.Append(FbcCookieName, fbc, new CookieOptions
             {
@@ -111,7 +125,7 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
                 Secure = request.IsHttps
             });
         }
-        else if (existingFbc is not null && fbc is null)
+        else if (existingFbc is not null && MetaClickId.ValidateFbc(existingFbc) is null)
         {
             response.Cookies.Delete(FbcCookieName, new CookieOptions { Path = "/" });
         }
@@ -188,20 +202,6 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
             }
         }
 
-        // Try reading from stored attribution cookie
-        MetaAttributionDto? stored = null;
-        if (request.Cookies.TryGetValue(AttributionCookieName, out var storedJson) && !string.IsNullOrWhiteSpace(storedJson))
-        {
-            try
-            {
-                stored = JsonSerializer.Deserialize<MetaAttributionDto>(storedJson, CookieJsonOptions);
-            }
-            catch
-            {
-                stored = null;
-            }
-        }
-
         MetaAttributionDto attribution;
 
         var storedClick = MetaClickId.Extract(stored?.Fbc) ?? MetaClickId.Validate(stored?.Fbclid);
@@ -255,9 +255,9 @@ public sealed class MetaAttributionMiddleware(RequestDelegate next)
         else
         {
             attribution = new MetaAttributionDto(
-                Fbclid: fbclid ?? MetaClickId.Extract(stored?.Fbc) ?? MetaClickId.Validate(stored?.Fbclid),
+                Fbclid: fbclid,
                 Fbp: fbp ?? stored?.Fbp,
-                Fbc: fbc ?? MetaClickId.ValidateFbc(stored?.Fbc),
+                Fbc: fbc,
                 UtmSource: stored?.UtmSource,
                 UtmMedium: stored?.UtmMedium,
                 UtmCampaign: stored?.UtmCampaign,

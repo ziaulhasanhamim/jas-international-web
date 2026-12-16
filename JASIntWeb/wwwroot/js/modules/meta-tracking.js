@@ -3,7 +3,7 @@
 
 // Keep raw click IDs unchanged. Preview placeholders are not Meta click IDs.
 export function validateFbclid(value) {
-    if (typeof value !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(value)) return null;
+    if (typeof value !== 'string' || value.length === 0 || /[^A-Za-z0-9_.-]/.test(value)) return null;
     if (/^(fbclid|test|demo|fake|sample|undefined|null)$/i.test(value) || /^TEST[_-]FBCLID/i.test(value)) return null;
     return value;
 }
@@ -11,11 +11,25 @@ export function validateFbclid(value) {
 export function validateFbc(value) {
     if (typeof value !== 'string') return null;
     const match = /^fb\.[0-9]+\.[0-9]{13}\.(.+)$/.exec(value);
-    return match && validateFbclid(match[1]) ? value : null;
+    return match?.[0] === value && validateFbclid(match[1]) ? value : null;
 }
 
 export function extractFbclid(value) {
     return validateFbc(value)?.split('.').slice(3).join('.') ?? null;
+}
+
+function storedFbc(stored) {
+    const fbc = validateFbc(readAttrField(stored, 'fbc', 'Fbc'));
+    const click = readAttrField(stored, 'fbclid', 'Fbclid');
+    return click == null || extractFbclid(fbc) === click ? fbc : null;
+}
+
+function landingFbc(previous, params, now) {
+    if (!params.has('fbclid')) return validateFbc(previous);
+    const clicks = params.getAll('fbclid');
+    return clicks.length === 1 && validateFbclid(clicks[0])
+        ? resolveFbc(previous, clicks[0], now)
+        : null;
 }
 
 export function resolveFbc(existingFbc, fbclid, observedAt = Date.now()) {
@@ -216,13 +230,13 @@ export function initAttribution() {
         const urlParams = new URLSearchParams(window.location.search);
         const now = Date.now();
         const stored = readStoredAttribution();
-        const storedClick = extractFbclid(readAttrField(stored, 'fbc', 'Fbc'))
-            ?? validateFbclid(readAttrField(stored, 'fbclid', 'Fbclid'));
-
-        const fbclid = validateFbclid(urlParams.get('fbclid'));
+        const previousStored = storedFbc(stored);
+        const storedClick = extractFbclid(previousStored);
         const existingFbc = getCookie('_fbc');
-        const fbc = resolveFbc(existingFbc, fbclid, now);
-        if (fbc !== existingFbc) setCookie('_fbc', fbc ?? '', fbc ? 90 : -1);
+        const fbc = landingFbc(validateFbc(existingFbc) ?? previousStored, urlParams, now);
+        const fbclid = extractFbclid(fbc);
+        if (urlParams.has('fbclid') && fbc && fbc !== existingFbc) setCookie('_fbc', fbc, 90);
+        else if (existingFbc && !validateFbc(existingFbc)) setCookie('_fbc', '', -1);
         try {
             if (extractFbclid(fbc)) localStorage.setItem('jas_fbclid', extractFbclid(fbc));
             else localStorage.removeItem('jas_fbclid');
@@ -354,9 +368,10 @@ export function getAttribution() {
     const stored = readStoredAttribution();
 
     // A valid first-party cookie takes precedence over stale stored attribution.
-    const fbc = validateFbc(getCookie('_fbc')) ?? validateFbc(readAttrField(stored, 'fbc', 'Fbc'));
+    const previous = validateFbc(getCookie('_fbc')) ?? storedFbc(stored);
+    const fbc = landingFbc(previous, new URLSearchParams(window.location.search));
     const fbp = getCookie('_fbp') ?? readAttrField(stored, 'fbp', 'Fbp');
-    const fbclid = extractFbclid(fbc) ?? validateFbclid(readAttrField(stored, 'fbclid', 'Fbclid'));
+    const fbclid = extractFbclid(fbc);
 
     const utmSource = readAttrField(stored, 'utmSource', 'UtmSource') ?? (fbclid ? 'meta_ads' : null);
     const utmMedium = readAttrField(stored, 'utmMedium', 'UtmMedium') ?? (fbclid ? 'paid_social' : null);

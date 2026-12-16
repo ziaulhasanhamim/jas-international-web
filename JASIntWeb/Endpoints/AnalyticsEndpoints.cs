@@ -5,6 +5,7 @@ using System.Text.Json;
 using JASIntWeb.Persistence.Entities;
 using JASIntWeb.Services;
 using JASIntWeb.Services.Analytics;
+using JASIntWeb.Services.Meta;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -140,7 +141,7 @@ public static class AnalyticsEndpoints
                 UtmSource = string.IsNullOrWhiteSpace(payload.UtmSource) ? null : payload.UtmSource.Trim()[..Math.Min(200, payload.UtmSource.Trim().Length)],
                 UtmMedium = string.IsNullOrWhiteSpace(payload.UtmMedium) ? null : payload.UtmMedium.Trim()[..Math.Min(200, payload.UtmMedium.Trim().Length)],
                 UtmCampaign = string.IsNullOrWhiteSpace(payload.UtmCampaign) ? null : payload.UtmCampaign.Trim()[..Math.Min(200, payload.UtmCampaign.Trim().Length)],
-                Fbclid = string.IsNullOrWhiteSpace(payload.Fbclid) ? null : payload.Fbclid.Trim()[..Math.Min(500, payload.Fbclid.Trim().Length)],
+                Fbclid = payload.Fbclid is { Length: <= 500 } ? MetaClickId.Validate(payload.Fbclid) : null,
                 DurationSeconds = Math.Clamp(payload.Duration, 0, 86400),
                 Timestamp = DateTimeOffset.UtcNow,
                 IsBounce = true

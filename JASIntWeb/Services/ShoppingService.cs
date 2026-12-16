@@ -652,17 +652,17 @@ public sealed class ShoppingService(
         // Extract Meta Ads and marketing attribution
         var httpContext = httpContextAccessor?.HttpContext;
         var attr = httpContext?.Items[MetaAttributionMiddleware.AttributionItemKey] as MetaAttributionDto;
-        var (ctxFbp, ctxFbc, ctxFbclid) = MetaConversionsApiService.ResolveAttributionIdentifiers(httpContext);
+        var (ctxFbp, ctxFbc, _) = MetaConversionsApiService.ResolveAttributionIdentifiers(httpContext);
         var clientIp = (httpContext?.Items[MetaAttributionMiddleware.ClientIpItemKey] as string)
             ?? (httpContext != null ? MetaConversionsApiService.ResolveClientIp(httpContext) : null);
         var clientUserAgent = (httpContext?.Items[MetaAttributionMiddleware.ClientUserAgentItemKey] as string)
             ?? httpContext?.Request.Headers.UserAgent.ToString();
 
-        var fbp = !string.IsNullOrWhiteSpace(request.Fbp) ? request.Fbp.Trim() : (attr?.Fbp ?? ctxFbp);
-        var fbc = MetaClickId.ValidateFbc(request.Fbc) ?? MetaClickId.ValidateFbc(attr?.Fbc) ?? ctxFbc;
-        var fbclid = MetaClickId.Extract(fbc) ?? MetaClickId.Validate(request.Fbclid) ?? MetaClickId.Validate(attr?.Fbclid) ?? ctxFbclid;
-        fbclid ??= MetaConversionsApiService.ExtractFbclidFromFbc(fbc);
-        fbc = MetaClickId.Resolve(fbc, fbclid);
+        var fbp = ctxFbp ?? request.Fbp?.Trim();
+        var fbc = ctxFbc;
+        if (httpContext?.Request.Query.ContainsKey("fbclid") != true)
+            fbc ??= MetaClickId.ValidatePair(request.Fbc, request.Fbclid);
+        var fbclid = MetaClickId.Extract(fbc);
 
         var utmSource = !string.IsNullOrWhiteSpace(request.UtmSource) ? request.UtmSource.Trim() : attr?.UtmSource;
         var utmMedium = !string.IsNullOrWhiteSpace(request.UtmMedium) ? request.UtmMedium.Trim() : attr?.UtmMedium;

@@ -358,6 +358,36 @@ public sealed class CatalogService(
         return query.Where(p => ids.Contains(p.CategoryId));
     }
 
+    public async Task<List<ProductSummaryDto>> RelatedProductsAsync(
+        string category, int productId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var products = await InCategoryAsync(VisibleProducts(db), category);
+        var latest = products.Where(p => p.Id != productId)
+            .OrderByDescending(p => p.CreatedAt)
+            .ThenBy(p => p.Id)
+            .Take(4);
+
+        // The related-products card only displays an image, name and price.
+        // Read both prices and the campaign variant ID from the same live variant row.
+        var cards = await (
+            from product in latest
+            let variantId = product.ProductVariants.Where(v => v.IsActive && !v.IsDeleted)
+                .OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id)
+                .Select(v => v.Id).First()
+            join variant in db.ProductVariants on variantId equals variant.Id
+            orderby product.CreatedAt descending, product.Id
+            select new ProductSummaryDto(product.Id, product.Name, product.Slug,
+                variant.SellingPrice, product.Category!.Name, product.MainImageUrl, variant.Id, 0,
+                null, null, variant.CompareAtPrice, 0m, 0, false, false, false))
+            .TagWith("Storefront related products")
+            .ToListAsync(cancellationToken);
+
+        return campaignPricing is null
+            ? cards
+            : await campaignPricing.ApplyCampaignPricingAsync(cards, cancellationToken);
+    }
+
     // Homepage sections don't need COUNT queries. Prices and stock remain live, never cached.
     public async Task<List<ProductSummaryDto>> LatestAsync(string? category, int take = 4, int? excludeProductId = null, bool applyCampaignPricing = true)
     {

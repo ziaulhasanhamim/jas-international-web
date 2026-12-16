@@ -756,12 +756,13 @@ else
                 ?? product.Images.FirstOrDefault()
                 ?? product.MainImage);
 
-        relatedProducts = await Catalog.LatestAsync(product.CategorySlug, 4, product.Id);
+        var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+        relatedProducts = await Catalog.RelatedProductsAsync(product.CategorySlug, product.Id, cancellationToken);
 
         if (QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query).ContainsKey("review"))
             reviewSuccessMessage = "Thank you! Your review has been submitted and is awaiting moderation.";
 
-        await LoadReviewsAsync();
+        await LoadReviewsAsync(cancellationToken);
     }
 
     private Task HandleBuyNowAsync() => ExecuteBuyNowAsync(BuyNowVariantId ?? selected?.Id, BuyNowQuantity ?? 1);
@@ -786,13 +787,13 @@ else
         }
     }
 
-    private async Task LoadReviewsAsync()
+    private async Task LoadReviewsAsync(CancellationToken cancellationToken)
     {
         if (product is null) return;
-        await using var db = await DbFactory.CreateDbContextAsync();
+        await using var db = await DbFactory.CreateDbContextAsync(cancellationToken);
         reviews = await db.ProductReviews.AsNoTracking()
             .Where(r => r.ProductId == product.Id && r.IsApproved)
             .OrderByDescending(r => r.CreatedAt)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 }

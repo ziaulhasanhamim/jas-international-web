@@ -140,4 +140,29 @@ public class MetaClickIdTests
         await fbclid.Should().BeEqualTo(Click);
         await MetaClickId.Extract(fbc).Should().BeEqualTo(Click);
     }
+
+    [Test]
+    [Arguments("?fbclid=fbclid")]
+    [Arguments("?fbclid=OriginalClick&fbclid=DifferentClick")]
+    public async Task InvalidOrDuplicateLandingDoesNotSendAnEarlierClick(string query)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString(query);
+        context.Request.Headers.Cookie = "_fbc=" + Fbc;
+        await new MetaAttributionMiddleware(_ => Task.CompletedTask).InvokeAsync(context);
+
+        var data = MetaConversionsApiService.ExtractUserDataInternal(context);
+        await data.Fbc.Should().BeNull();
+        await context.Response.Headers.SetCookie.Any(cookie => cookie!.StartsWith("_fbc=")).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task LegacyRawClickWithoutItsTimestampIsNotSent()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Cookie = "jas_attribution=" +
+            Uri.EscapeDataString(System.Text.Json.JsonSerializer.Serialize(new { fbclid = Click }));
+        var data = MetaConversionsApiService.ExtractUserDataInternal(context);
+        await data.Fbc.Should().BeNull();
+    }
 }

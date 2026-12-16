@@ -31,6 +31,23 @@ public static class MetaClickId
 
     public static string? Extract(string? fbc) => ValidateFbc(fbc)?.Split('.', 4)[3];
 
+    // On a landing URL, an invalid or ambiguous click must not be attributed to an earlier ad.
+    public static string? ResolveLanding(string? existingFbc, IQueryCollection query)
+    {
+        if (!query.TryGetValue("fbclid", out var values))
+            return ValidateFbc(existingFbc);
+
+        return values.Count == 1 && Validate(values[0]) is { } click
+            ? Resolve(existingFbc, click)
+            : null;
+    }
+
+    public static string? ValidatePair(string? fbc, string? fbclid)
+    {
+        var valid = ValidateFbc(fbc);
+        return fbclid is null || Extract(valid) == fbclid ? valid : null;
+    }
+
     public static string? Build(string? fbclid, DateTimeOffset? observedAt = null) =>
         Validate(fbclid) is { } valid ? $"fb.1.{(observedAt ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds()}.{valid}" : null;
 

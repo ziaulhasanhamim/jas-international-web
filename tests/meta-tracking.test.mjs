@@ -77,8 +77,9 @@ test('preview query does not overwrite genuine cookie or inherit stale stored ID
     storage.set('jas_attribution', JSON.stringify({ fbclid: 'OldClick', fbc: 'fb.1.1796400451596.OldClick' }));
     location.search = '?fbclid=fbclid';
     initAttribution();
-    assert.equal(getAttribution().fbc, fbc);
-    assert.equal(getAttribution().fbclid, click);
+    assert.equal(cookies.get('_fbc'), fbc);
+    assert.equal(getAttribution().fbc, null);
+    assert.equal(getAttribution().fbclid, null);
 });
 
 test('loader exposes standard Meta aliases and only initializes once', () => {
@@ -122,4 +123,14 @@ test('a different click without tags does not inherit the previous campaign', ()
     assert.equal(attr.utmCampaign, null);
     assert.equal(attr.utmContent, null);
     assert.equal(attr.utmTerm, null);
+});
+
+test('duplicate landing IDs and mismatched stored pairs are omitted', () => {
+    storage.set('jas_attribution', JSON.stringify({ fbc, fbclid: click.toLowerCase() }));
+    assert.equal(getAttribution().fbc, null);
+    cookies.set('_fbc', fbc);
+    location.search = `?fbclid=${click}&fbclid=DifferentClick`;
+    initAttribution();
+    assert.equal(cookies.get('_fbc'), fbc);
+    assert.equal(getAttribution().fbc, null);
 });
