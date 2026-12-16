@@ -110,4 +110,15 @@ public class ProductEditorTests
         await state.Dirty.Should().BeTrue();
         await state.Draft.Variants[0].ImageUrl.Should().BeEqualTo("/uploads/cover.webp");
     }
+
+    [Test]
+    public async Task InferColorHex_ResolvesBlackWhiteAndVariantColorsAccurately()
+    {
+        await ProductEditorRules.InferColorHex("Black").Should().BeEqualTo("#000000");
+        await ProductEditorRules.InferColorHex("Midnight Black").Should().BeEqualTo("#000000");
+        await ProductEditorRules.InferColorHex("White").Should().BeEqualTo("#FFFFFF");
+        await ProductEditorRules.InferColorHex("Scarlet Red").Should().BeEqualTo("#DC2626");
+        await ProductEditorRules.InferColorHex("Blue").Should().BeEqualTo("#2563EB");
+        await ProductEditorRules.InferColorHex("Limited Edition").Should().BeNull();
+    }
 }

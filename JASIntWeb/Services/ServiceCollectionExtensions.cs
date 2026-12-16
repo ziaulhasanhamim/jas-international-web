@@ -267,6 +267,11 @@ internal static class ServiceCollectionExtensions
         builder.Services.AddScoped<EmailVerificationService>();
         builder.Services.AddScoped<AccountRegistrationService>();
         builder.Services.AddSingleton<CourierLogisticsService>();
+        builder.Services.AddHttpClient<CourierFraudCheckService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(12);
+        });
+        builder.Services.AddScoped<CourierFraudCheckService>();
         builder.Services.AddSingleton<IImageOptimizerService, ImageOptimizerService>();
         builder.Services.AddSingleton(S3StorageOptions.Read(builder.Configuration));
         builder.Services.AddSingleton<Amazon.S3.IAmazonS3>(services => services.GetRequiredService<S3StorageOptions>().CreateClient());

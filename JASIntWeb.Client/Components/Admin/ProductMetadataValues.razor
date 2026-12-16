@@ -12,8 +12,28 @@
         }
         else if (field.Kind == ValueFieldKind.HexColor)
         {
-            <span class="editor-color-input"><input type="color" aria-label="@($"{field.Label} picker")" value="@(IsColor(value) ? value : "#000000")" @oninput="@(e => Set(key, e.Value?.ToString() ?? ""))" />
-            <input class="shop-input" value="@value" placeholder="#RRGGBB" maxlength="7" aria-label="@($"{field.Label} hex")" @oninput="@(e => Set(key, e.Value?.ToString() ?? ""))" /></span>
+            var suggestedHex = IsColor(value) ? value : "#000000";
+            <span class="editor-color-input">
+                <input type="color"
+                       aria-label="@($"{field.Label} picker")"
+                       value="@suggestedHex"
+                       @oninput="@(e => Set(key, (e.Value?.ToString() ?? "").ToUpperInvariant()))"
+                       @onchange="@(e => Set(key, (e.Value?.ToString() ?? "").ToUpperInvariant()))" />
+                <input class="shop-input font-mono text-xs"
+                       value="@value"
+                       placeholder="#000000"
+                       maxlength="7"
+                       aria-label="@($"{field.Label} hex")"
+                       @oninput="@(e => Set(key, (e.Value?.ToString() ?? "").Trim()))" />
+                @if (!IsColor(value))
+                {
+                    <button type="button" class="btn-secondary !py-1 !px-2 text-[11px] shrink-0 cursor-pointer" @onclick="@(() => Set(key, "#000000"))">Set #000000</button>
+                }
+                else
+                {
+                    <button type="button" class="btn-secondary !py-1 !px-2 text-[11px] shrink-0 cursor-pointer" title="Clear value" @onclick="@(() => Set(key, ""))">✕</button>
+                }
+            </span>
         }
         else
         {

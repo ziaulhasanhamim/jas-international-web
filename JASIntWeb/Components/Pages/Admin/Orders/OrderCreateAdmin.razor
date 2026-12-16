@@ -110,6 +110,11 @@ else
                     </div>
                 </div>
 
+                @if (!string.IsNullOrWhiteSpace(phoneNumber) && CourierFraudCheckService.NormalizeBangladeshPhone(phoneNumber) is not null)
+                {
+                    <CourierFraudWidget PhoneNumber="@phoneNumber" Compact="true" />
+                }
+
                 <div>
                     <label class="field-label">Email Address <span class="text-slate-400 font-normal">(Optional)</span></label>
                     <input type="email" @bind="email" placeholder="e.g. nafis.rahman@example.com" class="field" />

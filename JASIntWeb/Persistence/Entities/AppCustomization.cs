@@ -43,4 +43,14 @@ public sealed class AppCustomization
     // Email Display Customization (non-secret)
     public string? MailDisplayName { get; set; }
     public string? MailReplyToEmail { get; set; }
+
+    // Courier Fraud Checking API Settings
+    public string? BdCourierApiKey { get; set; }
+    public string? BdCourierApiUrl { get; set; }
+    public string? SteadfastApiKey { get; set; }
+    public string? SteadfastSecretKey { get; set; }
+    public string? PathaoEmail { get; set; }
+    public string? PathaoPassword { get; set; }
+    public string? PathaoAccessToken { get; set; }
+    public string? RedxAccessToken { get; set; }
 }

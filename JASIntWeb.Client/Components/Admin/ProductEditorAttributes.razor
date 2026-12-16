@@ -125,52 +125,103 @@
 
                 @if (activeOptions.Count > 0)
                 {
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    var extraFields = axis.Fields.Where(f => f.Key != axis.SwatchField).ToList();
+                    <div class="grid grid-cols-1 @(extraFields.Count > 0 ? "lg:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3") gap-3">
                         @foreach (var option in activeOptions)
                         {
                             var key = option.ClientId;
-                            var swatchHex = !string.IsNullOrEmpty(axis.SwatchField) && option.Metadata.TryGetValue(axis.SwatchField, out var hexVal) ? hexVal : null;
+                            var swatchHex = !string.IsNullOrEmpty(axis.SwatchField) && option.Metadata.TryGetValue(axis.SwatchField, out var hexVal) && IsColor(hexVal) ? hexVal.ToUpperInvariant() : null;
+                            var suggestedHex = ProductEditorRules.InferColorHex(option.Value) ?? "#000000";
 
-                            <div class="group flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-xs transition" @key="key">
-                                <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                                    @if (!string.IsNullOrEmpty(axis.SwatchField))
-                                    {
-                                        <div class="relative size-6 shrink-0 rounded-full border border-slate-300 shadow-2xs overflow-hidden cursor-pointer" style="@($"background-color: {swatchHex ?? "#1e293b"}")" title="Click to pick swatch color">
-                                            <input type="color" class="absolute inset-0 opacity-0 cursor-pointer size-full"
-                                                   value="@(IsColor(swatchHex) ? swatchHex : "#000000")"
-                                                   @oninput="@(e => Patch(id, a => Find(a, key).Metadata[axis.SwatchField] = e.Value?.ToString() ?? ""))" />
-                                        </div>
-                                    }
+                            <div class="group flex flex-col gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-xs transition" @key="key">
+                                <div class="flex items-center justify-between gap-2.5">
+                                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                                        @if (!string.IsNullOrEmpty(axis.SwatchField))
+                                        {
+                                            <div class="relative size-7 shrink-0 rounded-full shadow-2xs overflow-hidden cursor-pointer @(swatchHex is not null ? "border border-slate-300" : "border-2 border-dashed border-amber-400 bg-white flex items-center justify-center")"
+                                                 style="@(swatchHex is not null ? $"background-color: {swatchHex}" : "")"
+                                                 title="@(swatchHex is not null ? $"Swatch {swatchHex} (click to change)" : $"Swatch not set yet (click to pick or apply {suggestedHex})")">
+                                                @if (swatchHex is null)
+                                                {
+                                                    <span class="text-[10px] font-bold text-amber-600 pointer-events-none select-none">?</span>
+                                                }
+                                                <input type="color"
+                                                       aria-label="@($"Color swatch for {option.Value}")"
+                                                       class="absolute inset-0 opacity-0 cursor-pointer size-full"
+                                                       value="@(swatchHex ?? suggestedHex)"
+                                                       @oninput="@(e => SetOptionMetadata(id, key, axis.SwatchField, (e.Value?.ToString() ?? "").ToUpperInvariant()))"
+                                                       @onchange="@(e => SetOptionMetadata(id, key, axis.SwatchField, (e.Value?.ToString() ?? "").ToUpperInvariant()))" />
+                                            </div>
+                                        }
 
-                                    <input class="field !py-1 text-xs font-semibold text-slate-800 bg-transparent border-transparent hover:border-slate-200 focus:bg-white focus:border-blue-500 transition min-w-0 flex-1"
-                                           value="@option.Value"
-                                           maxlength="200"
-                                           placeholder="Value name..."
-                                           @oninput="@(e => Patch(id, a => Find(a, key).Value = e.Value?.ToString() ?? ""))" />
+                                        <input class="field !py-1 text-xs font-semibold text-slate-800 bg-transparent border-transparent hover:border-slate-200 focus:bg-white focus:border-blue-500 transition min-w-0 flex-1"
+                                               value="@option.Value"
+                                               maxlength="200"
+                                               placeholder="Value name..."
+                                               @oninput="@(e => Patch(id, a => Find(a, key).Value = e.Value?.ToString() ?? ""))" />
+                                    </div>
+
+                                    <!-- Action Buttons: Delete / Move -->
+                                    <div class="flex items-center gap-1 shrink-0">
+                                        <button type="button"
+                                                class="size-6 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center text-[10px] transition cursor-pointer"
+                                                title="Move left"
+                                                @onclick="@(() => MoveValue(id, key, -1))">
+                                            ←
+                                        </button>
+                                        <button type="button"
+                                                class="size-6 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center text-[10px] transition cursor-pointer"
+                                                title="Move right"
+                                                @onclick="@(() => MoveValue(id, key, 1))">
+                                            →
+                                        </button>
+                                        <!-- Dedicated Deletion Button -->
+                                        <button type="button"
+                                                class="size-6 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                                                title="Delete value"
+                                                @onclick="@(() => DeleteOption(id, key))">
+                                            ✕
+                                        </button>
+                                    </div>
                                 </div>
 
-                                <!-- Action Buttons: Delete / Move -->
-                                <div class="flex items-center gap-1 shrink-0">
-                                    <button type="button"
-                                            class="size-6 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center text-[10px] transition cursor-pointer"
-                                            title="Move left"
-                                            @onclick="@(() => MoveValue(id, key, -1))">
-                                        ←
-                                    </button>
-                                    <button type="button"
-                                            class="size-6 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center text-[10px] transition cursor-pointer"
-                                            title="Move right"
-                                            @onclick="@(() => MoveValue(id, key, 1))">
-                                        →
-                                    </button>
-                                    <!-- Dedicated Deletion Button -->
-                                    <button type="button"
-                                            class="size-6 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center text-xs font-bold transition cursor-pointer"
-                                            title="Delete value"
-                                            @onclick="@(() => DeleteOption(id, key))">
-                                        ✕
-                                    </button>
-                                </div>
+                                @if (!string.IsNullOrEmpty(axis.SwatchField))
+                                {
+                                    <div class="flex flex-wrap items-center gap-1.5 pl-9 text-[11px]">
+                                        <input class="w-24 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-slate-700 focus:border-blue-500 focus:outline-none"
+                                               value="@(swatchHex ?? "")"
+                                               maxlength="7"
+                                               placeholder="@suggestedHex"
+                                               aria-label="@($"Hex code for {option.Value}")"
+                                               @onchange="@(e => SetOptionMetadata(id, key, axis.SwatchField, (e.Value?.ToString() ?? "").Trim().ToUpperInvariant()))" />
+                                        @if (swatchHex is null)
+                                        {
+                                            <button type="button"
+                                                    class="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer"
+                                                    @onclick="@(() => SetOptionMetadata(id, key, axis.SwatchField, suggestedHex))">
+                                                Set @suggestedHex
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="text-[10px] font-medium text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                    title="Clear color swatch"
+                                                    @onclick="@(() => SetOptionMetadata(id, key, axis.SwatchField, ""))">
+                                                Clear
+                                            </button>
+                                        }
+                                    </div>
+                                }
+
+                                @if (extraFields.Count > 0)
+                                {
+                                    <div class="pt-2 border-t border-slate-200/70">
+                                        <ProductMetadataValues Fields="extraFields"
+                                                               Values="option.Metadata"
+                                                               Changed="@(change => SetOptionMetadata(id, key, change.Key, change.Value))" />
+                                    </div>
+                                }
                             </div>
                         }
                     </div>
@@ -258,7 +309,9 @@
                         ⚙️ Advanced: Extra schema fields &amp; presentation
                     </summary>
                     <div class="mt-3 p-4 bg-slate-50 rounded-xl border border-slate-200/80">
-                        <ProductMetadataSchema Fields="axis.Fields" SwatchField="@axis.SwatchField" Changed="@(fields => Patch(id, a => a.Fields = fields))" SwatchChanged="@(key => Patch(id, a => a.SwatchField = key))" />
+                        <ProductMetadataSchema Fields="axis.Fields"
+                                               SwatchField="@axis.SwatchField"
+                                               SchemaChanged="@(schema => UpdateAttributeSchema(id, schema.Fields, schema.SwatchField))" />
                     </div>
                 </details>
             </div>
@@ -354,15 +407,46 @@
                 Value = text,
                 Code = ""
             };
-            if (!string.IsNullOrEmpty(axis.SwatchField))
-            {
-                option.Metadata[axis.SwatchField] = "#1e293b";
-            }
+        }
+
+        if (!string.IsNullOrEmpty(axis.SwatchField)
+            && (!option.Metadata.TryGetValue(axis.SwatchField, out var existingHex) || !IsColor(existingHex)))
+        {
+            option.Metadata[axis.SwatchField] = ProductEditorRules.InferColorHex(option.Value) ?? "#000000";
         }
 
         await Patch(id, a => a.Options.Add(option));
         newValues[id] = "";
     }
+
+    private Task SetOptionMetadata(int attributeId, Guid optionKey, string metadataKey, string value) => Patch(attributeId, a =>
+    {
+        var option = Find(a, optionKey);
+        if (string.IsNullOrEmpty(value))
+        {
+            option.Metadata.Remove(metadataKey);
+        }
+        else
+        {
+            option.Metadata[metadataKey] = value;
+        }
+    });
+
+    private Task UpdateAttributeSchema(int attributeId, List<ValueField> fields, string? swatchField) => Patch(attributeId, a =>
+    {
+        a.Fields = fields;
+        a.SwatchField = string.IsNullOrWhiteSpace(swatchField) ? null : swatchField;
+        if (!string.IsNullOrEmpty(a.SwatchField))
+        {
+            foreach (var option in a.Options.Where(o => !o.Retired))
+            {
+                if (!option.Metadata.TryGetValue(a.SwatchField, out var existing) || !IsColor(existing))
+                {
+                    option.Metadata[a.SwatchField] = ProductEditorRules.InferColorHex(option.Value) ?? "#000000";
+                }
+            }
+        }
+    });
 
     private async Task HandleKeyDown(int id, KeyboardEventArgs e)
     {

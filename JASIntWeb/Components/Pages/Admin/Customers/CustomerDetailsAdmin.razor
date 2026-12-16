@@ -145,6 +145,13 @@ else
         </div>
     </div>
 
+    @if (!string.IsNullOrWhiteSpace(customer.NormalizedPhone))
+    {
+        <div class="mb-6">
+            <CourierFraudWidget PhoneNumber="@customer.NormalizedPhone" Compact="false" />
+        </div>
+    }
+
     <!-- Inline Contact Details, Extra Notes & Tags + Log Stock Request -->
     <div class="grid gap-6 lg:grid-cols-2 mb-7 items-start">
         <section class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">

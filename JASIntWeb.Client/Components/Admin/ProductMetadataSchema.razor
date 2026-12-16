@@ -6,15 +6,15 @@
     {
         var original = field;
         <div class="editor-schema-row" @key="field.Key">
-            <label class="shop-label">Field key<input class="shop-input" value="@field.Key" maxlength="64" @onchange="@(e => Replace(original, original with { Key = e.Value?.ToString() ?? "" }))" /></label>
+            <label class="shop-label">Field key<input class="shop-input" value="@field.Key" maxlength="64" @onchange="@(e => RenameFieldKey(original, e.Value?.ToString() ?? ""))" /></label>
             <label class="shop-label">Label<input class="shop-input" value="@field.Label" maxlength="80" @oninput="@(e => Replace(original, original with { Label = e.Value?.ToString() ?? "" }))" /></label>
-            <label class="shop-label">Type<select class="shop-input" value="@field.Kind" @onchange="@(e => Replace(original, original with { Kind = Enum.Parse<ValueFieldKind>(e.Value!.ToString()!) }))">
+            <label class="shop-label">Type<select class="shop-input" value="@field.Kind" @onchange="@(e => ChangeFieldKind(original, Enum.Parse<ValueFieldKind>(e.Value!.ToString()!)))">
                 @foreach (var kind in Enum.GetValues<ValueFieldKind>()) { <option value="@kind">@kind</option> }
             </select></label>
             <button type="button" class="brand-text-action is-danger" @onclick="@(() => Remove(original))">Remove field</button>
         </div>
     }
-    <label class="shop-label">Storefront presentation<select class="shop-input" value="@(SwatchField ?? "")" @onchange="@(e => SwatchChanged.InvokeAsync(e.Value?.ToString()))"><option value="">Text labels</option>
+    <label class="shop-label">Storefront presentation<select class="shop-input" value="@(SwatchField ?? "")" @onchange="@(e => UpdateSwatch(e.Value?.ToString()))"><option value="">Text labels</option>
         @foreach (var field in Fields.Where(f => f.Kind == ValueFieldKind.HexColor)) { <option value="@field.Key">Color swatch: @field.Label</option> }
     </select></label>
 </section>
@@ -23,23 +23,69 @@
     [Parameter] public string? SwatchField { get; set; }
     [Parameter] public EventCallback<List<ValueField>> Changed { get; set; }
     [Parameter] public EventCallback<string?> SwatchChanged { get; set; }
-    private Task Replace(ValueField old, ValueField next) => Changed.InvokeAsync(Fields.Select(f => f == old ? next : f).ToList());
-    private Task Remove(ValueField field) => Changed.InvokeAsync(Fields.Where(f => f != field).ToList());
+    [Parameter] public EventCallback<(List<ValueField> Fields, string? SwatchField)> SchemaChanged { get; set; }
+
+    private async Task EmitAsync(List<ValueField> fields, string? swatch)
+    {
+        var normalizedSwatch = string.IsNullOrWhiteSpace(swatch) ? null : swatch;
+        if (SchemaChanged.HasDelegate)
+        {
+            await SchemaChanged.InvokeAsync((fields, normalizedSwatch));
+            return;
+        }
+        await Changed.InvokeAsync(fields);
+        if (normalizedSwatch != SwatchField)
+        {
+            await SwatchChanged.InvokeAsync(normalizedSwatch);
+        }
+    }
+
+    private Task Replace(ValueField old, ValueField next) =>
+        EmitAsync(Fields.Select(f => f == old ? next : f).ToList(), SwatchField);
+
+    private Task RenameFieldKey(ValueField old, string nextKey)
+    {
+        var next = old with { Key = nextKey };
+        var nextFields = Fields.Select(f => f == old ? next : f).ToList();
+        var nextSwatch = SwatchField == old.Key ? nextKey : SwatchField;
+        return EmitAsync(nextFields, nextSwatch);
+    }
+
+    private Task ChangeFieldKind(ValueField old, ValueFieldKind nextKind)
+    {
+        var next = old with { Kind = nextKind };
+        var nextFields = Fields.Select(f => f == old ? next : f).ToList();
+        var nextSwatch = SwatchField == old.Key && nextKind != ValueFieldKind.HexColor ? null : SwatchField;
+        return EmitAsync(nextFields, nextSwatch);
+    }
+
+    private Task Remove(ValueField field)
+    {
+        var nextFields = Fields.Where(f => f != field).ToList();
+        var nextSwatch = SwatchField == field.Key ? null : SwatchField;
+        return EmitAsync(nextFields, nextSwatch);
+    }
+
+    private Task UpdateSwatch(string? next) =>
+        EmitAsync(Fields, string.IsNullOrWhiteSpace(next) ? null : next);
+
     private Task Add()
     {
         var n = 1; while (Fields.Any(f => f.Key == $"field_{n}")) n++;
-        return Changed.InvokeAsync([.. Fields, new($"field_{n}", "New field", ValueFieldKind.Text)]);
+        return EmitAsync([.. Fields, new($"field_{n}", "New field", ValueFieldKind.Text)], SwatchField);
     }
+
     private async Task Color()
     {
-        var field = Fields.FirstOrDefault(f => f.Kind == ValueFieldKind.HexColor);
+        var fields = Fields.ToList();
+        var field = fields.FirstOrDefault(f => f.Kind == ValueFieldKind.HexColor);
         if (field is null)
         {
-            if (Fields.Count >= 16) return;
-            var key = Fields.Any(f => f.Key == "hex_color") ? "swatch_color" : "hex_color";
+            if (fields.Count >= 16) return;
+            var key = fields.Any(f => f.Key == "hex_color") ? "swatch_color" : "hex_color";
             field = new(key, "Swatch color", ValueFieldKind.HexColor);
-            await Changed.InvokeAsync([.. Fields, field]);
+            fields.Add(field);
         }
-        await SwatchChanged.InvokeAsync(field.Key);
+        await EmitAsync(fields, field.Key);
     }
 }

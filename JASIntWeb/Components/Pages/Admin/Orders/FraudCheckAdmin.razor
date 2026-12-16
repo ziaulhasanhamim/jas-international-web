@@ -1,0 +1,131 @@
+@page "/admin/fraud-check"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>Courier Fraud Checker · JAS Admin</PageTitle>
+
+<AdminPageHeader
+    Title="Courier Fraud &amp; COD Risk Check"
+    Eyebrow="Risk &amp; Logistics Screening"
+    Description="Screen any Bangladeshi customer mobile number against Steadfast, Pathao, RedX, BD Courier, and JAS International order history before shipping Cash on Delivery."
+    ActionHref="/admin/settings/courier-fraud"
+    ActionText="Configure Courier APIs"
+/>
+
+<div class="grid gap-6 lg:grid-cols-12 items-start">
+    <div class="lg:col-span-7 space-y-6">
+        <!-- Phone Lookup Bar -->
+        <section class="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+            <h2 class="text-sm font-bold text-slate-900">Check Customer Phone Number</h2>
+            <form method="get" action="/admin/fraud-check" @onsubmit="HandleLookupSubmit" class="flex flex-wrap gap-2.5">
+                <input type="tel"
+                       name="phone"
+                       @bind="phoneInput"
+                       placeholder="e.g. 01712345678 or +8801712345678"
+                       class="field flex-1 min-w-[220px] font-mono text-sm" />
+                <button type="submit" class="btn-primary text-xs px-5 cursor-pointer">
+                    Run Fraud Check
+                </button>
+            </form>
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(activePhone))
+        {
+            <CourierFraudWidget PhoneNumber="@activePhone" AutoCheck="true" Compact="false" />
+        }
+    </div>
+
+    <!-- Recent Open / Unverified Orders Quick-Check -->
+    <aside class="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Recent COD / Open Orders</h2>
+                <p class="text-[11px] text-slate-500">Click any number to screen delivery history instantly.</p>
+            </div>
+            <a href="/admin/orders" class="text-xs font-semibold text-blue-600 hover:underline">All Orders</a>
+        </div>
+
+        @if (recentOrders.Count == 0)
+        {
+            <p class="text-xs text-slate-500 py-4 text-center">No recent orders found.</p>
+        }
+        else
+        {
+            <div class="divide-y divide-slate-100">
+                @foreach (var row in recentOrders)
+                {
+                    <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <a href="/admin/orders/@row.Id" class="font-mono font-bold text-blue-600 hover:underline">#@row.Id</a>
+                                <strong class="text-slate-900 truncate">@row.CustomerName</strong>
+                                <span class="badge badge-slate !text-[10px]">@row.Status</span>
+                            </div>
+                            <span class="font-mono text-[11px] text-slate-500 block mt-0.5">@row.Phone · ৳@row.Total.ToString("N0")</span>
+                        </div>
+                        <button type="button"
+                                @onclick="() => SelectPhone(row.Phone)"
+                                class="btn-secondary !py-1 !px-2.5 text-[11px] font-semibold shrink-0 cursor-pointer">
+                            Check
+                        </button>
+                    </div>
+                }
+            </div>
+        }
+    </aside>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "phone")]
+    public string? QueryPhone { get; set; }
+
+    private string? phoneInput;
+    private string? activePhone;
+    private List<RecentOrderCheckRow> recentOrders = [];
+
+    private sealed record RecentOrderCheckRow(int Id, string CustomerName, string Phone, OrderStatus Status, decimal Total);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        recentOrders = await db.Orders.AsNoTracking()
+            .Where(o => o.DeliveryAddress != null && o.DeliveryAddress.PhoneNumber != "")
+            .OrderByDescending(o => o.Status == OrderStatus.Pending || o.Status == OrderStatus.Processing)
+            .ThenByDescending(o => o.CreatedAt)
+            .Take(10)
+            .Select(o => new RecentOrderCheckRow(
+                o.Id,
+                o.DeliveryAddress!.CustomerName,
+                o.DeliveryAddress.PhoneNumber,
+                o.Status,
+                o.Total))
+            .ToListAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(QueryPhone))
+        {
+            phoneInput = QueryPhone;
+            activePhone = QueryPhone;
+        }
+    }
+
+    private void HandleLookupSubmit()
+    {
+        activePhone = phoneInput?.Trim();
+        if (!string.IsNullOrWhiteSpace(activePhone))
+        {
+            Nav.NavigateTo($"/admin/fraud-check?phone={Uri.EscapeDataString(activePhone)}", replace: true);
+        }
+    }
+
+    private void SelectPhone(string phone)
+    {
+        phoneInput = phone;
+        activePhone = phone;
+        Nav.NavigateTo($"/admin/fraud-check?phone={Uri.EscapeDataString(phone)}", replace: true);
+    }
+}

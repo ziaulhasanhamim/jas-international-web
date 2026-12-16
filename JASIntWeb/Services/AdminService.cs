@@ -1721,6 +1721,16 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             db.DeliverySettings.Add(settings);
         }
 
+        var existingCustom = settings.Customization ?? new AppCustomization();
+        normalized.BdCourierApiKey = existingCustom.BdCourierApiKey;
+        normalized.BdCourierApiUrl = existingCustom.BdCourierApiUrl;
+        normalized.SteadfastApiKey = existingCustom.SteadfastApiKey;
+        normalized.SteadfastSecretKey = existingCustom.SteadfastSecretKey;
+        normalized.PathaoEmail = existingCustom.PathaoEmail;
+        normalized.PathaoPassword = existingCustom.PathaoPassword;
+        normalized.PathaoAccessToken = existingCustom.PathaoAccessToken;
+        normalized.RedxAccessToken = existingCustom.RedxAccessToken;
+
         settings.Customization = normalized;
         settings.WhatsAppNumber = normalized.WhatsAppNumber;
         settings.MessengerPageId = normalized.MessengerPageId;
@@ -1731,4 +1741,97 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         await db.SaveChangesAsync();
         await DeliverySettingsService.InvalidateCacheAsync(cache);
     }
+
+    public async Task SaveCourierFraudSettingsAsync(CourierFraudSettingsInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        static string? Clean(string? value, int maxLen = 1000)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var trimmed = value.Trim();
+            return trimmed.Length > maxLen ? trimmed[..maxLen] : trimmed;
+        }
+
+        static string? MergeSecret(string? existing, string? incoming, bool clear, int maxLen = 1500)
+        {
+            if (clear) return null;
+            var cleaned = Clean(incoming, maxLen);
+            return cleaned ?? existing;
+        }
+
+        var bdUrl = Clean(input.BdCourierApiUrl, 300);
+        if (bdUrl is not null
+            && (!Uri.TryCreate(bdUrl, UriKind.Absolute, out var parsed)
+                || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)))
+        {
+            throw new InvalidOperationException("BD Courier API URL must be a valid https:// or http:// URL.");
+        }
+
+        var settings = await db.DeliverySettings.FirstOrDefaultAsync();
+        if (settings is null)
+        {
+            settings = new DeliverySettings();
+            db.DeliverySettings.Add(settings);
+        }
+
+        var existing = settings.Customization ?? new AppCustomization();
+        settings.Customization = new AppCustomization
+        {
+            StoreName = existing.StoreName,
+            StoreShortName = existing.StoreShortName,
+            EstablishedText = existing.EstablishedText,
+            StoreTagline = existing.StoreTagline,
+            StoreLogoUrl = existing.StoreLogoUrl,
+            PublicWebsiteUrl = existing.PublicWebsiteUrl,
+            SupportHotline = existing.SupportHotline,
+            SupportEmail = existing.SupportEmail,
+            WhatsAppNumber = existing.WhatsAppNumber,
+            MessengerPageId = existing.MessengerPageId,
+            FacebookPageUrl = existing.FacebookPageUrl,
+            ShowroomAddressLine1 = existing.ShowroomAddressLine1,
+            ShowroomAddressLine2 = existing.ShowroomAddressLine2,
+            ShowroomHours = existing.ShowroomHours,
+            ShowPaymentBreakdownInBill = existing.ShowPaymentBreakdownInBill,
+            InvoiceHeaderSubtitle = existing.InvoiceHeaderSubtitle,
+            InvoiceFooterNote = existing.InvoiceFooterNote,
+            ShowSignaturesOnA4Bill = existing.ShowSignaturesOnA4Bill,
+            AnnouncementBarEnabled = existing.AnnouncementBarEnabled,
+            AnnouncementBarText = existing.AnnouncementBarText,
+            AnnouncementBarHref = existing.AnnouncementBarHref,
+            FacebookAppId = existing.FacebookAppId,
+            DefaultOgImageUrl = existing.DefaultOgImageUrl,
+            VisitorRetentionDays = existing.VisitorRetentionDays,
+            MailDisplayName = existing.MailDisplayName,
+            MailReplyToEmail = existing.MailReplyToEmail,
+            BdCourierApiUrl = bdUrl,
+            BdCourierApiKey = MergeSecret(existing.BdCourierApiKey, input.BdCourierApiKey, input.ClearBdCourierApiKey),
+            SteadfastApiKey = MergeSecret(existing.SteadfastApiKey, input.SteadfastApiKey, input.ClearSteadfastKeys),
+            SteadfastSecretKey = MergeSecret(existing.SteadfastSecretKey, input.SteadfastSecretKey, input.ClearSteadfastKeys),
+            PathaoEmail = input.ClearPathao ? null : (Clean(input.PathaoEmail, 200) ?? existing.PathaoEmail),
+            PathaoPassword = MergeSecret(existing.PathaoPassword, input.PathaoPassword, input.ClearPathao),
+            PathaoAccessToken = MergeSecret(existing.PathaoAccessToken, input.PathaoAccessToken, input.ClearPathao, 3000),
+            RedxAccessToken = MergeSecret(existing.RedxAccessToken, input.RedxAccessToken, input.ClearRedx, 3000)
+        };
+        settings.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync();
+        await DeliverySettingsService.InvalidateCacheAsync(cache);
+    }
+}
+
+public sealed class CourierFraudSettingsInput
+{
+    public string? BdCourierApiUrl { get; set; }
+    public string? BdCourierApiKey { get; set; }
+    public bool ClearBdCourierApiKey { get; set; }
+    public string? SteadfastApiKey { get; set; }
+    public string? SteadfastSecretKey { get; set; }
+    public bool ClearSteadfastKeys { get; set; }
+    public string? PathaoEmail { get; set; }
+    public string? PathaoPassword { get; set; }
+    public string? PathaoAccessToken { get; set; }
+    public bool ClearPathao { get; set; }
+    public string? RedxAccessToken { get; set; }
+    public bool ClearRedx { get; set; }
 }

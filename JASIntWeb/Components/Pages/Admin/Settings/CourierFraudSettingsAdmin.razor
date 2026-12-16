@@ -1,0 +1,208 @@
+@page "/admin/settings/courier-fraud"
+@attribute [Authorize(Roles = "Admin")]
+@inject AppDbContext Db
+@inject AdminSession Session
+@inject IConfiguration Config
+@inject CourierFraudCheckService FraudService
+@inject NavigationManager Nav
+
+<PageTitle>Courier &amp; Fraud Check API Settings · JAS Admin</PageTitle>
+
+<AdminPageHeader
+    Title="Courier &amp; Fraud Check API Settings"
+    Description="Connect your BD Courier API key or direct Steadfast, Pathao, and RedX merchant credentials to check customer COD return ratios before dispatching parcels."
+    ActionHref="/admin/fraud-check"
+    ActionText="Open Fraud Checker"
+/>
+
+@if (saved)
+{
+    <div class="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 shadow-xs" role="status">
+        <Icon Name="check" Class="size-5 text-emerald-600 shrink-0" />
+        <span class="font-medium">Courier API settings saved!</span> You can now run live fraud checks on orders and customers.
+    </div>
+}
+
+@if (error is not null)
+{
+    <p class="form-error mb-4" role="alert">@error</p>
+}
+
+@if (resolved is not null)
+{
+    <div class="mb-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h2 class="text-sm font-bold text-slate-900">
+                Connected Providers: @resolved.ConfiguredExternalProviderCount external + JAS Store History
+            </h2>
+            <p class="text-xs text-slate-500 mt-1">
+                BD Courier: @(resolved.HasBdCourier ? "Configured" : "Not set") ·
+                Steadfast Direct: @(resolved.HasSteadfast ? "Configured" : "Not set") ·
+                Pathao Merchant: @(resolved.HasPathao ? "Configured" : "Not set") ·
+                RedX Merchant: @(resolved.HasRedx ? "Configured" : "Not set")
+            </p>
+        </div>
+        <a href="/admin/fraud-check" class="btn-secondary text-xs">Test Lookup →</a>
+    </div>
+}
+
+@if (form is null)
+{
+    <p class="admin-help">Loading courier API settings…</p>
+}
+else
+{
+    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="courier-fraud-settings" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-8">
+        <DataAnnotationsValidator />
+
+        <!-- 1. BD Courier / Unified Aggregator API -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
+                1. BD Courier Multi-Courier API (Recommended — Covers Pathao, Steadfast, RedX &amp; Paperfly)
+            </h3>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    API Endpoint URL
+                    <InputText @bind-Value="form.BdCourierApiUrl" class="shop-input font-mono text-xs" placeholder="@CourierFraudCheckService.DefaultBdCourierApiUrl" />
+                    <small>Default: <code class="bg-slate-100 px-1 rounded">@CourierFraudCheckService.DefaultBdCourierApiUrl</code> (supports Bearer JSON POST with <code>&#123;"phone":"01..."&#125;</code>).</small>
+                </label>
+                <label class="shop-label">
+                    BD Courier Bearer API Key @(resolved?.HasBdCourier == true ? "(Saved ✓)" : "")
+                    <InputText @bind-Value="form.BdCourierApiKey" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasBdCourier == true ? "Leave blank to keep saved key" : "Paste Bearer API Key")" />
+                    <small>Overrides <code class="bg-slate-100 px-1 rounded">CourierFraud:BdCourierApiKey</code> environment variable.</small>
+                </label>
+            </div>
+            @if (resolved?.HasBdCourier == true)
+            {
+                <label class="check-label mt-2 text-xs text-rose-700">
+                    <InputCheckbox @bind-Value="form.ClearBdCourierApiKey" />
+                    <span>Clear saved BD Courier API key</span>
+                </label>
+            }
+        </section>
+
+        <!-- 2. Direct Steadfast Courier API -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
+                2. Steadfast Courier Direct API (<code class="text-xs font-mono">portal.packzy.com/api/v1/fraud_check/score</code>)
+            </h3>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Steadfast Api-Key @(resolved?.HasSteadfast == true ? "(Saved ✓)" : "")
+                    <InputText @bind-Value="form.SteadfastApiKey" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasSteadfast == true ? "Leave blank to keep saved key" : "Your Steadfast Api-Key")" />
+                </label>
+                <label class="shop-label">
+                    Steadfast Secret-Key @(resolved?.HasSteadfast == true ? "(Saved ✓)" : "")
+                    <InputText @bind-Value="form.SteadfastSecretKey" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasSteadfast == true ? "Leave blank to keep saved secret" : "Your Steadfast Secret-Key")" />
+                </label>
+            </div>
+            @if (resolved?.HasSteadfast == true)
+            {
+                <label class="check-label mt-2 text-xs text-rose-700">
+                    <InputCheckbox @bind-Value="form.ClearSteadfastKeys" />
+                    <span>Clear saved Steadfast API &amp; Secret keys</span>
+                </label>
+            }
+        </section>
+
+        <!-- 3. Direct Pathao Merchant API -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
+                3. Pathao Merchant Panel Fraud Check (<code class="text-xs font-mono">merchant.pathao.com/api/v1/user/success</code>)
+            </h3>
+            <div class="admin-form-grid">
+                <label class="shop-label">
+                    Pathao Merchant Email (optional if Token given)
+                    <InputText @bind-Value="form.PathaoEmail" class="shop-input text-xs" placeholder="@(resolved?.PathaoEmail ?? "merchant@example.com")" />
+                </label>
+                <label class="shop-label">
+                    Pathao Merchant Password
+                    <InputText @bind-Value="form.PathaoPassword" type="password" autocomplete="off" class="shop-input text-xs" placeholder="@(!string.IsNullOrEmpty(resolved?.PathaoPassword) ? "Leave blank to keep saved password" : "Merchant password")" />
+                </label>
+            </div>
+            <label class="shop-label mt-3">
+                Or Direct Pathao Bearer Access Token @(resolved?.PathaoAccessToken is not null ? "(Saved ✓)" : "")
+                <InputText @bind-Value="form.PathaoAccessToken" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.PathaoAccessToken is not null ? "Leave blank to keep saved token" : "eyJ...")" />
+            </label>
+            @if (resolved?.HasPathao == true)
+            {
+                <label class="check-label mt-2 text-xs text-rose-700">
+                    <InputCheckbox @bind-Value="form.ClearPathao" />
+                    <span>Clear saved Pathao credentials</span>
+                </label>
+            }
+        </section>
+
+        <!-- 4. Direct RedX Merchant API -->
+        <section>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
+                4. RedX Logistics Direct API (<code class="text-xs font-mono">customer-success-return-rate</code>)
+            </h3>
+            <label class="shop-label">
+                RedX Bearer Access Token or Panel Cookie @(resolved?.HasRedx == true ? "(Saved ✓)" : "")
+                <InputText @bind-Value="form.RedxAccessToken" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasRedx == true ? "Leave blank to keep saved token" : "Paste RedX JWT or merchant Cookie string")" />
+            </label>
+            @if (resolved?.HasRedx == true)
+            {
+                <label class="check-label mt-2 text-xs text-rose-700">
+                    <InputCheckbox @bind-Value="form.ClearRedx" />
+                    <span>Clear saved RedX token</span>
+                </label>
+            }
+        </section>
+
+        <div class="form-actions flex items-center justify-between pt-4 border-t border-slate-100">
+            <button type="submit" class="shop-button" data-pending-text="Saving courier APIs...">
+                <span class="form-submit-spinner" hidden></span>
+                <span>Save Courier API Settings</span>
+            </button>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "saved")]
+    public string? SavedQuery { get; set; }
+
+    [SupplyParameterFromForm(FormName = "courier-fraud-settings")]
+    public CourierFraudSettingsInput? FormInput { get; set; }
+
+    private CourierFraudSettingsInput? form;
+    private CourierFraudCredentials? resolved;
+    private bool saved;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        saved = SavedQuery == "1";
+        var settings = await Db.DeliverySettings.AsNoTracking().FirstOrDefaultAsync();
+        resolved = CourierFraudCheckService.ResolveCredentials(settings?.Customization, Config);
+
+        if (FormInput is not null)
+        {
+            form = FormInput;
+            return;
+        }
+
+        form = new CourierFraudSettingsInput
+        {
+            BdCourierApiUrl = settings?.Customization?.BdCourierApiUrl ?? CourierFraudCheckService.DefaultBdCourierApiUrl,
+            PathaoEmail = settings?.Customization?.PathaoEmail
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        if (form is null) return;
+
+        var result = await Session.RunAsync(s => s.SaveCourierFraudSettingsAsync(form));
+        if (result is Error failure)
+        {
+            error = failure.Message;
+            return;
+        }
+
+        Nav.NavigateTo("/admin/settings/courier-fraud?saved=1");
+    }
+}

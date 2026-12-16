@@ -186,5 +186,95 @@ public static partial class ProductEditorRules
         var value = DecodeMetadata(json).GetValueOrDefault(field);
         return value is not null && Hex().IsMatch(value) ? value.ToUpperInvariant() : null;
     }
+
+    private static readonly (string Name, string HexColor)[] KnownColors =
+    [
+        ("rose gold", "#B76E79"),
+        ("space grey", "#6B7280"),
+        ("space gray", "#6B7280"),
+        ("sky blue", "#38BDF8"),
+        ("ice blue", "#7DD3FC"),
+        ("navy blue", "#1E3A8A"),
+        ("dark blue", "#1E3A8A"),
+        ("royal blue", "#1D4ED8"),
+        ("forest green", "#15803D"),
+        ("mint green", "#6EE7B7"),
+        ("olive green", "#4D7C0F"),
+        ("matte black", "#111827"),
+        ("space black", "#111827"),
+        ("jet black", "#000000"),
+        ("midnight black", "#000000"),
+        ("obsidian black", "#09090B"),
+        ("black", "#000000"),
+        ("white", "#FFFFFF"),
+        ("pearl", "#F8FAFC"),
+        ("starlight", "#F3EFEA"),
+        ("cream", "#FEF3C7"),
+        ("beige", "#D6C6B2"),
+        ("silver", "#C0C0C0"),
+        ("grey", "#6B7280"),
+        ("gray", "#6B7280"),
+        ("graphite", "#4B5563"),
+        ("titanium", "#64748B"),
+        ("charcoal", "#374151"),
+        ("gold", "#D4AF37"),
+        ("champagne", "#F7E7CE"),
+        ("bronze", "#92400E"),
+        ("copper", "#B45309"),
+        ("red", "#DC2626"),
+        ("scarlet", "#DC2626"),
+        ("crimson", "#B91C1C"),
+        ("maroon", "#7F1D1D"),
+        ("blue", "#2563EB"),
+        ("navy", "#1E3A8A"),
+        ("cyan", "#06B6D4"),
+        ("teal", "#0D9488"),
+        ("green", "#16A34A"),
+        ("mint", "#34D399"),
+        ("olive", "#65A30D"),
+        ("yellow", "#EAB308"),
+        ("orange", "#EA580C"),
+        ("coral", "#FB7185"),
+        ("purple", "#9333EA"),
+        ("violet", "#7C3AED"),
+        ("lavender", "#C4B5FD"),
+        ("pink", "#EC4899"),
+        ("brown", "#78350F"),
+        ("midnight", "#191970"),
+        ("obsidian", "#09090B"),
+        ("onyx", "#111827")
+    ];
+
+    public static string? InferColorHex(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var clean = label.Trim();
+        if (Hex().IsMatch(clean)) return clean.ToUpperInvariant();
+
+        var lower = clean.ToLowerInvariant();
+        foreach (var (name, hex) in KnownColors)
+        {
+            if (string.Equals(lower, name, StringComparison.Ordinal))
+            {
+                return hex;
+            }
+        }
+
+        var tokens = lower.Split([' ', '-', '_', '/', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (name, hex) in KnownColors)
+        {
+            if (name.Contains(' '))
+            {
+                if (lower.Contains(name, StringComparison.Ordinal)) return hex;
+            }
+            else if (tokens.Contains(name, StringComparer.Ordinal))
+            {
+                return hex;
+            }
+        }
+
+        return null;
+    }
+
     public static T Copy<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
 }

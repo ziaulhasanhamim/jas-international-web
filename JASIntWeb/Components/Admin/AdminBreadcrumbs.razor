@@ -12,6 +12,8 @@
         {
             var segments = Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (segments is ["admin", "orders", "new"]) return "Create Order";
+            if (segments is ["admin", "fraud-check"]) return "Courier Fraud Check";
+            if (segments is ["admin", "settings", "courier-fraud"]) return "Courier & Fraud APIs";
             if (segments is ["admin", "inquiries"]) return "Stock Requests & Inquiries";
             if (segments is ["admin", "reports", "intelligence"]) return "Business Intelligence";
             if (segments is ["admin", "reports", "stock-intelligence"]) return "Stock Intelligence";
