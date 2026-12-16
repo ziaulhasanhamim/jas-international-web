@@ -1639,6 +1639,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await DeliverySettingsService.InvalidateCacheAsync(cache);
+        await cache.RemoveByTagAsync("courier-fraud");
     }
 
     public async Task SaveAppCustomizationAsync(
@@ -1738,6 +1739,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await DeliverySettingsService.InvalidateCacheAsync(cache);
+        await cache.RemoveByTagAsync("courier-fraud");
     }
 
     public async Task SaveCourierFraudSettingsAsync(CourierFraudSettingsInput input)
@@ -1805,6 +1807,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await DeliverySettingsService.InvalidateCacheAsync(cache);
+        await cache.RemoveByTagAsync("courier-fraud");
     }
 }
 

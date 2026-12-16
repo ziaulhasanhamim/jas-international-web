@@ -137,7 +137,7 @@ else
     [SupplyParameterFromQuery(Name = "saved")]
     public string? SavedQuery { get; set; }
 
-    [SupplyParameterFromForm(FormName = "courier-fraud-settings")]
+    [SupplyParameterFromForm(FormName = "courier-fraud-settings", Name = "form")]
     public CourierFraudSettingsInput? FormInput { get; set; }
 
     private CourierFraudSettingsInput? form;

@@ -34,6 +34,30 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         await settingsHtml.Contains("Steadfast Api-Key").Should().BeTrue();
         await settingsHtml.Contains("Pathao Merchant").Should().BeTrue();
         await settingsHtml.Contains("RedX Logistics").Should().BeTrue();
+        await settingsHtml.Contains("name=\"form.SteadfastApiKey\"").Should().BeTrue();
+
+        var postResponse = await admin.PostAsync("/admin/settings/courier-fraud", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "courier-fraud-settings",
+            ["form.SteadfastApiKey"] = "posted-sf-key",
+            ["form.SteadfastSecretKey"] = "posted-sf-secret",
+            ["form.PathaoEmail"] = "merchant@jasinternational.com.bd",
+            ["form.PathaoAccessToken"] = "posted-pathao-token",
+            ["form.RedxAccessToken"] = "posted-redx-token"
+        }));
+        var postHtml = await postResponse.Content.ReadAsStringAsync();
+        await postResponse.IsSuccessStatusCode.Should().BeTrue();
+        await postHtml.Contains("Courier API settings saved!").Should().BeTrue();
+        await postHtml.Contains("3 direct courier(s)").Should().BeTrue();
+
+        await using var verifyScope = CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var persisted = (await verifyDb.DeliverySettings.AsNoTracking().FirstAsync()).Customization;
+        await persisted.SteadfastApiKey.Should().BeEqualTo("posted-sf-key");
+        await persisted.SteadfastSecretKey.Should().BeEqualTo("posted-sf-secret");
+        await persisted.PathaoEmail.Should().BeEqualTo("merchant@jasinternational.com.bd");
+        await persisted.PathaoAccessToken.Should().BeEqualTo("posted-pathao-token");
+        await persisted.RedxAccessToken.Should().BeEqualTo("posted-redx-token");
     }
 
     [Test]

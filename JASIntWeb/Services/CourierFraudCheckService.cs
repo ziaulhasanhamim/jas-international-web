@@ -156,6 +156,7 @@ public sealed partial class CourierFraudCheckService(
                 cacheKey,
                 externalStats.ToList(),
                 new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(15), LocalCacheExpiration = TimeSpan.FromMinutes(15) },
+                tags: ["courier-fraud"],
                 cancellationToken: ct);
         }
         else
@@ -169,6 +170,7 @@ public sealed partial class CourierFraudCheckService(
                     return (await QueryAllConfiguredCouriersAsync(normalized, credentials, token)).ToList();
                 },
                 new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(15), LocalCacheExpiration = TimeSpan.FromMinutes(15) },
+                tags: ["courier-fraud"],
                 cancellationToken: ct);
             fromCache = !missed;
         }
