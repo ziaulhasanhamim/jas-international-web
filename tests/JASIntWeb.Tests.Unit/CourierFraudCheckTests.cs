@@ -15,7 +15,7 @@ public class CourierFraudCheckTests
     }
 
     [Test]
-    public async Task Parsers_ExtractMetricsAcrossSteadfastPathaoRedxAndBdCourierFormats()
+    public async Task Parsers_ExtractMetricsAcrossSteadfastPathaoAndRedxFormats()
     {
         var steadfast = CourierFraudCheckService.ParseSteadfastScore("""
             { "status": 200, "delivery_ratio": 92, "cancellation_ratio": 8, "volume_band": "high", "delivered_count": 23, "cancelled_count": 2 }
@@ -43,30 +43,15 @@ public class CourierFraudCheckTests
         await redx.TotalParcels.Should().BeEqualTo(10);
         await redx.DeliveredParcels.Should().BeEqualTo(9);
         await redx.SuccessRate.Should().BeEqualTo(90m);
-
-        var bdCourier = CourierFraudCheckService.ParseBdCourierResponse("""
-            {
-              "status": "success",
-              "data": {
-                "pathao": { "name": "Pathao", "total_parcel": 10, "success_parcel": 8, "cancelled_parcel": 2, "success_ratio": 80.0 },
-                "steadfast": { "name": "Steadfast", "total_parcel": 5, "success_parcel": 5, "cancelled_parcel": 0, "success_ratio": 100.0 },
-                "summary": { "total_parcel": 15 }
-              }
-            }
-            """);
-        await bdCourier.Count.Should().BeEqualTo(2);
-        await bdCourier[0].ProviderKey.Should().BeEqualTo("pathao");
-        await bdCourier[1].ProviderKey.Should().BeEqualTo("steadfast");
     }
 
     [Test]
-    public async Task BuildReport_DeduplicatesDirectOverAggregatorAndScoresRisk()
+    public async Task BuildReport_AggregatesDirectCouriersAndScoresRisk()
     {
         var external = new List<CourierProviderStat>
         {
             new("steadfast", "Steadfast Courier", "Direct API", "ok", 10, 9, 1, 90m),
-            new("steadfast", "Steadfast", "BD Courier", "ok", 10, 9, 1, 90m),
-            new("pathao", "Pathao Courier", "BD Courier", "ok", 10, 1, 9, 10m)
+            new("pathao", "Pathao Courier", "Direct API", "ok", 10, 1, 9, 10m)
         };
         var report = CourierFraudCheckService.BuildReport(
             "01711465078",

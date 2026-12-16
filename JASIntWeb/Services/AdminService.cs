@@ -1722,8 +1722,6 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         }
 
         var existingCustom = settings.Customization ?? new AppCustomization();
-        normalized.BdCourierApiKey = existingCustom.BdCourierApiKey;
-        normalized.BdCourierApiUrl = existingCustom.BdCourierApiUrl;
         normalized.SteadfastApiKey = existingCustom.SteadfastApiKey;
         normalized.SteadfastSecretKey = existingCustom.SteadfastSecretKey;
         normalized.PathaoEmail = existingCustom.PathaoEmail;
@@ -1758,14 +1756,6 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             if (clear) return null;
             var cleaned = Clean(incoming, maxLen);
             return cleaned ?? existing;
-        }
-
-        var bdUrl = Clean(input.BdCourierApiUrl, 300);
-        if (bdUrl is not null
-            && (!Uri.TryCreate(bdUrl, UriKind.Absolute, out var parsed)
-                || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)))
-        {
-            throw new InvalidOperationException("BD Courier API URL must be a valid https:// or http:// URL.");
         }
 
         var settings = await db.DeliverySettings.FirstOrDefaultAsync();
@@ -1804,8 +1794,6 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             VisitorRetentionDays = existing.VisitorRetentionDays,
             MailDisplayName = existing.MailDisplayName,
             MailReplyToEmail = existing.MailReplyToEmail,
-            BdCourierApiUrl = bdUrl,
-            BdCourierApiKey = MergeSecret(existing.BdCourierApiKey, input.BdCourierApiKey, input.ClearBdCourierApiKey),
             SteadfastApiKey = MergeSecret(existing.SteadfastApiKey, input.SteadfastApiKey, input.ClearSteadfastKeys),
             SteadfastSecretKey = MergeSecret(existing.SteadfastSecretKey, input.SteadfastSecretKey, input.ClearSteadfastKeys),
             PathaoEmail = input.ClearPathao ? null : (Clean(input.PathaoEmail, 200) ?? existing.PathaoEmail),
@@ -1822,9 +1810,6 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
 public sealed class CourierFraudSettingsInput
 {
-    public string? BdCourierApiUrl { get; set; }
-    public string? BdCourierApiKey { get; set; }
-    public bool ClearBdCourierApiKey { get; set; }
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
     public bool ClearSteadfastKeys { get; set; }

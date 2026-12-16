@@ -10,7 +10,7 @@
 
 <AdminPageHeader
     Title="Courier &amp; Fraud Check API Settings"
-    Description="Connect your BD Courier API key or direct Steadfast, Pathao, and RedX merchant credentials to check customer COD return ratios before dispatching parcels."
+    Description="Connect your direct Steadfast, Pathao, and RedX merchant credentials to check customer COD return ratios before dispatching parcels."
     ActionHref="/admin/fraud-check"
     ActionText="Open Fraud Checker"
 />
@@ -33,10 +33,9 @@
     <div class="mb-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
             <h2 class="text-sm font-bold text-slate-900">
-                Connected Providers: @resolved.ConfiguredExternalProviderCount external + JAS Store History
+                Connected Providers: @resolved.ConfiguredExternalProviderCount direct courier(s) + JAS Store History
             </h2>
             <p class="text-xs text-slate-500 mt-1">
-                BD Courier: @(resolved.HasBdCourier ? "Configured" : "Not set") ·
                 Steadfast Direct: @(resolved.HasSteadfast ? "Configured" : "Not set") ·
                 Pathao Merchant: @(resolved.HasPathao ? "Configured" : "Not set") ·
                 RedX Merchant: @(resolved.HasRedx ? "Configured" : "Not set")
@@ -55,36 +54,10 @@ else
     <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="courier-fraud-settings" method="post" Enhance="true" data-submit-indication="true" class="shop-panel admin-form space-y-8">
         <DataAnnotationsValidator />
 
-        <!-- 1. BD Courier / Unified Aggregator API -->
+        <!-- 1. Direct Steadfast Courier API -->
         <section>
             <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
-                1. BD Courier Multi-Courier API (Recommended — Covers Pathao, Steadfast, RedX &amp; Paperfly)
-            </h3>
-            <div class="admin-form-grid">
-                <label class="shop-label">
-                    API Endpoint URL
-                    <InputText @bind-Value="form.BdCourierApiUrl" class="shop-input font-mono text-xs" placeholder="@CourierFraudCheckService.DefaultBdCourierApiUrl" />
-                    <small>Default: <code class="bg-slate-100 px-1 rounded">@CourierFraudCheckService.DefaultBdCourierApiUrl</code> (supports Bearer JSON POST with <code>&#123;"phone":"01..."&#125;</code>).</small>
-                </label>
-                <label class="shop-label">
-                    BD Courier Bearer API Key @(resolved?.HasBdCourier == true ? "(Saved ✓)" : "")
-                    <InputText @bind-Value="form.BdCourierApiKey" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasBdCourier == true ? "Leave blank to keep saved key" : "Paste Bearer API Key")" />
-                    <small>Overrides <code class="bg-slate-100 px-1 rounded">CourierFraud:BdCourierApiKey</code> environment variable.</small>
-                </label>
-            </div>
-            @if (resolved?.HasBdCourier == true)
-            {
-                <label class="check-label mt-2 text-xs text-rose-700">
-                    <InputCheckbox @bind-Value="form.ClearBdCourierApiKey" />
-                    <span>Clear saved BD Courier API key</span>
-                </label>
-            }
-        </section>
-
-        <!-- 2. Direct Steadfast Courier API -->
-        <section>
-            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
-                2. Steadfast Courier Direct API (<code class="text-xs font-mono">portal.packzy.com/api/v1/fraud_check/score</code>)
+                1. Steadfast Courier Direct API (<code class="text-xs font-mono">portal.packzy.com/api/v1/fraud_check/score</code>)
             </h3>
             <div class="admin-form-grid">
                 <label class="shop-label">
@@ -105,10 +78,10 @@ else
             }
         </section>
 
-        <!-- 3. Direct Pathao Merchant API -->
+        <!-- 2. Direct Pathao Merchant API -->
         <section>
             <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
-                3. Pathao Merchant Panel Fraud Check (<code class="text-xs font-mono">merchant.pathao.com/api/v1/user/success</code>)
+                2. Pathao Merchant Panel Fraud Check (<code class="text-xs font-mono">merchant.pathao.com/api/v1/user/success</code>)
             </h3>
             <div class="admin-form-grid">
                 <label class="shop-label">
@@ -133,10 +106,10 @@ else
             }
         </section>
 
-        <!-- 4. Direct RedX Merchant API -->
+        <!-- 3. Direct RedX Merchant API -->
         <section>
             <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 mb-3">
-                4. RedX Logistics Direct API (<code class="text-xs font-mono">customer-success-return-rate</code>)
+                3. RedX Logistics Direct API (<code class="text-xs font-mono">customer-success-return-rate</code>)
             </h3>
             <label class="shop-label">
                 RedX Bearer Access Token or Panel Cookie @(resolved?.HasRedx == true ? "(Saved ✓)" : "")
@@ -186,7 +159,6 @@ else
 
         form = new CourierFraudSettingsInput
         {
-            BdCourierApiUrl = settings?.Customization?.BdCourierApiUrl ?? CourierFraudCheckService.DefaultBdCourierApiUrl,
             PathaoEmail = settings?.Customization?.PathaoEmail
         };
     }

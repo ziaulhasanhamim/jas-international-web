@@ -8,8 +8,6 @@ using Microsoft.Extensions.Caching.Hybrid;
 namespace JASIntWeb.Services;
 
 public sealed record CourierFraudCredentials(
-    string BdCourierApiUrl,
-    string? BdCourierApiKey,
     string? SteadfastApiKey,
     string? SteadfastSecretKey,
     string? PathaoEmail,
@@ -17,14 +15,13 @@ public sealed record CourierFraudCredentials(
     string? PathaoAccessToken,
     string? RedxAccessToken)
 {
-    public bool HasBdCourier => !string.IsNullOrWhiteSpace(BdCourierApiKey);
     public bool HasSteadfast => !string.IsNullOrWhiteSpace(SteadfastApiKey) && !string.IsNullOrWhiteSpace(SteadfastSecretKey);
     public bool HasPathao => !string.IsNullOrWhiteSpace(PathaoAccessToken)
         || (!string.IsNullOrWhiteSpace(PathaoEmail) && !string.IsNullOrWhiteSpace(PathaoPassword));
     public bool HasRedx => !string.IsNullOrWhiteSpace(RedxAccessToken);
 
     public int ConfiguredExternalProviderCount =>
-        (HasBdCourier ? 1 : 0) + (HasSteadfast ? 1 : 0) + (HasPathao ? 1 : 0) + (HasRedx ? 1 : 0);
+        (HasSteadfast ? 1 : 0) + (HasPathao ? 1 : 0) + (HasRedx ? 1 : 0);
 }
 
 public sealed record CourierProviderStat(
@@ -75,7 +72,6 @@ public sealed partial class CourierFraudCheckService(
     IConfiguration configuration,
     ILogger<CourierFraudCheckService> logger)
 {
-    public const string DefaultBdCourierApiUrl = "https://api.bdcourier.com/courier-check";
     private const string SteadfastScoreUrlPrefix = "https://portal.packzy.com/api/v1/fraud_check/score/";
     private const string PathaoSuccessUrl = "https://merchant.pathao.com/api/v1/user/success";
     private const string PathaoLoginUrl = "https://merchant.pathao.com/api/v1/login";
@@ -113,8 +109,6 @@ public sealed partial class CourierFraudCheckService(
             candidates.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
 
         return new CourierFraudCredentials(
-            BdCourierApiUrl: Pick(custom?.BdCourierApiUrl, config["CourierFraud:BdCourierApiUrl"], DefaultBdCourierApiUrl)!,
-            BdCourierApiKey: Pick(custom?.BdCourierApiKey, config["CourierFraud:BdCourierApiKey"], config["BDCOURIER_API_KEY"]),
             SteadfastApiKey: Pick(custom?.SteadfastApiKey, config["CourierFraud:SteadfastApiKey"], config["STEADFAST_API_KEY"]),
             SteadfastSecretKey: Pick(custom?.SteadfastSecretKey, config["CourierFraud:SteadfastSecretKey"], config["STEADFAST_SECRET_KEY"]),
             PathaoEmail: Pick(custom?.PathaoEmail, config["CourierFraud:PathaoEmail"], config["PATHAO_EMAIL"]),
@@ -191,16 +185,7 @@ public sealed partial class CourierFraudCheckService(
         StoreCustomerHistorySummary storeHistory,
         IReadOnlyList<CourierProviderStat> externalStats)
     {
-        // Deduplicate by ProviderKey when both a direct courier API (Steadfast/Pathao/RedX) and BD Courier return rows.
-        // Direct API stats take precedence for summary totals if they returned Status == "ok".
-        var directOkKeys = externalStats
-            .Where(s => s.SourceLabel != "BD Courier" && s.Status == "ok")
-            .Select(s => s.ProviderKey)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var summaryRows = externalStats
-            .Where(s => s.Status == "ok" && !(s.SourceLabel == "BD Courier" && directOkKeys.Contains(s.ProviderKey)))
-            .ToList();
+        var summaryRows = externalStats.Where(s => s.Status == "ok").ToList();
 
         var totalDelivered = summaryRows.Sum(r => r.DeliveredParcels);
         var totalCancelled = summaryRows.Sum(r => r.CancelledParcels);
@@ -212,7 +197,6 @@ public sealed partial class CourierFraudCheckService(
 
         var effectiveTotal = totalParcels + storeHistory.DeliveredCount + storeHistory.CancelledCount;
         var effectiveDelivered = totalDelivered + storeHistory.DeliveredCount;
-        var effectiveCancelled = totalCancelled + storeHistory.CancelledCount;
 
         decimal? overallRate = totalParcels > 0
             ? Math.Round(totalDelivered * 100m / totalParcels, 1)
@@ -263,7 +247,7 @@ public sealed partial class CourierFraudCheckService(
             if (configuredExternalProviders == 0)
             {
                 return ("Not Configured", "badge-slate",
-                    "No past JAS Store orders for this number. Configure Steadfast, Pathao, RedX, or BD Courier API credentials to view nationwide delivery ratios.");
+                    "No past JAS Store orders for this number. Configure Steadfast, Pathao, or RedX direct API credentials to view courier delivery ratios.");
             }
 
             var hasErrors = externalStats.Any(s => s.Status == "error");
@@ -282,10 +266,10 @@ public sealed partial class CourierFraudCheckService(
             if (store.DeliveredCount > 0)
             {
                 return ("Trusted (Store)", "badge-emerald",
-                    $"Repeat JAS International buyer ({store.DeliveredCount} delivered, {store.CancelledCount} cancelled). External courier APIs {(configuredExternalProviders == 0 ? "not configured" : "reported 0 parcels")}.");
+                    $"Repeat JAS International buyer ({store.DeliveredCount} delivered, {store.CancelledCount} cancelled). Direct courier APIs {(configuredExternalProviders == 0 ? "not configured" : "reported 0 parcels")}.");
             }
             return ("Store History Only", "badge-blue",
-                $"{store.OrderCount} order(s) recorded in JAS Store ({store.ActiveCount} active). Connect external courier APIs for nationwide history.");
+                $"{store.OrderCount} order(s) recorded in JAS Store ({store.ActiveCount} active). Connect Steadfast, Pathao, or RedX APIs for courier parcel ratios.");
         }
 
         var combinedSuccess = overallRate ?? (externalTotal > 0 ? Math.Round(externalDelivered * 100m / externalTotal, 1) : 0m);
@@ -342,12 +326,7 @@ public sealed partial class CourierFraudCheckService(
         CourierFraudCredentials creds,
         CancellationToken ct)
     {
-        List<Task<IReadOnlyList<CourierProviderStat>>> tasks = [];
-
-        if (creds.HasBdCourier)
-        {
-            tasks.Add(QueryBdCourierAsync(normalizedPhone, creds.BdCourierApiUrl, creds.BdCourierApiKey!, ct));
-        }
+        List<Task<CourierProviderStat>> tasks = [];
 
         if (creds.HasSteadfast)
         {
@@ -366,11 +345,10 @@ public sealed partial class CourierFraudCheckService(
 
         if (tasks.Count == 0) return [];
 
-        var groups = await Task.WhenAll(tasks);
-        return groups.SelectMany(x => x).ToList();
+        return (await Task.WhenAll(tasks)).ToList();
     }
 
-    private async Task<IReadOnlyList<CourierProviderStat>> QuerySteadfastAsync(
+    private async Task<CourierProviderStat> QuerySteadfastAsync(
         string phone, string apiKey, string secretKey, CancellationToken ct)
     {
         try
@@ -384,19 +362,19 @@ public sealed partial class CourierFraudCheckService(
             var body = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
-                return [new("steadfast", "Steadfast Courier", "Direct API", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}")];
+                return new("steadfast", "Steadfast Courier", "Direct API", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}");
             }
 
-            return [ParseSteadfastScore(body)];
+            return ParseSteadfastScore(body);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Steadfast fraud check failed for {Phone}", phone);
-            return [new("steadfast", "Steadfast Courier", "Direct API", "error", 0, 0, 0, null, null, ex.Message)];
+            return new("steadfast", "Steadfast Courier", "Direct API", "error", 0, 0, 0, null, null, ex.Message);
         }
     }
 
-    private async Task<IReadOnlyList<CourierProviderStat>> QueryPathaoAsync(
+    private async Task<CourierProviderStat> QueryPathaoAsync(
         string phone, CourierFraudCredentials creds, CancellationToken ct)
     {
         try
@@ -411,7 +389,7 @@ public sealed partial class CourierFraudCheckService(
 
             if (string.IsNullOrWhiteSpace(token))
             {
-                return [new("pathao", "Pathao Courier", "Direct API", "error", 0, 0, 0, null, null, "Pathao authentication failed")];
+                return new("pathao", "Pathao Courier", "Direct API", "error", 0, 0, 0, null, null, "Pathao authentication failed");
             }
 
             using var req = new HttpRequestMessage(HttpMethod.Post, PathaoSuccessUrl);
@@ -422,15 +400,15 @@ public sealed partial class CourierFraudCheckService(
             var body = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
-                return [new("pathao", "Pathao Courier", "Direct API", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}")];
+                return new("pathao", "Pathao Courier", "Direct API", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}");
             }
 
-            return [ParsePathaoSuccess(body)];
+            return ParsePathaoSuccess(body);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Pathao fraud check failed for {Phone}", phone);
-            return [new("pathao", "Pathao Courier", "Direct API", "error", 0, 0, 0, null, null, ex.Message)];
+            return new("pathao", "Pathao Courier", "Direct API", "error", 0, 0, 0, null, null, ex.Message);
         }
     }
 
@@ -455,7 +433,7 @@ public sealed partial class CourierFraudCheckService(
             cancellationToken: ct);
     }
 
-    private async Task<IReadOnlyList<CourierProviderStat>> QueryRedxAsync(string phone, string tokenOrCookie, CancellationToken ct)
+    private async Task<CourierProviderStat> QueryRedxAsync(string phone, string tokenOrCookie, CancellationToken ct)
     {
         try
         {
@@ -475,41 +453,15 @@ public sealed partial class CourierFraudCheckService(
             var body = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
-                return [new("redx", "RedX Logistics", "Direct API", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}")];
+                return new("redx", "RedX Logistics", "Direct API", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}");
             }
 
-            return [ParseRedxRate(body)];
+            return ParseRedxRate(body);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "RedX fraud check failed for {Phone}", phone);
-            return [new("redx", "RedX Logistics", "Direct API", "error", 0, 0, 0, null, null, ex.Message)];
-        }
-    }
-
-    private async Task<IReadOnlyList<CourierProviderStat>> QueryBdCourierAsync(
-        string phone, string apiUrl, string apiKey, CancellationToken ct)
-    {
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Post, apiUrl);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", StripBearer(apiKey));
-            req.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
-            req.Content = JsonContent.Create(new { phone });
-
-            using var res = await http.SendAsync(req, ct);
-            var body = await res.Content.ReadAsStringAsync(ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                return [new("bdcourier", "BD Courier API", "BD Courier", "error", 0, 0, 0, null, null, $"HTTP {(int)res.StatusCode}")];
-            }
-
-            return ParseBdCourierResponse(body);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "BD Courier API check failed for {Phone}", phone);
-            return [new("bdcourier", "BD Courier API", "BD Courier", "error", 0, 0, 0, null, null, ex.Message)];
+            return new("redx", "RedX Logistics", "Direct API", "error", 0, 0, 0, null, null, ex.Message);
         }
     }
 
@@ -581,77 +533,6 @@ public sealed partial class CourierFraudCheckService(
         var status = total > 0 || rate.HasValue ? "ok" : "no_data";
         return new("redx", "RedX Logistics", "Direct API", status, total, delivered, cancelled, rate);
     }
-
-    public static IReadOnlyList<CourierProviderStat> ParseBdCourierResponse(string json)
-    {
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-        var dataNode = root;
-
-        if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
-        {
-            dataNode = data;
-            if (data.TryGetProperty("Summaries", out var summaries) && summaries.ValueKind == JsonValueKind.Object)
-            {
-                dataNode = summaries;
-            }
-        }
-        else if (root.TryGetProperty("courierData", out var courierData) && courierData.ValueKind == JsonValueKind.Object)
-        {
-            dataNode = courierData;
-        }
-
-        List<CourierProviderStat> list = [];
-        if (dataNode.ValueKind != JsonValueKind.Object) return list;
-
-        foreach (var prop in dataNode.EnumerateObject())
-        {
-            if (prop.Value.ValueKind != JsonValueKind.Object) continue;
-            if (string.Equals(prop.Name, "summary", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(prop.Name, "totalSummary", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var item = prop.Value;
-            var key = NormalizeProviderKey(prop.Name);
-            var displayName = ReadString(item, "name") ?? FormatProviderName(prop.Name);
-            var delivered = ReadInt(item, "success_parcel", "delivered", "success", "successful_delivery") ?? 0;
-            var cancelled = ReadInt(item, "cancelled_parcel", "cancel", "returned", "cancelled") ?? 0;
-            var total = ReadInt(item, "total_parcel", "total", "total_delivery") ?? (delivered + cancelled);
-            var ratio = ReadDecimal(item, "success_ratio", "success_rate", "successRate")
-                ?? (total > 0 ? Math.Round(delivered * 100m / total, 1) : null);
-            var rating = ReadString(item, "customer_rating", "risk_level", "rating");
-            var status = total > 0 || ratio.HasValue || !string.IsNullOrWhiteSpace(rating) ? "ok" : "no_data";
-
-            list.Add(new(key, displayName, "BD Courier", status, total, delivered, cancelled, ratio, rating));
-        }
-
-        return list;
-    }
-
-    private static string NormalizeProviderKey(string raw)
-    {
-        var lower = raw.Trim().ToLowerInvariant();
-        if (lower.Contains("steadfast")) return "steadfast";
-        if (lower.Contains("pathao")) return "pathao";
-        if (lower.Contains("redx")) return "redx";
-        if (lower.Contains("paperfly")) return "paperfly";
-        if (lower.Contains("carrybee")) return "carrybee";
-        if (lower.Contains("parceldex")) return "parceldex";
-        return lower;
-    }
-
-    private static string FormatProviderName(string raw) => NormalizeProviderKey(raw) switch
-    {
-        "steadfast" => "Steadfast Courier",
-        "pathao" => "Pathao Courier",
-        "redx" => "RedX Logistics",
-        "paperfly" => "Paperfly Courier",
-        "carrybee" => "Carrybee",
-        "parceldex" => "Parceldex",
-        _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(raw.Replace('_', ' ').ToLowerInvariant())
-    };
 
     private static string StripBearer(string token)
     {

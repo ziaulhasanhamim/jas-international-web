@@ -44,9 +44,7 @@ public sealed class AppCustomization
     public string? MailDisplayName { get; set; }
     public string? MailReplyToEmail { get; set; }
 
-    // Courier Fraud Checking API Settings
-    public string? BdCourierApiKey { get; set; }
-    public string? BdCourierApiUrl { get; set; }
+    // Direct Courier Fraud Checking API Settings
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
     public string? PathaoEmail { get; set; }

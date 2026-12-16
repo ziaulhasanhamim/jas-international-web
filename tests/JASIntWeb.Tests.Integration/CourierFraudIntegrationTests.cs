@@ -32,7 +32,8 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         await fraudHtml.Contains("Courier Fraud").Should().BeTrue();
         await fraudHtml.Contains("Check Customer Phone Number").Should().BeTrue();
         await settingsHtml.Contains("Steadfast Api-Key").Should().BeTrue();
-        await settingsHtml.Contains("BD Courier Bearer API Key").Should().BeTrue();
+        await settingsHtml.Contains("Pathao Merchant").Should().BeTrue();
+        await settingsHtml.Contains("RedX Logistics").Should().BeTrue();
     }
 
     [Test]
@@ -44,10 +45,9 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
 
         await adminService.SaveCourierFraudSettingsAsync(new CourierFraudSettingsInput
         {
-            BdCourierApiUrl = "https://api.bdcourier.com/courier-check",
-            BdCourierApiKey = "secret-bd-key",
             SteadfastApiKey = "sf-key",
-            SteadfastSecretKey = "sf-secret"
+            SteadfastSecretKey = "sf-secret",
+            RedxAccessToken = "redx-token"
         });
 
         await adminService.SaveAppCustomizationAsync(
@@ -58,13 +58,13 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         db.ChangeTracker.Clear();
         var saved = (await db.DeliverySettings.AsNoTracking().FirstAsync()).Customization;
         await saved.StoreName.Should().BeEqualTo("JAS Custom");
-        await saved.BdCourierApiKey.Should().BeEqualTo("secret-bd-key");
         await saved.SteadfastApiKey.Should().BeEqualTo("sf-key");
         await saved.SteadfastSecretKey.Should().BeEqualTo("sf-secret");
+        await saved.RedxAccessToken.Should().BeEqualTo("redx-token");
     }
 
     [Test]
-    public async Task CheckPhoneAsync_CombinesMockedCourierApisWithStoreOrderHistory()
+    public async Task CheckPhoneAsync_CombinesMockedDirectCourierApisWithStoreOrderHistory()
     {
         var phone = "01799887766";
         await using var scope = CreateScope();
@@ -101,9 +101,10 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
 
         await adminService.SaveCourierFraudSettingsAsync(new CourierFraudSettingsInput
         {
-            BdCourierApiKey = "bd-test-token",
             SteadfastApiKey = "sf-api",
-            SteadfastSecretKey = "sf-secret"
+            SteadfastSecretKey = "sf-secret",
+            PathaoAccessToken = "pathao-token",
+            RedxAccessToken = "redx-token"
         });
 
         var handler = new FakeCourierHandler();
@@ -117,9 +118,10 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         await report.StoreHistory.OrderCount.Should().BeEqualTo(1);
         await report.StoreHistory.DeliveredCount.Should().BeEqualTo(1);
         await report.Couriers.Any(c => c.ProviderKey == "steadfast" && c.SourceLabel == "Direct API").Should().BeTrue();
-        await report.Couriers.Any(c => c.ProviderKey == "pathao" && c.SourceLabel == "BD Courier").Should().BeTrue();
-        await report.TotalParcels.Should().BeEqualTo(20);
-        await report.TotalDelivered.Should().BeEqualTo(18);
+        await report.Couriers.Any(c => c.ProviderKey == "pathao" && c.SourceLabel == "Direct API").Should().BeTrue();
+        await report.Couriers.Any(c => c.ProviderKey == "redx" && c.SourceLabel == "Direct API").Should().BeTrue();
+        await report.TotalParcels.Should().BeEqualTo(30);
+        await report.TotalDelivered.Should().BeEqualTo(27);
         await report.RiskLevel.Should().BeEqualTo("Low Risk");
     }
 
@@ -133,9 +135,13 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
             {
                 payload = """{"status":200,"delivery_ratio":90,"cancellation_ratio":10,"delivered_count":9,"cancelled_count":1,"volume_band":"medium"}""";
             }
-            else if (url.Contains("bdcourier.com", StringComparison.OrdinalIgnoreCase))
+            else if (url.Contains("pathao.com", StringComparison.OrdinalIgnoreCase))
             {
-                payload = """{"status":"success","data":{"pathao":{"name":"Pathao","total_parcel":10,"success_parcel":9,"cancelled_parcel":1,"success_ratio":90.0},"steadfast":{"name":"Steadfast","total_parcel":10,"success_parcel":9,"cancelled_parcel":1,"success_ratio":90.0}}}""";
+                payload = """{"data":{"customer_rating":"good_customer","total":10,"success":9,"cancel":1}}""";
+            }
+            else if (url.Contains("redx.com.bd", StringComparison.OrdinalIgnoreCase))
+            {
+                payload = """{"data":{"deliveredParcels":9,"returnedParcels":1,"totalParcels":10,"deliveryPercentage":90}}""";
             }
             else
             {
