@@ -14,6 +14,20 @@ jobs:
   build-and-test:
     name: Build & Test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_DB: jasintweb_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d jasintweb_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -44,6 +58,8 @@ jobs:
       - name: SEO and Meta tests
         run: dotnet run --project tests/JASIntWeb.Tests.Seo --no-build --configuration Release
       - name: PostgreSQL integration tests
+        env:
+          TEST_DB_URL: Host=localhost;Port=5432;Database=jasintweb_test;Username=postgres;Password=postgres
         run: dotnet run --project tests/JASIntWeb.Tests.Integration --no-build --configuration Release
       - name: Release publish (including WebAssembly trimming)
         run: dotnet publish JASIntWeb/JASIntWeb.csproj --no-restore --configuration Release --output "${{ runner.temp }}/publish"
