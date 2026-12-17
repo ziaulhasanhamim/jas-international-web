@@ -329,15 +329,15 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await a4Html.Should().Contain($"JAS {order.OrderId}");
         await a4Html.Should().Contain("data-view-mode=\"a4\"");
         await a4Html.Should().Contain("data-view-mode=\"thermal\"");
-        await a4Html.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet rounded-xl p-8 sm:p-10 border border-slate-200 relative block\"");
-        await a4Html.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet rounded-xl p-5 border border-slate-200 relative hidden\"");
+        await a4Html.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet w-full min-w-0 max-w-full rounded-xl p-4 sm:p-10 print:p-10 border border-slate-200 relative block\"");
+        await a4Html.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet w-full max-w-full rounded-xl p-4 sm:p-5 border border-slate-200 relative hidden\"");
         await a4Html.Should().Contain("size: A4 portrait");
 
         var thermalHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=thermal");
         await thermalHtml.Should().Contain("www.jasinternational.com.bd");
         await thermalHtml.Should().NotContain("Payment Status");
-        await thermalHtml.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet rounded-xl p-8 sm:p-10 border border-slate-200 relative hidden\"");
-        await thermalHtml.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet rounded-xl p-5 border border-slate-200 relative block\"");
+        await thermalHtml.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet w-full min-w-0 max-w-full rounded-xl p-4 sm:p-10 print:p-10 border border-slate-200 relative hidden\"");
+        await thermalHtml.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet w-full max-w-full rounded-xl p-4 sm:p-5 border border-slate-200 relative block\"");
         await thermalHtml.Should().Contain("size: 80mm auto");
     }
 
