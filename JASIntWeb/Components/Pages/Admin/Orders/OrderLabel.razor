@@ -1,0 +1,288 @@
+@page "/admin/orders/{Id:int}/label"
+@inject IServiceScopeFactory ScopeFactory
+@inject AppCustomizationService CustomizationSvc
+@inject IConfiguration Config
+
+<PageTitle>Courier Label #@Id · JAS International</PageTitle>
+
+@if (normalizedMode == "a4")
+{
+    <style id="pos-print-page-style">@@page { size: A4 portrait; margin: 12mm; }</style>
+}
+else
+{
+    <style id="pos-print-page-style">@@page { size: 100mm 100mm; margin: 2mm; }</style>
+}
+
+<!-- Toolbar (hidden when printing) -->
+<div class="page-heading no-print mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 w-full">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Courier Parcel Label · Order #@Id</h1>
+            <p class="text-xs text-slate-500">Printable parcel sticker with Consignment ID barcode &amp; QR</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            @if (order is not null)
+            {
+                <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl bg-slate-100 p-1 text-xs font-semibold text-slate-600" role="group" aria-label="Label print size">
+                    <button type="button"
+                            data-label-mode="sticker"
+                            class="rounded-lg px-2.5 sm:px-3 py-1.5 text-center transition-colors cursor-pointer @(normalizedMode == "sticker" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")">
+                        100×100mm Sticker
+                    </button>
+                    <button type="button"
+                            data-label-mode="a4"
+                            class="rounded-lg px-2.5 sm:px-3 py-1.5 text-center transition-colors cursor-pointer @(normalizedMode == "a4" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")">
+                        A4 Print &amp; Cut
+                    </button>
+                </div>
+            }
+
+            <a href="/admin/orders/@Id" class="btn-secondary inline-flex items-center gap-1.5">
+                <Icon Name="back" Class="size-4" />
+                <span>Order #@Id</span>
+            </a>
+
+            @if (order is not null)
+            {
+                <a href="/admin/orders/@Id/invoice" class="btn-secondary inline-flex items-center gap-1.5">
+                    <Icon Name="receipt" Class="size-4 text-sky-600" />
+                    <span>Invoice</span>
+                </a>
+                <button type="button" class="btn-primary inline-flex items-center gap-1.5 cursor-pointer" data-print-label>
+                    <Icon Name="tag" Class="size-4" />
+                    <span>Print Parcel Label</span>
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@if (order is null || bill is null)
+{
+    <div class="mx-auto my-12 max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+        <Icon Name="alert" Class="size-10 text-slate-300 mx-auto mb-3" />
+        <h2 class="text-base font-bold text-slate-900">Order #@Id Not Found</h2>
+        <p class="text-xs text-slate-500 mt-1 mb-4">Unable to generate a parcel label for this order ID.</p>
+        <a href="/admin/orders" class="btn-primary text-xs">Back to Orders</a>
+    </div>
+}
+else
+{
+    var cfg = appConfig!;
+    var hasConsignmentId = !string.IsNullOrWhiteSpace(order.ConsignmentId);
+    var primaryBarcodeValue = hasConsignmentId
+        ? order.ConsignmentId!.Trim()
+        : (!string.IsNullOrWhiteSpace(order.CourierTrackingId) ? order.CourierTrackingId!.Trim() : $"JAS-{order.Id}");
+    var barcodeSvg = Code128Barcode.RenderSvg(primaryBarcodeValue);
+    var qrSvg = QrCodeSvg.RenderSvg(primaryBarcodeValue);
+    var codDue = bill.CollectAmount;
+    var itemSummary = order.Items.Count > 0
+        ? string.Join(", ", order.Items.Select(i =>
+            string.IsNullOrWhiteSpace(i.VariantName)
+                ? (i.Quantity > 1 ? $"{i.ProductName} ×{i.Quantity}" : i.ProductName)
+                : (i.Quantity > 1 ? $"{i.ProductName} ({i.VariantName}) ×{i.Quantity}" : $"{i.ProductName} ({i.VariantName})")))
+        : "Store Parcel";
+    var recipientAddress = order.DeliveryAddress is not null
+        ? SteadfastCourierService.BuildRecipientAddress(order.DeliveryAddress)
+        : bill.StreetAddress;
+    var areaLabel = order.DeliveryAddress is not null
+        ? BuildAreaLabel(order.DeliveryAddress)
+        : bill.RegionLine;
+    var parcelNote = !string.IsNullOrWhiteSpace(order.AdminNotes)
+        ? order.AdminNotes.Trim()
+        : $"{cfg.StoreName} Order #{order.Id}";
+
+    @if (!hasConsignmentId)
+    {
+        <div class="no-print mx-auto mb-4 max-w-[105mm] rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <strong class="font-bold">Consignment ID not set yet.</strong>
+            Showing fallback barcode <code class="font-mono font-bold">@primaryBarcodeValue</code>.
+            <a href="/admin/orders/@order.Id" class="underline font-semibold ml-1">Book Steadfast or add Consignment ID →</a>
+        </div>
+    }
+
+    <!-- Quick optional overrides before printing -->
+    <div class="no-print mx-auto mb-4 max-w-[105mm] rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 flex flex-wrap items-center gap-3 text-xs">
+        <label class="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+            <span>Delivery:</span>
+            <select data-label-input="delivery" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900">
+                <option value="Home" selected>Home</option>
+                <option value="Point Pick">Point Pick</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+            <span>Weight:</span>
+            <input type="text" data-label-input="weight" value="N/G" maxlength="20" class="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900 font-mono" />
+        </label>
+    </div>
+
+    <article id="parcel-label-sheet" class="parcel-label-sheet border border-slate-300 bg-white text-slate-950 shadow-sm @(normalizedMode == "a4" ? "is-a4-cutout" : "")">
+        <!-- 1. Merchant Header -->
+        <header class="flex items-center justify-between gap-3 px-3.5 py-2.5 border-b-2 border-black">
+            <div class="flex items-center gap-2 shrink-0">
+                <img src="@cfg.StoreLogoUrl" alt="@cfg.StoreName logo" class="size-10 sm:size-11 rounded-full border border-slate-200 bg-white object-contain p-0.5" width="44" height="44" />
+            </div>
+            <div class="text-right min-w-0 leading-tight">
+                <strong class="block text-sm sm:text-base font-extrabold text-slate-950 truncate">@cfg.StoreName</strong>
+                @if (!string.IsNullOrWhiteSpace(steadfastMerchantId))
+                {
+                    <span class="block text-[11px] font-semibold text-slate-600 mt-0.5">Merchant ID: <span class="font-mono text-slate-800">@steadfastMerchantId</span></span>
+                }
+                else
+                {
+                    <span class="block text-[11px] font-semibold text-slate-600 mt-0.5">@(!string.IsNullOrWhiteSpace(bill.CourierName) ? bill.CourierName : $"Hotline: {cfg.SupportHotline}")</span>
+                }
+            </div>
+        </header>
+
+        <!-- 2. Consignment ID Barcode Focus -->
+        <section class="px-3.5 pt-2.5 pb-2 border-b border-slate-300 text-center bg-white">
+            @if (hasConsignmentId)
+            {
+                <span class="block text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500 mb-1">Consignment ID</span>
+            }
+            <div class="mx-auto max-w-[82mm] parcel-barcode-wrap">
+                @((MarkupString)barcodeSvg)
+            </div>
+            <div class="mt-1 font-mono text-base sm:text-lg font-black tracking-[0.2em] text-slate-950 leading-none select-all">
+                @primaryBarcodeValue
+            </div>
+        </section>
+
+        <!-- 3. QR + Core Meta Split -->
+        <section class="grid grid-cols-[88px_1fr] sm:grid-cols-[96px_1fr] border-b border-slate-300">
+            <div class="border-r border-slate-300 p-2 flex items-center justify-center bg-white">
+                <div class="size-[72px] sm:size-[80px] parcel-qr-wrap">
+                    @((MarkupString)qrSvg)
+                </div>
+            </div>
+            <div class="px-3 py-2 flex flex-col justify-center space-y-1 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">INVOICE</span>
+                    <span class="font-bold text-slate-950 font-mono">JAS-@order.Id</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(bill.CourierTrackingId)
+                    && !string.Equals(bill.CourierTrackingId.Trim(), primaryBarcodeValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">TRACKING</span>
+                        <span class="font-bold text-slate-900 font-mono text-[11px] truncate">@bill.CourierTrackingId</span>
+                    </div>
+                }
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">DELIVERY</span>
+                    <span class="font-bold text-slate-950" data-label-target="delivery">Home</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">WEIGHT</span>
+                    <span class="font-bold text-slate-950 font-mono" data-label-target="weight">N/G</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. Recipient & Item Details -->
+        <section class="px-3.5 py-2.5 text-[11.5px] leading-snug space-y-1 bg-slate-50/50">
+            <div class="grid grid-cols-[58px_1fr] gap-x-2 items-baseline">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">NAME</span>
+                <strong class="font-extrabold text-slate-950 text-xs break-words">@bill.CustomerName</strong>
+            </div>
+            <div class="grid grid-cols-[58px_1fr] gap-x-2 items-baseline">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">PHONE</span>
+                <strong class="font-extrabold text-slate-950 font-mono text-xs">@bill.CustomerPhone</strong>
+            </div>
+            <div class="grid grid-cols-[58px_1fr] gap-x-2 items-baseline">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">ADDRESS</span>
+                <span class="font-semibold text-slate-900 break-words">@recipientAddress</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(areaLabel))
+            {
+                <div class="grid grid-cols-[58px_1fr] gap-x-2 items-baseline">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">AREA</span>
+                    <span class="font-bold text-slate-900 break-words">@areaLabel</span>
+                </div>
+            }
+            <div class="grid grid-cols-[58px_1fr] gap-x-2 items-baseline">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">ITEM</span>
+                <span class="font-bold text-slate-950 line-clamp-2 break-words">@itemSummary</span>
+            </div>
+            <div class="grid grid-cols-[58px_1fr] gap-x-2 items-baseline">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">NOTE</span>
+                <span class="italic text-slate-700 break-words">@parcelNote</span>
+            </div>
+        </section>
+
+        <!-- 5. Bottom COD Box -->
+        <footer class="p-2.5 pt-1.5 bg-white">
+            <div class="border-2 border-black px-3 py-1.5 flex items-center justify-between gap-2">
+                @if (bill.IsCancelled)
+                {
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-rose-700">ORDER CANCELLED</span>
+                    <span class="text-base sm:text-lg font-black font-mono text-rose-700 tabular-nums">৳ 0</span>
+                }
+                else if (codDue > 0m)
+                {
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">CASH ON DELIVERY</span>
+                    <span class="text-base sm:text-lg font-black font-mono text-slate-950 tabular-nums">৳ @codDue.ToString("N0")</span>
+                }
+                else
+                {
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-800">PAID IN FULL (NO COD)</span>
+                    <span class="text-base sm:text-lg font-black font-mono text-emerald-800 tabular-nums">৳ 0</span>
+                }
+            </div>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? ModeQuery { get; set; }
+
+    private Order? order;
+    private OrderBillSummary? bill;
+    private ResolvedAppCustomization? appConfig;
+    private string? steadfastMerchantId;
+    private string normalizedMode = "sticker";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        appConfig = await CustomizationSvc.GetAsync();
+        normalizedMode = string.Equals(ModeQuery?.Trim(), "a4", StringComparison.OrdinalIgnoreCase)
+            ? "a4"
+            : "sticker";
+
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var settings = await db.DeliverySettings.AsNoTracking().FirstOrDefaultAsync();
+        steadfastMerchantId = CourierFraudCheckService.ResolveCredentials(settings?.Customization, Config).SteadfastMerchantId;
+
+        order = await db.Orders.AsNoTracking()
+            .Include(o => o.DeliveryAddress)
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(o => o.Id == Id);
+
+        bill = order is not null ? OrderBillSummary.FromOrder(order) : null;
+    }
+
+    private static string BuildAreaLabel(DeliveryAddress addr)
+    {
+        List<string> parts = [];
+        if (!string.IsNullOrWhiteSpace(addr.Thana)) parts.Add(addr.Thana.Trim());
+        if (!string.IsNullOrWhiteSpace(addr.District))
+        {
+            var dist = addr.District.Trim();
+            if (!parts.Any(p => string.Equals(p, dist, StringComparison.OrdinalIgnoreCase)))
+            {
+                parts.Add(dist.EndsWith("City", StringComparison.OrdinalIgnoreCase) ? dist : $"{dist} City");
+            }
+        }
+        return string.Join(", ", parts);
+    }
+}

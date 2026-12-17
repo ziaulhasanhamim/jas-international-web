@@ -217,6 +217,33 @@ a.guide-product-btn:hover {
     margin: 0 auto;
 }
 
+/* Courier Parcel Sticker Label (100x100mm / A4 cut-out) */
+.parcel-label-sheet {
+    width: 100%;
+    max-width: 105mm;
+    box-sizing: border-box;
+    margin: 0 auto;
+    background: #ffffff;
+    border-radius: 4px;
+}
+
+.parcel-label-sheet.is-a4-cutout {
+    border-style: dashed;
+}
+
+.parcel-barcode-wrap svg {
+    width: 100%;
+    height: 44px;
+    display: block;
+    margin: 0 auto;
+}
+
+.parcel-qr-wrap svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
 @media print {
     html, body {
         background: #ffffff !important;
@@ -280,6 +307,18 @@ a.guide-product-btn:hover {
         display: block !important;
         width: 80mm !important;
         margin: 0 auto !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet {
+        display: block !important;
+        width: 100mm !important;
+        max-width: 100mm !important;
+        margin: 0 auto !important;
+        box-shadow: none !important;
+        border: 1px solid #000000 !important;
+        border-radius: 0 !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
     }
 
     .invoice-table tr,

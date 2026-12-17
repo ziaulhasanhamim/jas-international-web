@@ -314,6 +314,10 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await (anonRes.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden).Should().BeTrue();
 
         using var admin = AdminClient;
+        var orderDetailsHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}");
+        await orderDetailsHtml.Should().Contain($"/admin/orders/{order.OrderId}/label");
+        await orderDetailsHtml.Should().Contain("Courier Label");
+
         var a4Html = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/invoice?format=a4");
         await a4Html.Should().Contain($"INVOICE : {order.OrderId}");
         await a4Html.Should().Contain("JAS International");
@@ -339,6 +343,40 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await thermalHtml.Should().Contain("id=\"invoice-a4-sheet\" class=\"invoice-sheet w-full min-w-0 max-w-full rounded-xl p-4 sm:p-10 print:p-10 border border-slate-200 relative hidden\"");
         await thermalHtml.Should().Contain("id=\"invoice-thermal-sheet\" class=\"thermal-sheet w-full max-w-full rounded-xl p-4 sm:p-5 border border-slate-200 relative block\"");
         await thermalHtml.Should().Contain("size: 80mm auto");
+
+        var anonLabelRes = await anon.GetAsync($"/admin/orders/{order.OrderId}/label");
+        await (anonLabelRes.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden).Should().BeTrue();
+
+        await using (var labelScope = CreateScope())
+        {
+            var adminSvc = labelScope.ServiceProvider.GetRequiredService<AdminService>();
+            var scopeDb = labelScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await adminSvc.SaveCourierFraudSettingsAsync(new CourierFraudSettingsInput
+            {
+                SteadfastMerchantId = "WLUJXQWU"
+            });
+            await scopeDb.Orders.Where(o => o.Id == order.OrderId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(o => o.CourierName, "Steadfast Courier")
+                    .SetProperty(o => o.ConsignmentId, "334804064")
+                    .SetProperty(o => o.CourierTrackingId, "SFR261217TEST"));
+        }
+
+        var labelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label");
+        await labelHtml.Should().Contain("id=\"parcel-label-sheet\"");
+        await labelHtml.Should().Contain("334804064");
+        await labelHtml.Should().Contain("Consignment ID");
+        await labelHtml.Should().Contain("barcode-code128");
+        await labelHtml.Should().Contain("barcode-qr");
+        await labelHtml.Should().Contain("Merchant ID:");
+        await labelHtml.Should().Contain("WLUJXQWU");
+        await labelHtml.Should().Contain($"JAS-{order.OrderId}");
+        await labelHtml.Should().Contain("CASH ON DELIVERY");
+        await labelHtml.Should().Contain("size: 100mm 100mm");
+
+        var a4LabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=a4");
+        await a4LabelHtml.Should().Contain("is-a4-cutout");
+        await a4LabelHtml.Should().Contain("size: A4 portrait");
     }
 
     [Test]

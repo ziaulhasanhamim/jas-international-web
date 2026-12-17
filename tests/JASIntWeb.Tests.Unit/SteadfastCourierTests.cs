@@ -132,4 +132,19 @@ public class SteadfastCourierTests
         await PaymentInputValidation.ToBangladeshLocalPhone("8801811223344").Should().BeEqualTo("01811223344");
         await PaymentInputValidation.IsBangladeshMobileNumber("01234567890").Should().BeFalse();
     }
+
+    [Test]
+    public async Task QrCodeSvg_GeneratesValidDeterministicSvgWithFinderPatterns()
+    {
+        var svg1 = QrCodeSvg.RenderSvg("334804064");
+        var svg2 = QrCodeSvg.RenderSvg("334804064");
+
+        await svg1.Should().BeEqualTo(svg2);
+        await svg1.Should().Contain("<svg class=\"barcode-qr\"");
+        await svg1.Should().Contain("viewBox=\"0 0 25 25\""); // Version 1 (21) + 2*2 quiet zone
+        await QrCodeSvg.RenderSvg("").Should().BeEqualTo(string.Empty);
+
+        var v2 = QrCodeSvg.RenderSvg("https://steadfast.com.bd/t/SFR261217ST49258F1BD");
+        await v2.Should().Contain("<path fill=\"#000000\"");
+    }
 }

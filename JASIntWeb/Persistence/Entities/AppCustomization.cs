@@ -48,6 +48,7 @@ public sealed class AppCustomization
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
     public string? SteadfastWebhookToken { get; set; }
+    public string? SteadfastMerchantId { get; set; }
     public bool SteadfastAutoCreateOnProcessing { get; set; } = true;
     public string? PathaoEmail { get; set; }
     public string? PathaoPassword { get; set; }

@@ -66,6 +66,10 @@
             <a href="/admin/orders/@order.Id/invoice?format=thermal" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
                 <span>Thermal Receipt</span>
             </a>
+            <a href="/admin/orders/@order.Id/label" class="btn-secondary text-xs inline-flex items-center gap-1.5 shadow-2xs">
+                <Icon Name="tag" Class="size-4 text-emerald-600" />
+                <span>Courier Label</span>
+            </a>
             @if (!string.IsNullOrWhiteSpace(order.DeliveryAddress?.PhoneNumber))
             {
                 <a href="@GetWhatsAppUrl(order.DeliveryAddress.PhoneNumber)" target="_blank" rel="noopener" class="btn-secondary text-emerald-700! bg-emerald-50! hover:bg-emerald-100! border-emerald-200! text-xs inline-flex items-center gap-1.5 shadow-2xs">
@@ -392,6 +396,9 @@ else
                                     Track Live ↗
                                 </a>
                             }
+                            <a href="/admin/orders/@order.Id/label" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1 text-[11px] font-bold transition shadow-2xs">
+                                🏷️ Parcel Label
+                            </a>
                         </div>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">

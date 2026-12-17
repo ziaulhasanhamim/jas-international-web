@@ -532,8 +532,41 @@ function bindAdminDelegation() {
         const printBtn = event.target.closest('[data-print]');
         if (printBtn) {
             const mode = printBtn.getAttribute('data-print') === 'thermal' ? 'thermal' : 'a4';
+            document.body.classList.remove('print-mode-label');
             document.body.classList.toggle('print-mode-thermal', mode === 'thermal');
             setInvoicePageRule(mode);
+            window.print();
+            return;
+        }
+
+        // Courier parcel label size mode & print actions
+        const labelModeBtn = event.target.closest('[data-label-mode]');
+        if (labelModeBtn) {
+            const mode = labelModeBtn.getAttribute('data-label-mode') === 'a4' ? 'a4' : 'sticker';
+            const sheet = document.getElementById('parcel-label-sheet');
+            sheet?.classList.toggle('is-a4-cutout', mode === 'a4');
+            document.querySelectorAll('[data-label-mode]').forEach(btn => {
+                const active = btn.getAttribute('data-label-mode') === mode;
+                btn.classList.toggle('bg-white', active);
+                btn.classList.toggle('text-slate-900', active);
+                btn.classList.toggle('shadow-sm', active);
+                btn.classList.toggle('text-slate-600', !active);
+                btn.classList.toggle('hover:text-slate-900', !active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            setLabelPageRule(mode);
+            const url = new URL(location.href);
+            url.searchParams.set('mode', mode);
+            history.replaceState(history.state, '', url.toString());
+            return;
+        }
+
+        if (event.target.closest('[data-print-label]')) {
+            const sheet = document.getElementById('parcel-label-sheet');
+            const mode = sheet?.classList.contains('is-a4-cutout') ? 'a4' : 'sticker';
+            document.body.classList.remove('print-mode-thermal');
+            document.body.classList.add('print-mode-label');
+            setLabelPageRule(mode);
             window.print();
             return;
         }
@@ -562,12 +595,24 @@ function bindAdminDelegation() {
             if (isPost) {
                 clearFormDraft();
                 dirtyForms.delete(event.target);
-                if (!event.target.hasAttribute('data-admin-draft')) {
+            if (!event.target.hasAttribute('data-admin-draft')) {
                     window.jasAdminDrafts?.clear();
                 }
             }
         }
     });
+
+    const syncLabelField = event => {
+        const input = event.target.closest?.('[data-label-input]');
+        if (!input) return;
+        const key = input.getAttribute('data-label-input');
+        const target = document.querySelector(`[data-label-target="${key}"]`);
+        if (target) {
+            target.textContent = input.value?.trim() || (key === 'weight' ? 'N/G' : 'Home');
+        }
+    };
+    document.addEventListener('input', syncLabelField);
+    document.addEventListener('change', syncLabelField);
 
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') closeSidebar();
@@ -608,7 +653,28 @@ function setInvoicePageRule(mode) {
         : '@page { size: A4 portrait; margin: 10mm; }';
 }
 
+function setLabelPageRule(mode) {
+    let styleEl = document.getElementById('pos-print-page-style');
+    if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'pos-print-page-style';
+        document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = mode === 'a4'
+        ? '@page { size: A4 portrait; margin: 12mm; }'
+        : '@page { size: 100mm 100mm; margin: 2mm; }';
+}
+
 function syncInvoiceViewMode() {
+    const labelSheet = document.getElementById('parcel-label-sheet');
+    if (labelSheet) {
+        document.body.classList.remove('print-mode-thermal');
+        document.body.classList.add('print-mode-label');
+        setLabelPageRule(labelSheet.classList.contains('is-a4-cutout') ? 'a4' : 'sticker');
+        return;
+    }
+
+    document.body.classList.remove('print-mode-label');
     const a4Sheet = document.getElementById('invoice-a4-sheet');
     const thermalSheet = document.getElementById('invoice-thermal-sheet');
     if (!a4Sheet || !thermalSheet) {
@@ -635,7 +701,7 @@ export function initAdminEditor() {
 
 export function cleanupAdminSession() {
     cleanupAdminNotifications();
-    document.body.classList.remove('print-mode-thermal');
+    document.body.classList.remove('print-mode-thermal', 'print-mode-label');
 }
 
 function bindLifecycle() {

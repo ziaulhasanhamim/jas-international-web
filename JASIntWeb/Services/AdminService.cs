@@ -2095,6 +2095,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         normalized.SteadfastApiKey = existingCustom.SteadfastApiKey;
         normalized.SteadfastSecretKey = existingCustom.SteadfastSecretKey;
         normalized.SteadfastWebhookToken = existingCustom.SteadfastWebhookToken;
+        normalized.SteadfastMerchantId = existingCustom.SteadfastMerchantId;
         normalized.SteadfastAutoCreateOnProcessing = existingCustom.SteadfastAutoCreateOnProcessing;
         normalized.PathaoEmail = existingCustom.PathaoEmail;
         normalized.PathaoPassword = existingCustom.PathaoPassword;
@@ -2170,6 +2171,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             SteadfastApiKey = MergeSecret(existing.SteadfastApiKey, input.SteadfastApiKey, input.ClearSteadfastKeys),
             SteadfastSecretKey = MergeSecret(existing.SteadfastSecretKey, input.SteadfastSecretKey, input.ClearSteadfastKeys),
             SteadfastWebhookToken = MergeSecret(existing.SteadfastWebhookToken, input.SteadfastWebhookToken, input.ClearSteadfastWebhookToken),
+            SteadfastMerchantId = input.ClearSteadfastKeys ? null : (Clean(input.SteadfastMerchantId, 80) ?? existing.SteadfastMerchantId),
             SteadfastAutoCreateOnProcessing = input.SteadfastAutoCreateOnProcessing,
             PathaoEmail = input.ClearPathao ? null : (Clean(input.PathaoEmail, 200) ?? existing.PathaoEmail),
             PathaoPassword = MergeSecret(existing.PathaoPassword, input.PathaoPassword, input.ClearPathao),
@@ -2189,6 +2191,7 @@ public sealed class CourierFraudSettingsInput
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
     public string? SteadfastWebhookToken { get; set; }
+    public string? SteadfastMerchantId { get; set; }
     public bool ClearSteadfastKeys { get; set; }
     public bool ClearSteadfastWebhookToken { get; set; }
     public bool SteadfastAutoCreateOnProcessing { get; set; } = true;

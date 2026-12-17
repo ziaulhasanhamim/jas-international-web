@@ -15,7 +15,8 @@ public sealed record CourierFraudCredentials(
     string? PathaoAccessToken,
     string? RedxAccessToken,
     bool SteadfastAutoCreateOnProcessing = true,
-    string? SteadfastWebhookToken = null)
+    string? SteadfastWebhookToken = null,
+    string? SteadfastMerchantId = null)
 {
     public bool HasSteadfast => !string.IsNullOrWhiteSpace(SteadfastApiKey) && !string.IsNullOrWhiteSpace(SteadfastSecretKey);
     public bool HasSteadfastWebhook => !string.IsNullOrWhiteSpace(SteadfastWebhookToken);
@@ -124,7 +125,8 @@ public sealed partial class CourierFraudCheckService(
             PathaoAccessToken: Pick(custom?.PathaoAccessToken, config["CourierFraud:PathaoAccessToken"], config["PATHAO_ACCESS_TOKEN"]),
             RedxAccessToken: Pick(custom?.RedxAccessToken, config["CourierFraud:RedxAccessToken"], config["REDX_ACCESS_TOKEN"]),
             SteadfastAutoCreateOnProcessing: custom?.SteadfastAutoCreateOnProcessing ?? true,
-            SteadfastWebhookToken: Pick(custom?.SteadfastWebhookToken, config["CourierFraud:SteadfastWebhookToken"], config["STEADFAST_WEBHOOK_TOKEN"]));
+            SteadfastWebhookToken: Pick(custom?.SteadfastWebhookToken, config["CourierFraud:SteadfastWebhookToken"], config["STEADFAST_WEBHOOK_TOKEN"]),
+            SteadfastMerchantId: Pick(custom?.SteadfastMerchantId, config["CourierFraud:SteadfastMerchantId"], config["STEADFAST_MERCHANT_ID"]));
     }
 
     public async Task<CourierFraudReport> CheckPhoneAsync(string? rawPhone, bool forceRefresh = false, CancellationToken ct = default)

@@ -70,6 +70,10 @@ else
                     <InputText @bind-Value="form.SteadfastSecretKey" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasSteadfast == true ? "Leave blank to keep saved secret" : "Your Steadfast Secret-Key")" />
                 </label>
             </div>
+            <label class="shop-label mt-3">
+                Steadfast Merchant ID (printed on parcel labels, optional)
+                <InputText @bind-Value="form.SteadfastMerchantId" class="shop-input font-mono text-xs" placeholder="@(resolved?.SteadfastMerchantId ?? "e.g. WLUJXQWU")" />
+            </label>
             <label class="check-label mt-3 text-xs text-slate-700">
                 <InputCheckbox @bind-Value="form.SteadfastAutoCreateOnProcessing" />
                 <span>Automatically create a Steadfast parcel and fill consignment/tracking details when courier is <strong>Steadfast Courier</strong> and status is set to <strong>Processing (Preparing)</strong>.</span>
@@ -188,6 +192,7 @@ else
 
         form = new CourierFraudSettingsInput
         {
+            SteadfastMerchantId = settings?.Customization?.SteadfastMerchantId,
             SteadfastAutoCreateOnProcessing = settings?.Customization?.SteadfastAutoCreateOnProcessing ?? true,
             PathaoEmail = settings?.Customization?.PathaoEmail
         };
