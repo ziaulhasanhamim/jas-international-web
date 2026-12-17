@@ -253,16 +253,18 @@ a.guide-product-btn:hover {
         print-color-adjust: exact !important;
     }
 
-    nav,
-    aside,
-    header,
-    footer,
+    body > header,
+    body > footer,
+    .storefront-main > nav,
+    .admin-shell > aside,
     .admin-topbar,
     .admin-footer,
     .admin-breadcrumbs,
     .sidebar,
     .page-heading,
     .no-print,
+    #admin-notif-toast,
+    #admin-notif-panel,
     #navigation-progress,
     #navigation-capsule,
     #components-reconnect-modal {
@@ -311,14 +313,23 @@ a.guide-product-btn:hover {
 
     body.print-mode-label #parcel-label-sheet {
         display: block !important;
-        width: 100mm !important;
-        max-width: 100mm !important;
+        width: 96mm !important;
+        max-width: 96mm !important;
         margin: 0 auto !important;
         box-shadow: none !important;
         border: 1px solid #000000 !important;
         border-radius: 0 !important;
         break-inside: avoid;
         page-break-inside: avoid;
+    }
+
+    body.print-mode-label .parcel-barcode-wrap svg {
+        height: 30px !important;
+    }
+
+    body.print-mode-label .parcel-qr-wrap {
+        width: 56px !important;
+        height: 56px !important;
     }
 
     .invoice-table tr,

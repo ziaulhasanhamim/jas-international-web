@@ -364,6 +364,8 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
 
         var labelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label");
         await labelHtml.Should().Contain("id=\"parcel-label-sheet\"");
+        await labelHtml.Should().Contain("parcel-label-header");
+        await labelHtml.Should().Contain("parcel-label-footer");
         await labelHtml.Should().Contain("334804064");
         await labelHtml.Should().Contain("Consignment ID");
         await labelHtml.Should().Contain("barcode-code128");
@@ -373,6 +375,9 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await labelHtml.Should().Contain($"JAS-{order.OrderId}");
         await labelHtml.Should().Contain("CASH ON DELIVERY");
         await labelHtml.Should().Contain("size: 100mm 100mm");
+
+        var longLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=long");
+        await longLabelHtml.Should().Contain("size: 100mm 150mm");
 
         var a4LabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=a4");
         await a4LabelHtml.Should().Contain("is-a4-cutout");
