@@ -264,24 +264,24 @@ else
 
                 @if (selected?.CampaignOffer is { } activeDeal)
                 {
-                    <div class="mt-3 rounded-2xl border border-rose-200 bg-rose-50/60 p-3.5 flex flex-wrap items-center justify-between gap-3">
-                        <div class="space-y-0.5">
-                            <div class="flex items-center gap-2">
-                                <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-600 text-white">
+                    <div class="mt-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                        <div class="min-w-0 space-y-1.5">
+                            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                <span class="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-rose-600 text-white shadow-2xs">
                                     @activeDeal.BadgeLabel
                                 </span>
-                                <span class="text-xs font-bold text-slate-900">Campaign Price Applied · Save ৳@activeDeal.SavingsAmount.ToString("N0")</span>
+                                <span class="inline-flex items-center whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11px] font-extrabold text-rose-700 border border-rose-200/80 tabular-nums">
+                                    Save ৳@activeDeal.SavingsAmount.ToString("N0")
+                                </span>
+                                <span class="text-xs font-bold text-slate-900">Campaign Price Applied</span>
                             </div>
-                            <p class="text-[11px] text-slate-600">
-                                Discounted under <strong class="text-slate-900">@activeDeal.CampaignName</strong>
-                                @if (activeDeal.EndsAt.HasValue)
-                                {
-                                    <span> · Ends @BangladeshTime.ToBdt(activeDeal.EndsAt.Value).ToString("MMM dd, hh:mm tt")</span>
-                                }
+                            <p class="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+                                Discounted under <strong class="text-slate-900">@activeDeal.CampaignName</strong>@if (activeDeal.EndsAt.HasValue){<span class="whitespace-nowrap font-medium text-slate-700"> · Ends @BangladeshTime.ToBdt(activeDeal.EndsAt.Value).ToString("MMM dd, h:mm tt")</span>}
                             </p>
                         </div>
-                        <a href="/campaigns/@activeDeal.CampaignSlug" class="text-xs font-bold text-rose-700 hover:text-rose-900 underline underline-offset-2 shrink-0">
-                            View Campaign Deals →
+                        <a href="/campaigns/@activeDeal.CampaignSlug" class="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200/90 bg-white px-3 py-2 sm:py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100/60 hover:text-rose-900 whitespace-nowrap shrink-0 transition cursor-pointer">
+                            <span>View Campaign Deals</span>
+                            <span aria-hidden="true">→</span>
                         </a>
                     </div>
                 }

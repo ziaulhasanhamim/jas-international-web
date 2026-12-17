@@ -47,6 +47,7 @@ public sealed class AppCustomization
     // Direct Courier Fraud Checking & Dispatch API Settings
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
+    public string? SteadfastWebhookToken { get; set; }
     public bool SteadfastAutoCreateOnProcessing { get; set; } = true;
     public string? PathaoEmail { get; set; }
     public string? PathaoPassword { get; set; }

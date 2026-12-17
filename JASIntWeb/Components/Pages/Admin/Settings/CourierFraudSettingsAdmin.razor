@@ -37,6 +37,7 @@
             </h2>
             <p class="text-xs text-slate-500 mt-1">
                 Steadfast Direct: @(resolved.HasSteadfast ? "Configured" : "Not set") ·
+                Steadfast Webhook: @(resolved.HasSteadfastWebhook ? "Configured" : "Not set") ·
                 Pathao Merchant: @(resolved.HasPathao ? "Configured" : "Not set") ·
                 RedX Merchant: @(resolved.HasRedx ? "Configured" : "Not set")
             </p>
@@ -73,6 +74,28 @@ else
                 <InputCheckbox @bind-Value="form.SteadfastAutoCreateOnProcessing" />
                 <span>Automatically create a Steadfast parcel and fill consignment/tracking details when courier is <strong>Steadfast Courier</strong> and status is set to <strong>Processing (Preparing)</strong>.</span>
             </label>
+            <div class="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div>
+                    <p class="text-xs font-semibold text-slate-800">Steadfast Delivery Status Webhook</p>
+                    <p class="text-[11px] text-slate-600 mt-0.5">
+                        Callback URL: <code class="font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200 select-all">@SteadfastWebhookUrl</code>
+                    </p>
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        In your Steadfast Merchant Portal → Developer / Webhook settings, set this Callback URL and Bearer Auth Token so delivery updates sync automatically.
+                    </p>
+                </div>
+                <label class="shop-label mb-0!">
+                    Steadfast Webhook Bearer Token @(resolved?.HasSteadfastWebhook == true ? "(Saved ✓)" : "")
+                    <InputText @bind-Value="form.SteadfastWebhookToken" type="password" autocomplete="off" class="shop-input font-mono text-xs" placeholder="@(resolved?.HasSteadfastWebhook == true ? "Leave blank to keep saved webhook token" : "Enter a secret Bearer token matching Steadfast portal")" />
+                </label>
+                @if (resolved?.HasSteadfastWebhook == true)
+                {
+                    <label class="check-label text-xs text-rose-700">
+                        <InputCheckbox @bind-Value="form.ClearSteadfastWebhookToken" />
+                        <span>Clear saved Steadfast webhook token</span>
+                    </label>
+                }
+            </div>
             @if (resolved?.HasSteadfast == true)
             {
                 <label class="check-label mt-2 text-xs text-rose-700">
@@ -148,6 +171,8 @@ else
     private CourierFraudCredentials? resolved;
     private bool saved;
     private string? error;
+
+    private string SteadfastWebhookUrl => $"{Nav.BaseUri.TrimEnd('/')}/api/webhooks/steadfast";
 
     protected override async Task OnInitializedAsync()
     {

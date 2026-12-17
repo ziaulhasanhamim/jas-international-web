@@ -46,7 +46,7 @@
             RequestId = form.AttemptId,
             CartToken = cartToken,
             CustomerName = form.CustomerName?.Trim() ?? "",
-            PhoneNumber = form.PhoneNumber?.Trim() ?? "",
+            PhoneNumber = JASIntWeb.Helpers.PaymentInputValidation.ToBangladeshLocalPhone(form.PhoneNumber),
             Email = string.IsNullOrWhiteSpace(form.Email) ? null : form.Email.Trim(),
             Address = form.Address?.Trim() ?? "",
             Division = form.Division,
@@ -56,7 +56,9 @@
             CouponCode = form.CouponCode,
             PaymentMethod = form.PaymentMethod,
             ReferenceCode = form.ReferenceCode,
-            SenderPhoneNumber = form.SenderPhoneNumber,
+            SenderPhoneNumber = string.IsNullOrWhiteSpace(form.SenderPhoneNumber)
+                ? null
+                : JASIntWeb.Helpers.PaymentInputValidation.ToBangladeshLocalPhone(form.SenderPhoneNumber),
             TransactionId = form.TransactionId,
             ExpectedTotal = form.ExpectedTotal,
             ExpectedAdvanceAmount = form.ExpectedAdvance

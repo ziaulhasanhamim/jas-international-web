@@ -222,7 +222,10 @@ function handleFormSubmit(event) {
         if (event.defaultPrevented && !isEnhanced) return;
 
         restorePendingForm();
-        const spinnerElements = [...(form.querySelectorAll?.('.form-submit-spinner') ?? [])];
+        const spinnerElements = [...new Set([
+            ...(form.querySelectorAll?.('.form-submit-spinner') ?? []),
+            ...(button?.querySelectorAll?.('.form-submit-spinner') ?? [])
+        ])];
         const label = button?.hasAttribute?.('data-pending-text')
             ? button.querySelector('[data-submit-label]')
                 ?? [...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())

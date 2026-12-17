@@ -13,11 +13,11 @@
     {
         <a href="/campaigns/@offer.CampaignSlug"
            @onclick:stopPropagation="true"
-           class="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold @(offer.IsUpcoming ? "bg-slate-800 text-white" : GetCampaignBadgeClasses(offer.ThemeColor)) hover:opacity-90 transition-opacity motion-reduce:transition-none">
-            <span>@(offer.IsUpcoming ? "Coming soon · " : "")@offer.BadgeLabel</span>
+           class="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 max-w-[calc(100%-3.75rem)] whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-semibold @(offer.IsUpcoming ? "bg-slate-800 text-white" : GetCampaignBadgeClasses(offer.ThemeColor)) hover:opacity-90 transition-opacity motion-reduce:transition-none">
+            <span class="truncate">@(offer.IsUpcoming ? "Coming soon · " : "")@offer.BadgeLabel</span>
             @if (offer.DiscountPercent > 0)
             {
-                <span class="tabular-nums">· -@offer.DiscountPercent%</span>
+                <span class="tabular-nums shrink-0">· -@offer.DiscountPercent%</span>
             }
         </a>
     }
@@ -89,9 +89,10 @@
         <div class="flex items-center justify-center mt-2.5 mb-1 min-h-[24px]">
             @if (Product.CampaignOffer is { IsUpcoming: false } cardOffer && Product.OriginalPrice.HasValue && Product.OriginalPrice > Product.Price)
             {
-                <a href="/campaigns/@cardOffer.CampaignSlug" @onclick:stopPropagation="true" class="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50/90 border border-rose-200 px-2 py-0.5 rounded-md hover:bg-rose-100 transition-colors motion-reduce:transition-none tabular-nums">
-                    <Icon Name="tag" Class="size-3" />
-                    <span>@cardOffer.CampaignName · Save ৳@((Product.OriginalPrice.Value - Product.Price).ToString("N0"))</span>
+                <a href="/campaigns/@cardOffer.CampaignSlug" @onclick:stopPropagation="true" class="inline-flex items-center gap-1 max-w-full whitespace-nowrap text-[10px] font-bold text-rose-700 bg-rose-50/90 border border-rose-200 px-2 py-0.5 rounded-md hover:bg-rose-100 transition-colors motion-reduce:transition-none tabular-nums">
+                    <Icon Name="tag" Class="size-3 shrink-0" />
+                    <span class="truncate">@cardOffer.CampaignName</span>
+                    <span class="shrink-0">· Save ৳@((Product.OriginalPrice.Value - Product.Price).ToString("N0"))</span>
                 </a>
             }
             else if (Product.OriginalPrice.HasValue && Product.OriginalPrice > Product.Price)

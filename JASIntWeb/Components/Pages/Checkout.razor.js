@@ -15,3 +15,13 @@ export function initCheckoutSubmission(form) {
     form.addEventListener('submit', () => trackCheckout('checkout_submit'));
     if (form.dataset.checkoutRejected === 'true') trackCheckout('checkout_error', 'checkout_rejected');
 }
+
+export function focusFirstInvalidField() {
+    const target = document.querySelector('.checkout-journey [aria-invalid="true"]')
+        ?? document.querySelector('.checkout-journey [role="alert"]');
+    if (!(target instanceof HTMLElement)) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof target.focus === 'function' && target.matches('input, select, textarea')) {
+        target.focus({ preventScroll: true });
+    }
+}

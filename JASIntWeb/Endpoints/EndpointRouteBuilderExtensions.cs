@@ -17,6 +17,7 @@ public static class EndpointRouteBuilderExtensions
             endpoints.MapAnalyticsEndpoints();
             endpoints.MapAdminUploadEndpoints();
             endpoints.MapPaymentWebhookEndpoints();
+            endpoints.MapSteadfastWebhookEndpoints();
             endpoints.MapAccountEndpoints();
             endpoints.MapCustomerConfidenceEndpoints();
             return endpoints;

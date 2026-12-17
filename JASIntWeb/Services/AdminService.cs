@@ -686,86 +686,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         if (statusChanged)
         {
-            var valid = order.Status switch
-            {
-                OrderStatus.Pending => status is OrderStatus.Processing or OrderStatus.InTransit or OrderStatus.Cancelled,
-                OrderStatus.Processing => status is OrderStatus.InTransit or OrderStatus.Delivered or OrderStatus.Cancelled,
-                OrderStatus.InTransit => status is OrderStatus.Delivered or OrderStatus.Cancelled,
-                _ => false
-            };
-            if (!valid)
-            {
-                throw new InvalidOperationException($"Invalid status transition from {order.Status} to {status}. Delivered or cancelled orders cannot be reopened.");
-            }
-            if ((status is OrderStatus.InTransit or OrderStatus.Delivered) && OrderPaymentState.RequiresPaymentBeforeDispatch(order))
-                throw new InvalidOperationException("Resolve the bKash payment before dispatching or completing delivery.");
-
-            if (status is OrderStatus.Delivered or OrderStatus.Cancelled)
-            {
-                foreach (var item in order.Items.OrderBy(i => i.ProductVariantId))
-                {
-                    await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"InventoryItems\" WHERE \"ProductVariantId\" = {item.ProductVariantId} FOR UPDATE");
-                    var stock = (await db.InventoryItems.SingleOrDefaultAsync(i => i.ProductVariantId == item.ProductVariantId)) ?? throw new InvalidOperationException("Inventory is missing. Review stock before changing this order.");
-                    if (stock.QuantityReserved < item.Quantity)
-                    {
-                        throw new InvalidOperationException("Reserved stock is inconsistent. Review inventory before changing this order.");
-                    }
-                    stock.QuantityReserved -= item.Quantity;
-                    if (status == OrderStatus.Delivered)
-                    {
-                        stock.QuantityOnHand -= item.Quantity;
-                        db.InventoryTransactions.Add(new()
-                        {
-                            ProductVariantId = item.ProductVariantId,
-                            QuantityChange = -item.Quantity,
-                            Type = InventoryTransactionType.Sale,
-                            ReferenceType = "Order",
-                            ReferenceId = order.Id,
-                            Note = "Order delivered"
-                        });
-                    }
-                }
-                var codPayment = status == OrderStatus.Delivered && codBalance > 0m
-                    ? order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Pending)
-                    : null;
-                if (status == OrderStatus.Delivered && codBalance > 0m)
-                {
-                    if (codPayment is null)
-                    {
-                        codPayment = new Payment { OrderId = order.Id, Method = PaymentMethod.CashOnDelivery, Status = PaymentStatus.Completed };
-                        order.Payments.Add(codPayment);
-                    }
-                    codPayment.Amount = codBalance;
-                    codPayment.Status = PaymentStatus.Completed;
-                }
-                foreach (var payment in order.Payments.Where(p => p.Status == PaymentStatus.Pending))
-                    payment.Status = PaymentStatus.Failed;
-            }
-            order.Status = status;
-            order.UpdatedAt = DateTimeOffset.UtcNow;
-            if (status == OrderStatus.Delivered)
-            {
-                order.DeliveredAt = order.UpdatedAt;
-            }
-            else if (status == OrderStatus.Cancelled)
-            {
-                order.CodAmountToCollect = 0m;
-            }
-
-            db.OrderTimelineEvents.Add(new OrderTimelineEvent
-            {
-                OrderId = order.Id,
-                Title = $"Status Updated: {status}",
-                Description = status switch
-                {
-                    OrderStatus.Delivered when codBalance > 0m => $"Delivery confirmed with ৳{codBalance:N2} collected from the customer.",
-                    OrderStatus.Cancelled when OrderPaymentState.IsVerified(order) => "Order cancelled and reserved stock released. Review the received payment for refund.",
-                    OrderStatus.Cancelled => "Order cancelled and reserved stock released.",
-                    _ => "Order status updated by admin."
-                },
-                Actor = "Admin Staff",
-                BadgeColor = status == OrderStatus.Delivered ? "emerald" : (status == OrderStatus.Cancelled ? "rose" : "blue")
-            });
+            await ApplyOrderStatusTransitionAsync(order, status, actor: "Admin Staff");
         }
         else
         {
@@ -792,45 +713,389 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+
+        await NotifyOrderChangedPostCommitAsync(order, statusChanged, previousStatus, status);
+    }
+
+    public async Task<SteadfastWebhookApplyResult> ApplySteadfastWebhookAsync(
+        SteadfastWebhookNotification notification,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+
+        var invoiceOrderId = SteadfastCourierService.ParseOrderIdFromInvoice(notification.Invoice);
+        var orderId = await ResolveSteadfastOrderIdAsync(notification, invoiceOrderId, ct);
+        if (orderId is not { } resolvedOrderId)
+        {
+            return new(
+                Matched: false,
+                Applied: false,
+                Duplicate: false,
+                OrderId: null,
+                Status: null,
+                ConsignmentId: notification.ConsignmentId,
+                Message: "No matching order found for Steadfast webhook.");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"Orders\" WHERE \"Id\" = {resolvedOrderId} FOR UPDATE", ct);
+
+        var order = await db.Orders
+            .Include(o => o.Items).ThenInclude(i => i.ProductVariant)
+            .Include(o => o.Payments)
+            .Include(o => o.DeliveryAddress)
+            .Include(o => o.User)
+            .Include(o => o.TimelineEvents)
+            .SingleOrDefaultAsync(o => o.Id == resolvedOrderId, ct);
+
+        if (order is null)
+        {
+            return new(false, false, false, null, null, notification.ConsignmentId, "Order not found.");
+        }
+
+        await db.Entry(order).ReloadAsync(ct);
+        foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync(ct);
+
+        var metadataUpdated = BackfillSteadfastOrderFields(order, notification);
+        var mapping = SteadfastCourierService.MapWebhookStatus(notification.NormalizedStatus, notification.NotificationType);
+        var baseDescription = BuildSteadfastWebhookDescription(notification);
+
+        var previousStatus = order.Status;
+        var paymentBlocked = mapping.TargetStatus is OrderStatus.InTransit or OrderStatus.Delivered
+            && OrderPaymentState.RequiresPaymentBeforeDispatch(order);
+        var canTransition = mapping.TargetStatus is { } targetStatus
+            && !paymentBlocked
+            && CanSteadfastWebhookTransition(order.Status, targetStatus);
+
+        var timelineTitle = paymentBlocked
+            ? $"{mapping.TimelineTitle} (Payment Hold)"
+            : mapping.TimelineTitle;
+        var timelineBadge = paymentBlocked ? "amber" : mapping.BadgeColor;
+        var timelineDescription = paymentBlocked
+            ? $"{baseDescription} · Automatic status transition skipped because bKash payment verification is still pending."
+            : baseDescription;
+
+        var isDuplicateEvent = order.TimelineEvents.Any(e =>
+            string.Equals(e.Title, timelineTitle, StringComparison.Ordinal)
+            && string.Equals(e.Description, timelineDescription, StringComparison.Ordinal));
+
+        if (isDuplicateEvent && !canTransition && !metadataUpdated)
+        {
+            await tx.CommitAsync(ct);
+            return new(
+                Matched: true,
+                Applied: false,
+                Duplicate: true,
+                OrderId: order.Id,
+                Status: order.Status.ToString(),
+                ConsignmentId: order.ConsignmentId,
+                Message: "Duplicate Steadfast webhook ignored.");
+        }
+
+        var statusChanged = false;
+        if (canTransition && mapping.TargetStatus is { } nextStatus)
+        {
+            await ApplyOrderStatusTransitionAsync(
+                order,
+                nextStatus,
+                actor: "Steadfast Webhook",
+                allowDirectDeliveryFromPending: true,
+                customTimelineTitle: timelineTitle,
+                customTimelineDescription: timelineDescription,
+                badgeColorOverride: timelineBadge);
+            statusChanged = true;
+        }
+        else
+        {
+            order.UpdatedAt = DateTimeOffset.UtcNow;
+            if (!isDuplicateEvent)
+            {
+                db.OrderTimelineEvents.Add(new OrderTimelineEvent
+                {
+                    OrderId = order.Id,
+                    Title = timelineTitle,
+                    Description = timelineDescription,
+                    Actor = "Steadfast Webhook",
+                    BadgeColor = timelineBadge
+                });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        await NotifyOrderChangedPostCommitAsync(order, statusChanged, previousStatus, order.Status);
+
+        return new(
+            Matched: true,
+            Applied: statusChanged || !isDuplicateEvent || metadataUpdated,
+            Duplicate: isDuplicateEvent && !statusChanged && !metadataUpdated,
+            OrderId: order.Id,
+            Status: order.Status.ToString(),
+            ConsignmentId: order.ConsignmentId,
+            Message: $"Steadfast webhook recorded for Order #{order.Id} ({order.Status}).");
+    }
+
+    private async Task<int?> ResolveSteadfastOrderIdAsync(
+        SteadfastWebhookNotification notification,
+        int? invoiceOrderId,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(notification.ConsignmentId))
+        {
+            var cid = notification.ConsignmentId.Trim();
+            var byCid = await db.Orders.AsNoTracking()
+                .Where(o => o.ConsignmentId == cid)
+                .OrderByDescending(o => o.Id)
+                .Select(o => (int?)o.Id)
+                .FirstOrDefaultAsync(ct);
+            if (byCid.HasValue) return byCid;
+        }
+
+        if (!string.IsNullOrWhiteSpace(notification.TrackingCode))
+        {
+            var code = notification.TrackingCode.Trim();
+            var byTracking = await db.Orders.AsNoTracking()
+                .Where(o => o.CourierTrackingId == code)
+                .OrderByDescending(o => o.Id)
+                .Select(o => (int?)o.Id)
+                .FirstOrDefaultAsync(ct);
+            if (byTracking.HasValue) return byTracking;
+        }
+
+        if (invoiceOrderId is > 0)
+        {
+            var exists = await db.Orders.AsNoTracking()
+                .Where(o => o.Id == invoiceOrderId.Value)
+                .Select(o => (int?)o.Id)
+                .FirstOrDefaultAsync(ct);
+            if (exists.HasValue) return exists;
+        }
+
+        return null;
+    }
+
+    private static bool BackfillSteadfastOrderFields(Order order, SteadfastWebhookNotification notification)
+    {
+        var changed = false;
+        if (string.IsNullOrWhiteSpace(order.CourierName))
+        {
+            order.CourierName = "Steadfast Courier";
+            changed = true;
+        }
+
+        if (string.IsNullOrWhiteSpace(order.ConsignmentId) && !string.IsNullOrWhiteSpace(notification.ConsignmentId))
+        {
+            order.ConsignmentId = notification.ConsignmentId;
+            changed = true;
+        }
+
+        if (string.IsNullOrWhiteSpace(order.CourierTrackingId) && !string.IsNullOrWhiteSpace(notification.TrackingCode))
+        {
+            order.CourierTrackingId = notification.TrackingCode;
+            changed = true;
+        }
+
+        var trackingCode = !string.IsNullOrWhiteSpace(order.CourierTrackingId)
+            ? order.CourierTrackingId
+            : notification.TrackingCode;
+        if (string.IsNullOrWhiteSpace(order.CourierTrackingUrl)
+            && !string.IsNullOrWhiteSpace(trackingCode)
+            && IsSteadfastCourier(order.CourierName))
+        {
+            order.CourierTrackingUrl = $"https://steadfast.com.bd/t/{Uri.EscapeDataString(trackingCode.Trim())}";
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private static string BuildSteadfastWebhookDescription(SteadfastWebhookNotification notification)
+    {
+        List<string> parts = [];
+        if (!string.IsNullOrWhiteSpace(notification.TrackingMessage))
+        {
+            parts.Add(notification.TrackingMessage);
+        }
+        else if (!string.IsNullOrWhiteSpace(notification.RawStatus))
+        {
+            parts.Add($"Courier status: {notification.RawStatus}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(notification.ConsignmentId))
+        {
+            parts.Add($"Consignment #{notification.ConsignmentId}");
+        }
+
+        if (notification.CodAmount is > 0m)
+        {
+            parts.Add($"COD ৳{notification.CodAmount.Value:N0}");
+        }
+
+        if (notification.DeliveryCharge is > 0m)
+        {
+            parts.Add($"Charge ৳{notification.DeliveryCharge.Value:N0}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(notification.UpdatedAt))
+        {
+            parts.Add($"Courier time: {notification.UpdatedAt}");
+        }
+
+        return parts.Count > 0 ? string.Join(" · ", parts) : "Steadfast delivery status update received.";
+    }
+
+    private static bool CanSteadfastWebhookTransition(OrderStatus current, OrderStatus target) =>
+        (current, target) switch
+        {
+            (var c, var t) when c == t => false,
+            (OrderStatus.Delivered or OrderStatus.Cancelled, _) => false,
+            (OrderStatus.Pending, OrderStatus.Processing or OrderStatus.InTransit or OrderStatus.Delivered or OrderStatus.Cancelled) => true,
+            (OrderStatus.Processing, OrderStatus.InTransit or OrderStatus.Delivered or OrderStatus.Cancelled) => true,
+            (OrderStatus.InTransit, OrderStatus.Delivered or OrderStatus.Cancelled) => true,
+            _ => false
+        };
+
+    private async Task ApplyOrderStatusTransitionAsync(
+        Order order,
+        OrderStatus status,
+        string actor,
+        bool allowDirectDeliveryFromPending = false,
+        string? customTimelineTitle = null,
+        string? customTimelineDescription = null,
+        string? badgeColorOverride = null)
+    {
+        var codBalance = OrderPaymentState.BalanceAfterBkash(order);
+        var valid = order.Status switch
+        {
+            OrderStatus.Pending => status is OrderStatus.Processing or OrderStatus.InTransit or OrderStatus.Cancelled
+                || (allowDirectDeliveryFromPending && status == OrderStatus.Delivered),
+            OrderStatus.Processing => status is OrderStatus.InTransit or OrderStatus.Delivered or OrderStatus.Cancelled,
+            OrderStatus.InTransit => status is OrderStatus.Delivered or OrderStatus.Cancelled,
+            _ => false
+        };
+        if (!valid)
+        {
+            throw new InvalidOperationException($"Invalid status transition from {order.Status} to {status}. Delivered or cancelled orders cannot be reopened.");
+        }
+
+        if ((status is OrderStatus.InTransit or OrderStatus.Delivered) && OrderPaymentState.RequiresPaymentBeforeDispatch(order))
+            throw new InvalidOperationException("Resolve the bKash payment before dispatching or completing delivery.");
+
+        if (status is OrderStatus.Delivered or OrderStatus.Cancelled)
+        {
+            foreach (var item in order.Items.OrderBy(i => i.ProductVariantId))
+            {
+                await db.Database.ExecuteSqlAsync($"SELECT \"Id\" FROM \"InventoryItems\" WHERE \"ProductVariantId\" = {item.ProductVariantId} FOR UPDATE");
+                var stock = (await db.InventoryItems.SingleOrDefaultAsync(i => i.ProductVariantId == item.ProductVariantId))
+                    ?? throw new InvalidOperationException("Inventory is missing. Review stock before changing this order.");
+                if (stock.QuantityReserved < item.Quantity)
+                {
+                    throw new InvalidOperationException("Reserved stock is inconsistent. Review inventory before changing this order.");
+                }
+
+                stock.QuantityReserved -= item.Quantity;
+                if (status == OrderStatus.Delivered)
+                {
+                    stock.QuantityOnHand -= item.Quantity;
+                    db.InventoryTransactions.Add(new()
+                    {
+                        ProductVariantId = item.ProductVariantId,
+                        QuantityChange = -item.Quantity,
+                        Type = InventoryTransactionType.Sale,
+                        ReferenceType = "Order",
+                        ReferenceId = order.Id,
+                        Note = actor == "Steadfast Webhook" ? "Order delivered (Steadfast webhook)" : "Order delivered"
+                    });
+                }
+            }
+
+            var codPayment = status == OrderStatus.Delivered && codBalance > 0m
+                ? order.Payments.FirstOrDefault(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Pending)
+                : null;
+            if (status == OrderStatus.Delivered && codBalance > 0m)
+            {
+                if (codPayment is null)
+                {
+                    codPayment = new Payment { OrderId = order.Id, Method = PaymentMethod.CashOnDelivery, Status = PaymentStatus.Completed };
+                    order.Payments.Add(codPayment);
+                }
+                codPayment.Amount = codBalance;
+                codPayment.Status = PaymentStatus.Completed;
+            }
+
+            foreach (var payment in order.Payments.Where(p => p.Status == PaymentStatus.Pending))
+                payment.Status = PaymentStatus.Failed;
+        }
+
+        order.Status = status;
+        order.UpdatedAt = DateTimeOffset.UtcNow;
+        if (status == OrderStatus.Delivered)
+        {
+            order.DeliveredAt = order.UpdatedAt;
+        }
+        else if (status == OrderStatus.Cancelled)
+        {
+            order.CodAmountToCollect = 0m;
+        }
+
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            Title = customTimelineTitle ?? $"Status Updated: {status}",
+            Description = customTimelineDescription ?? (status switch
+            {
+                OrderStatus.Delivered when codBalance > 0m => $"Delivery confirmed with ৳{codBalance:N2} collected from the customer.",
+                OrderStatus.Cancelled when OrderPaymentState.IsVerified(order) => "Order cancelled and reserved stock released. Review the received payment for refund.",
+                OrderStatus.Cancelled => "Order cancelled and reserved stock released.",
+                _ => "Order status updated by admin."
+            }),
+            Actor = actor,
+            BadgeColor = badgeColorOverride ?? (status == OrderStatus.Delivered ? "emerald" : (status == OrderStatus.Cancelled ? "rose" : "blue"))
+        });
+    }
+
+    private async Task NotifyOrderChangedPostCommitAsync(Order order, bool statusChanged, OrderStatus previousStatus, OrderStatus status)
+    {
         notifications?.NotifyChanged();
         if (catalog != null) await catalog.InvalidateProductCacheAsync();
 
-        if (statusChanged)
-        {
-            if (metaApi != null)
-            {
-                try
-                {
-                    if (!order.MetaPurchaseSent
-                        && (status == OrderStatus.Processing || (previousStatus == OrderStatus.Pending && status == OrderStatus.InTransit)))
-                    {
-                        // Confirmation/direct dispatch is the conversion milestone; use saved customer attribution.
-                        await metaApi.EnqueuePurchaseEventAsync(order);
-                    }
-                    if (status == OrderStatus.Delivered)
-                    {
-                        await metaApi.EnqueueDeliveredEventAsync(order);
-                    }
-                    else if (status == OrderStatus.Cancelled)
-                    {
-                        await metaApi.EnqueueCancelledEventAsync(order);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[MetaCAPI] Failed to enqueue status event: {ex.Message}");
-                }
-            }
+        if (!statusChanged) return;
 
-            // Dispatch order status update email to customer
+        if (metaApi != null)
+        {
             try
             {
-                await mailService.SendOrderStatusUpdateEmailAsync(order, status);
+                if (!order.MetaPurchaseSent
+                    && (status == OrderStatus.Processing
+                        || (previousStatus == OrderStatus.Pending && status is OrderStatus.InTransit or OrderStatus.Delivered)))
+                {
+                    // Confirmation/dispatch is the conversion milestone; use saved customer attribution.
+                    await metaApi.EnqueuePurchaseEventAsync(order);
+                }
+                if (status == OrderStatus.Delivered)
+                {
+                    await metaApi.EnqueueDeliveredEventAsync(order);
+                }
+                else if (status == OrderStatus.Cancelled)
+                {
+                    await metaApi.EnqueueCancelledEventAsync(order);
+                }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Email] Failed to send order status update email: {ex.Message}");
+                Console.WriteLine($"[MetaCAPI] Failed to enqueue status event: {ex.Message}");
             }
+        }
+
+        // Dispatch order status update email to customer
+        try
+        {
+            await mailService.SendOrderStatusUpdateEmailAsync(order, status);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Email] Failed to send order status update email: {ex.Message}");
         }
     }
 
@@ -1829,6 +2094,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         var existingCustom = settings.Customization ?? new AppCustomization();
         normalized.SteadfastApiKey = existingCustom.SteadfastApiKey;
         normalized.SteadfastSecretKey = existingCustom.SteadfastSecretKey;
+        normalized.SteadfastWebhookToken = existingCustom.SteadfastWebhookToken;
         normalized.SteadfastAutoCreateOnProcessing = existingCustom.SteadfastAutoCreateOnProcessing;
         normalized.PathaoEmail = existingCustom.PathaoEmail;
         normalized.PathaoPassword = existingCustom.PathaoPassword;
@@ -1903,6 +2169,7 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             MailReplyToEmail = existing.MailReplyToEmail,
             SteadfastApiKey = MergeSecret(existing.SteadfastApiKey, input.SteadfastApiKey, input.ClearSteadfastKeys),
             SteadfastSecretKey = MergeSecret(existing.SteadfastSecretKey, input.SteadfastSecretKey, input.ClearSteadfastKeys),
+            SteadfastWebhookToken = MergeSecret(existing.SteadfastWebhookToken, input.SteadfastWebhookToken, input.ClearSteadfastWebhookToken),
             SteadfastAutoCreateOnProcessing = input.SteadfastAutoCreateOnProcessing,
             PathaoEmail = input.ClearPathao ? null : (Clean(input.PathaoEmail, 200) ?? existing.PathaoEmail),
             PathaoPassword = MergeSecret(existing.PathaoPassword, input.PathaoPassword, input.ClearPathao),
@@ -1921,7 +2188,9 @@ public sealed class CourierFraudSettingsInput
 {
     public string? SteadfastApiKey { get; set; }
     public string? SteadfastSecretKey { get; set; }
+    public string? SteadfastWebhookToken { get; set; }
     public bool ClearSteadfastKeys { get; set; }
+    public bool ClearSteadfastWebhookToken { get; set; }
     public bool SteadfastAutoCreateOnProcessing { get; set; } = true;
     public string? PathaoEmail { get; set; }
     public string? PathaoPassword { get; set; }

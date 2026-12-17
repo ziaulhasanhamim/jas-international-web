@@ -97,6 +97,37 @@
              data-contents="@System.Text.Json.JsonSerializer.Serialize(contents)"
              hidden></div>
 
+        <!-- Mobile Quick Order Summary -->
+        <details class="lg:hidden mb-4 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs">
+            <summary class="flex items-center justify-between gap-3 text-xs font-semibold text-slate-700 cursor-pointer list-none">
+                <span class="inline-flex items-center gap-2">
+                    <span class="text-blue-600 font-bold">Order Summary</span>
+                    <span class="text-slate-400">(@Cart.ItemCount @(Cart.ItemCount == 1 ? "item" : "items") · Tap to view)</span>
+                </span>
+                <span class="font-extrabold text-blue-600 text-sm tabular-nums">৳@total.ToString("N0")</span>
+            </summary>
+            <div class="mt-3 pt-3 border-t border-slate-100 space-y-2 text-xs">
+                @foreach (var item in Cart.Items)
+                {
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-700 truncate">@item.Name <span class="text-slate-400">(@item.Variant × @item.Quantity)</span></span>
+                        <span class="font-semibold text-slate-900 tabular-nums shrink-0">৳@item.LineTotal.ToString("N0")</span>
+                    </div>
+                }
+                <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-slate-600">
+                    <span>Delivery Fee (@(deliveryFee == 0 ? "FREE" : OrderAdvancePolicy.ZoneLabel(deliverySettings, selectedDistrict, selectedThana)))</span>
+                    <span class="font-semibold text-slate-900 tabular-nums">@(deliveryFee == 0 ? "FREE" : $"৳{deliveryFee:N0}")</span>
+                </div>
+                @if (couponDiscount > 0)
+                {
+                    <div class="flex items-center justify-between text-emerald-600 font-semibold">
+                        <span>Coupon (@appliedCouponCode)</span>
+                        <span class="tabular-nums">-৳@couponDiscount.ToString("N0")</span>
+                    </div>
+                }
+            </div>
+        </details>
+
         <div class="checkout-layout grid min-w-0 gap-5 sm:gap-8 lg:grid-cols-12 items-start">
             <!-- Left Column: Form (lg:col-span-7) -->
             <section class="min-w-0 lg:col-span-7 space-y-6">
@@ -121,6 +152,7 @@
                                     <input
                                         type="text"
                                         class="field @(hasValidated && !IsCustomerNameValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                        aria-invalid="@(hasValidated && !IsCustomerNameValid ? "true" : null)"
                                         autocomplete="shipping name"
                                         @bind="customerName"
                                         @bind:event="oninput"
@@ -136,6 +168,7 @@
                                     <input
                                         type="tel"
                                         class="field @(hasValidated && !IsPhoneValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                        aria-invalid="@(hasValidated && !IsPhoneValid ? "true" : null)"
                                         autocomplete="shipping tel"
                                         inputmode="tel"
                                         @bind="phoneNumber"
@@ -158,6 +191,7 @@
                                 <input
                                     type="email"
                                     class="field @(hasValidated && !IsEmailValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                    aria-invalid="@(hasValidated && !IsEmailValid ? "true" : null)"
                                     autocomplete="email"
                                     @bind="email"
                                     @bind:event="oninput"
@@ -216,6 +250,7 @@
                                 <label class="field-label">Detailed Street Address / House / Flat / Landmark *</label>
                                 <textarea
                                     class="field min-h-[85px] @(hasValidated && !IsAddressValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
+                                    aria-invalid="@(hasValidated && !IsAddressValid ? "true" : null)"
                                     autocomplete="shipping street-address"
                                     @bind="streetAddress"
                                     @bind:event="oninput"
@@ -261,14 +296,26 @@
                         }
 
                         <!-- Proceed to Payment Button -->
-                        <div class="mt-6 pt-4 border-t border-slate-100">
+                        <div class="mt-6 pt-4 border-t border-slate-100 space-y-2.5">
                             <button
                                 type="button"
-                                class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2"
+                                disabled="@isProceedingToPayment"
+                                class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait"
                                 @onclick="ProceedToPayment"
                             >
-                                <span>Proceed to Payment · ৳@total.ToString("N0") →</span>
+                                @if (isProceedingToPayment)
+                                {
+                                    <span class="form-submit-spinner !mr-0" aria-hidden="true"></span>
+                                    <span>Proceeding to Payment…</span>
+                                }
+                                else
+                                {
+                                    <span>Proceed to Payment · ৳@total.ToString("N0") →</span>
+                                }
                             </button>
+                            <p class="text-center text-[11px] text-slate-500">
+                                Cash on Delivery &amp; bKash accepted · 12-month warranty support
+                            </p>
                         </div>
                     </div>
                 }
@@ -460,6 +507,7 @@
                                         <label class="field-label text-xs font-semibold">Sender bKash Mobile Number *</label>
                                         <input
                                             type="tel"
+                                            required
                                             class="field text-xs @(hasPaymentValidated && !IsSenderPhoneValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
                                             inputmode="tel"
                                             autocomplete="tel"
@@ -479,6 +527,8 @@
                                             <label class="field-label text-xs font-semibold">bKash Transaction ID (TrxID) *</label>
                                             <input
                                                 type="text"
+                                                required
+                                                minlength="6"
                                                 class="field text-xs font-mono uppercase @(hasPaymentValidated && !IsTrxIdValid ? "!border-rose-500 !ring-rose-200 bg-rose-50/20" : "")"
                                                 autocapitalize="characters"
                                                 spellcheck="false"
@@ -511,7 +561,7 @@
 
                         <input type="hidden" form="checkout-place-order" name="Submission.AttemptId" value="@checkoutAttemptToken" />
                         <input type="hidden" form="checkout-place-order" name="Submission.CustomerName" value="@customerName" />
-                        <input type="hidden" form="checkout-place-order" name="Submission.PhoneNumber" value="@phoneNumber" />
+                        <input type="hidden" form="checkout-place-order" name="Submission.PhoneNumber" value="@PaymentInputValidation.ToBangladeshLocalPhone(phoneNumber)" />
                         <input type="hidden" form="checkout-place-order" name="Submission.Email" value="@email" />
                         <input type="hidden" form="checkout-place-order" name="Submission.Address" value="@streetAddress" />
                         <input type="hidden" form="checkout-place-order" name="Submission.Division" value="@selectedDivision" />
@@ -528,7 +578,8 @@
 
                         <div class="mt-6 pt-4 border-t border-slate-100">
                             <button type="submit" form="checkout-place-order" data-pending-text="Placing order…"
-                                    class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2">
+                                    class="checkout-submit btn-primary w-full py-4 text-sm sm:text-base font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait">
+                                <span class="form-submit-spinner !mr-0" hidden aria-hidden="true"></span>
                                 @if (selectedPaymentMode != PaymentModeOption.CashOnDelivery)
                                 {
                                     <span data-submit-label>Submit Payment Details &amp; Place Order · ৳@PayableAmount.ToString("N2")</span>
@@ -773,6 +824,7 @@
     private string? error;
     private bool hasValidated;
     private bool hasPaymentValidated;
+    private bool isProceedingToPayment;
 
     private decimal RequiredAdvance;
     private bool RequiresAdvanceForCOD => RequiredAdvance > 0m;
@@ -1314,48 +1366,67 @@
 
     private async Task ProceedToPayment()
     {
-        hasValidated = true;
-
-        error = GetDeliveryValidationError();
-        if (error is not null) await TrackCheckoutAsync("checkout_error", "delivery_details_invalid");
-        if (error is not null)
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(paymentReferenceCode))
-        {
-            paymentReferenceCode = $"JAS{Random.Shared.Next(1000, 9999)}";
-        }
-
-        if (!string.IsNullOrEmpty(appliedCouponCode))
-        {
-            if (appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
-            {
-                selectedPaymentMode = PaymentModeOption.FullPayment;
-            }
-            else if (appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
-            {
-                selectedPaymentMode = CodPaymentMode;
-            }
-        }
+        if (isProceedingToPayment) return;
+        isProceedingToPayment = true;
 
         try
         {
-            var auth = AuthStateTask != null ? await AuthStateTask : null;
-            var uid = auth?.User != null ? ShoppingService.UserId(auth.User) : null;
-            await using var metaModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/meta-tracking.js");
-            await SyncPixelAdvancedMatchingAsync(metaModule, uid?.ToString());
-        }
-        catch
-        {
-            // Non-blocking Pixel advanced matching update
-        }
+            await Task.Yield();
+            hasValidated = true;
+            error = GetDeliveryValidationError();
+            if (error is not null)
+            {
+                await TrackCheckoutAsync("checkout_error", "delivery_details_invalid");
+                try
+                {
+                    await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Checkout.razor.js");
+                    await module.InvokeVoidAsync("focusFirstInvalidField");
+                }
+                catch
+                {
+                    // Non-blocking focus helper
+                }
+                return;
+            }
 
-        // Save the order only after the customer confirms payment.
-        currentStep = 2;
-        hasPaymentValidated = false;
-        error = null;
+            if (string.IsNullOrWhiteSpace(paymentReferenceCode))
+            {
+                paymentReferenceCode = $"JAS{Random.Shared.Next(1000, 9999)}";
+            }
+
+            if (!string.IsNullOrEmpty(appliedCouponCode))
+            {
+                if (appliedCouponPaymentRestriction == CouponPaymentRestriction.FullOnlineOnly)
+                {
+                    selectedPaymentMode = PaymentModeOption.FullPayment;
+                }
+                else if (appliedCouponPaymentRestriction == CouponPaymentRestriction.CodOnly)
+                {
+                    selectedPaymentMode = CodPaymentMode;
+                }
+            }
+
+            try
+            {
+                var auth = AuthStateTask != null ? await AuthStateTask : null;
+                var uid = auth?.User != null ? ShoppingService.UserId(auth.User) : null;
+                await using var metaModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/modules/meta-tracking.js");
+                await SyncPixelAdvancedMatchingAsync(metaModule, uid?.ToString());
+            }
+            catch
+            {
+                // Non-blocking Pixel advanced matching update
+            }
+
+            // Save the order only after the customer confirms payment.
+            currentStep = 2;
+            hasPaymentValidated = false;
+            error = null;
+        }
+        finally
+        {
+            isProceedingToPayment = false;
+        }
     }
 
     private string? GetDeliveryValidationError()

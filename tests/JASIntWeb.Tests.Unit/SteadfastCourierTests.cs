@@ -1,3 +1,4 @@
+using JASIntWeb.Helpers;
 using JASIntWeb.Persistence.Entities;
 using JASIntWeb.Services;
 
@@ -68,5 +69,67 @@ public class SteadfastCourierTests
 
         await result.Succeeded.Should().BeFalse();
         await result.Message.Contains("already been taken").Should().BeTrue();
+    }
+
+    [Test]
+    public async Task TryParseWebhookJson_ExtractsDeliveryStatusAndTrackingFields()
+    {
+        var json = """
+            {
+              "notification_type": "delivery_status",
+              "consignment_id": 14960742,
+              "invoice": "JAS-105",
+              "cod_amount": 2450.00,
+              "status": "Delivered",
+              "delivery_charge": 110.00,
+              "tracking_message": "Your package has been delivered successfully.",
+              "updated_at": "2026-12-17 11:30:00"
+            }
+            """;
+
+        var ok = SteadfastCourierService.TryParseWebhookJson(json, out var notification, out var error);
+
+        await ok.Should().BeTrue();
+        await error.Should().BeEqualTo("");
+        await notification!.ConsignmentId.Should().BeEqualTo("14960742");
+        await notification.Invoice.Should().BeEqualTo("JAS-105");
+        await notification.NormalizedStatus.Should().BeEqualTo("delivered");
+        await notification.CodAmount.Should().BeEqualTo(2450m);
+        await notification.DeliveryCharge.Should().BeEqualTo(110m);
+        await notification.TrackingMessage.Should().BeEqualTo("Your package has been delivered successfully.");
+        await SteadfastCourierService.ParseOrderIdFromInvoice(notification.Invoice).Should().BeEqualTo(105);
+
+        var mapped = SteadfastCourierService.MapWebhookStatus(notification.NormalizedStatus, notification.NotificationType);
+        await mapped.TargetStatus.Should().BeEqualTo(OrderStatus.Delivered);
+        await mapped.BadgeColor.Should().BeEqualTo("emerald");
+    }
+
+    [Test]
+    public async Task TryParseWebhookJson_RejectsMissingIdentifierAndMapsSpecialStatuses()
+    {
+        var invalidOk = SteadfastCourierService.TryParseWebhookJson("""{"status":"delivered"}""", out _, out var invalidErr);
+        await invalidOk.Should().BeFalse();
+        await invalidErr.Contains("consignment_id").Should().BeTrue();
+
+        var partial = SteadfastCourierService.MapWebhookStatus("Partial Delivered", "delivery_status");
+        await partial.TargetStatus.Should().BeEqualTo(OrderStatus.InTransit);
+        await partial.BadgeColor.Should().BeEqualTo("amber");
+
+        var cancelled = SteadfastCourierService.MapWebhookStatus("cancelled", "delivery_status");
+        await cancelled.TargetStatus.Should().BeEqualTo(OrderStatus.Cancelled);
+        await cancelled.BadgeColor.Should().BeEqualTo("rose");
+
+        var pendingApproval = SteadfastCourierService.MapWebhookStatus("delivered_approval_pending", "delivery_status");
+        await pendingApproval.TargetStatus.Should().BeEqualTo(OrderStatus.InTransit);
+    }
+
+    [Test]
+    public async Task PaymentInputValidation_AcceptsFormattedBangladeshPhonesAndNormalizesToLocal()
+    {
+        await PaymentInputValidation.IsBangladeshMobileNumber("+880 1712-345678").Should().BeTrue();
+        await PaymentInputValidation.IsBangladeshMobileNumber("01712 345 678").Should().BeTrue();
+        await PaymentInputValidation.ToBangladeshLocalPhone("+880 1712-345678").Should().BeEqualTo("01712345678");
+        await PaymentInputValidation.ToBangladeshLocalPhone("8801811223344").Should().BeEqualTo("01811223344");
+        await PaymentInputValidation.IsBangladeshMobileNumber("01234567890").Should().BeFalse();
     }
 }

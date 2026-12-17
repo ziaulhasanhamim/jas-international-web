@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -12,6 +13,32 @@ public sealed record SteadfastCreateOrderResult(
     string? TrackingCode,
     string? TrackingUrl,
     string? SteadfastStatus,
+    string Message);
+
+public sealed record SteadfastWebhookNotification(
+    string? NotificationType,
+    string? ConsignmentId,
+    string? Invoice,
+    string? TrackingCode,
+    string? RawStatus,
+    string NormalizedStatus,
+    string? TrackingMessage,
+    decimal? CodAmount,
+    decimal? DeliveryCharge,
+    string? UpdatedAt);
+
+public sealed record SteadfastWebhookStatusMapping(
+    OrderStatus? TargetStatus,
+    string TimelineTitle,
+    string BadgeColor);
+
+public sealed record SteadfastWebhookApplyResult(
+    bool Matched,
+    bool Applied,
+    bool Duplicate,
+    int? OrderId,
+    string? Status,
+    string? ConsignmentId,
     string Message);
 
 public sealed class SteadfastCourierService(
@@ -310,5 +337,204 @@ public sealed class SteadfastCourierService(
         }
 
         return messages.Count > 0 ? string.Join(" ", messages) : null;
+    }
+
+    public static bool TryParseWebhookJson(string json, out SteadfastWebhookNotification? notification, out string error)
+    {
+        notification = null;
+        error = "";
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            error = "Request body is empty.";
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                error = "Webhook payload must be a JSON object.";
+                return false;
+            }
+
+            var root = doc.RootElement;
+            var source = root;
+            if (root.TryGetProperty("consignment", out var nestedConsignment) && nestedConsignment.ValueKind == JsonValueKind.Object)
+            {
+                source = nestedConsignment;
+            }
+
+            var notificationType = ReadString(root, "notification_type") ?? ReadString(source, "notification_type");
+            var consignmentId = ReadStringOrNumber(source, "consignment_id") ?? ReadStringOrNumber(root, "consignment_id");
+            var invoice = ReadStringOrNumber(source, "invoice") ?? ReadStringOrNumber(root, "invoice");
+            var trackingCode = ReadStringOrNumber(source, "tracking_code") ?? ReadStringOrNumber(root, "tracking_code");
+            var rawStatus = ReadString(source, "status")
+                ?? ReadString(source, "delivery_status")
+                ?? ReadString(root, "status")
+                ?? ReadString(root, "delivery_status");
+            var trackingMessage = ReadString(root, "tracking_message")
+                ?? ReadString(source, "tracking_message")
+                ?? ReadString(root, "message");
+            var codAmount = ReadDecimal(source, "cod_amount") ?? ReadDecimal(root, "cod_amount");
+            var deliveryCharge = ReadDecimal(source, "delivery_charge") ?? ReadDecimal(root, "delivery_charge");
+            var updatedAt = ReadString(root, "updated_at") ?? ReadString(source, "updated_at");
+
+            return TryBuildWebhookNotification(
+                notificationType, consignmentId, invoice, trackingCode, rawStatus, trackingMessage,
+                codAmount, deliveryCharge, updatedAt, out notification, out error);
+        }
+        catch (JsonException)
+        {
+            error = "Invalid JSON payload.";
+            return false;
+        }
+    }
+
+    public static bool TryParseWebhookForm(IFormCollection form, out SteadfastWebhookNotification? notification, out string error)
+    {
+        static string? Clean(IFormCollection f, string key)
+        {
+            var val = f[key].FirstOrDefault();
+            return string.IsNullOrWhiteSpace(val) ? null : val.Trim();
+        }
+
+        static decimal? ParseDec(string? raw) =>
+            decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var val) ? val : null;
+
+        return TryBuildWebhookNotification(
+            notificationType: Clean(form, "notification_type"),
+            consignmentId: Clean(form, "consignment_id"),
+            invoice: Clean(form, "invoice"),
+            trackingCode: Clean(form, "tracking_code"),
+            rawStatus: Clean(form, "status") ?? Clean(form, "delivery_status"),
+            trackingMessage: Clean(form, "tracking_message") ?? Clean(form, "message"),
+            codAmount: ParseDec(Clean(form, "cod_amount")),
+            deliveryCharge: ParseDec(Clean(form, "delivery_charge")),
+            updatedAt: Clean(form, "updated_at"),
+            out notification,
+            out error);
+    }
+
+    private static bool TryBuildWebhookNotification(
+        string? notificationType,
+        string? consignmentId,
+        string? invoice,
+        string? trackingCode,
+        string? rawStatus,
+        string? trackingMessage,
+        decimal? codAmount,
+        decimal? deliveryCharge,
+        string? updatedAt,
+        out SteadfastWebhookNotification? notification,
+        out string error)
+    {
+        notification = null;
+        error = "";
+
+        var isAccountLevelEvent = notificationType?.Trim().ToLowerInvariant() is
+            "payment_request" or "return_list_accepted" or "pickup_request" or "user_update";
+
+        if (!isAccountLevelEvent
+            && string.IsNullOrWhiteSpace(consignmentId)
+            && string.IsNullOrWhiteSpace(trackingCode)
+            && string.IsNullOrWhiteSpace(invoice))
+        {
+            error = "Missing consignment_id, tracking_code, or invoice.";
+            return false;
+        }
+
+        var normalizedStatus = NormalizeStatusToken(rawStatus);
+        if (!isAccountLevelEvent && string.IsNullOrWhiteSpace(normalizedStatus) && string.IsNullOrWhiteSpace(trackingMessage))
+        {
+            var hasParcelChange = notificationType?.Trim().ToLowerInvariant() is
+                "consignment_update" or "cancel_request" or "return_request" or "tracking_update";
+            if (!hasParcelChange)
+            {
+                error = "Missing delivery status or tracking_message.";
+                return false;
+            }
+        }
+
+        notification = new SteadfastWebhookNotification(
+            NotificationType: notificationType?.Trim(),
+            ConsignmentId: consignmentId?.Trim(),
+            Invoice: invoice?.Trim(),
+            TrackingCode: trackingCode?.Trim(),
+            RawStatus: rawStatus?.Trim(),
+            NormalizedStatus: normalizedStatus,
+            TrackingMessage: trackingMessage?.Trim(),
+            CodAmount: codAmount,
+            DeliveryCharge: deliveryCharge,
+            UpdatedAt: updatedAt?.Trim());
+        return true;
+    }
+
+    public static string NormalizeStatusToken(string? rawStatus)
+    {
+        if (string.IsNullOrWhiteSpace(rawStatus)) return "";
+        return rawStatus.Trim()
+            .ToLowerInvariant()
+            .Replace('-', '_')
+            .Replace(' ', '_');
+    }
+
+    public static SteadfastWebhookStatusMapping MapWebhookStatus(string? normalizedStatus, string? notificationType)
+    {
+        var token = NormalizeStatusToken(normalizedStatus);
+        var label = FormatStatusLabel(token);
+        return token switch
+        {
+            "delivered" => new(OrderStatus.Delivered, "Steadfast: Delivered", "emerald"),
+            "cancelled" => new(OrderStatus.Cancelled, "Steadfast: Cancelled", "rose"),
+            "returned" or "return" => new(OrderStatus.Cancelled, "Steadfast: Returned", "rose"),
+            "partial_delivered" => new(OrderStatus.InTransit, "Steadfast: Partially Delivered (Review Required)", "amber"),
+            "delivered_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Delivered (Approval Pending)", "amber"),
+            "partial_delivered_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Partial Delivery (Approval Pending)", "amber"),
+            "cancelled_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Cancellation (Approval Pending)", "amber"),
+            "hold" => new(OrderStatus.InTransit, "Steadfast: Parcel On Hold", "amber"),
+            "in_transit" or "out_for_delivery" or "picked_up" or "sorting" =>
+                new(OrderStatus.InTransit, $"Steadfast: {label}", "blue"),
+            "in_review" or "pending" =>
+                new(OrderStatus.Processing, $"Steadfast: {label}", "blue"),
+            "unknown" or "unknown_approval_pending" =>
+                new(null, $"Steadfast: {label}", "slate"),
+            "" when string.Equals(notificationType, "tracking_update", StringComparison.OrdinalIgnoreCase) =>
+                new(null, "Steadfast Tracking Update", "blue"),
+            "" => new(null, "Steadfast Delivery Update", "blue"),
+            _ => new(null, $"Steadfast: {label}", "blue")
+        };
+    }
+
+    public static int? ParseOrderIdFromInvoice(string? invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice)) return null;
+        var trimmed = invoice.Trim();
+        if (trimmed.StartsWith("JAS-", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed[4..].Trim();
+        }
+        return int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : null;
+    }
+
+    private static string FormatStatusLabel(string normalizedStatus)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedStatus)) return "Update";
+        var parts = normalizedStatus.Split('_', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return string.Join(' ', parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+    }
+
+    private static decimal? ReadDecimal(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out var prop)) return null;
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out var dec)) return dec;
+        if (prop.ValueKind == JsonValueKind.String
+            && decimal.TryParse(prop.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return parsed;
+        }
+        return null;
     }
 }

@@ -1,5 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
+using JASIntWeb.Client.Dtos;
+using JASIntWeb.Endpoints;
 using JASIntWeb.Persistence;
 using JASIntWeb.Persistence.Entities;
 using JASIntWeb.Services;
@@ -180,6 +184,7 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
             ["_handler"] = "courier-fraud-settings",
             ["form.SteadfastApiKey"] = "posted-sf-key",
             ["form.SteadfastSecretKey"] = "posted-sf-secret",
+            ["form.SteadfastWebhookToken"] = "posted-sf-webhook-token",
             ["form.PathaoEmail"] = "merchant@jasinternational.com.bd",
             ["form.PathaoAccessToken"] = "posted-pathao-token",
             ["form.RedxAccessToken"] = "posted-redx-token"
@@ -194,6 +199,7 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         var persisted = (await verifyDb.DeliverySettings.AsNoTracking().FirstAsync()).Customization;
         await persisted.SteadfastApiKey.Should().BeEqualTo("posted-sf-key");
         await persisted.SteadfastSecretKey.Should().BeEqualTo("posted-sf-secret");
+        await persisted.SteadfastWebhookToken.Should().BeEqualTo("posted-sf-webhook-token");
         await persisted.PathaoEmail.Should().BeEqualTo("merchant@jasinternational.com.bd");
         await persisted.PathaoAccessToken.Should().BeEqualTo("posted-pathao-token");
         await persisted.RedxAccessToken.Should().BeEqualTo("posted-redx-token");
@@ -210,6 +216,7 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         {
             SteadfastApiKey = "sf-key",
             SteadfastSecretKey = "sf-secret",
+            SteadfastWebhookToken = "sf-webhook-secret",
             RedxAccessToken = "redx-token"
         });
 
@@ -223,6 +230,7 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         await saved.StoreName.Should().BeEqualTo("JAS Custom");
         await saved.SteadfastApiKey.Should().BeEqualTo("sf-key");
         await saved.SteadfastSecretKey.Should().BeEqualTo("sf-secret");
+        await saved.SteadfastWebhookToken.Should().BeEqualTo("sf-webhook-secret");
         await saved.RedxAccessToken.Should().BeEqualTo("redx-token");
     }
 
@@ -316,5 +324,146 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
             });
         }
+    }
+
+    [Test]
+    public async Task SteadfastWebhookEndpoint_AuthenticatesUpdatesStatusInventoryAndIsReplaySafe()
+    {
+        await using var setupScope = CreateScope();
+        var shop = setupScope.ServiceProvider.GetRequiredService<ShoppingService>();
+        var adminService = setupScope.ServiceProvider.GetRequiredService<AdminService>();
+        var db = setupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var variantId = await db.ProductVariants.AsNoTracking()
+            .Where(v => v.IsDefault && !v.IsDeleted)
+            .OrderBy(v => v.Id)
+            .Select(v => v.Id)
+            .FirstAsync();
+        var initialStock = await db.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductVariantId == variantId);
+        var initialOnHand = initialStock.QuantityOnHand;
+        var initialReserved = initialStock.QuantityReserved;
+
+        var placed = (await shop.CheckoutAsync(null, new CheckoutRequest
+        {
+            RequestId = Guid.NewGuid(),
+            CustomerName = "Webhook COD Buyer",
+            PhoneNumber = "01712345678",
+            Address = "House 15, KDA Avenue",
+            Division = "Khulna",
+            District = "Khulna",
+            Thana = "Khulna Sadar",
+            City = "Khulna Sadar",
+            PaymentMethod = "COD",
+            Items = [new(variantId, 1)]
+        })).Unwrap();
+
+        var orderEntity = await db.Orders.SingleAsync(o => o.Id == placed.OrderId);
+        orderEntity.ConsignmentId = "77889900";
+        orderEntity.CourierName = "Steadfast Courier";
+        orderEntity.Status = OrderStatus.Processing;
+        await db.SaveChangesAsync();
+
+        using var webhookClient = AnonymousClient;
+
+        // 1. Unconfigured webhook returns 503
+        var unconfiguredRes = await webhookClient.PostAsJsonAsync("/api/webhooks/steadfast", new
+        {
+            notification_type = "delivery_status",
+            consignment_id = 77889900,
+            status = "in_transit"
+        });
+        await unconfiguredRes.StatusCode.Should().BeEqualTo(HttpStatusCode.ServiceUnavailable);
+
+        await adminService.SaveCourierFraudSettingsAsync(new CourierFraudSettingsInput
+        {
+            SteadfastWebhookToken = "steadfast-live-token-123"
+        });
+
+        // 2. Wrong Bearer token or wrong X-Signature returns 401
+        using var badAuthReq = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/steadfast")
+        {
+            Content = JsonContent.Create(new { notification_type = "delivery_status", consignment_id = 77889900, status = "in_transit" })
+        };
+        badAuthReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-token");
+        await (await webhookClient.SendAsync(badAuthReq)).StatusCode.Should().BeEqualTo(HttpStatusCode.Unauthorized);
+
+        // 2b. Valid X-Signature HMAC without Bearer is also accepted for Steadfast verification
+        var signedPayload = $$"""{"notification_type":"payment_request","amount":1200}""";
+        var sigHex = Convert.ToHexStringLower(System.Security.Cryptography.HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes("steadfast-live-token-123"),
+            Encoding.UTF8.GetBytes(signedPayload)));
+        using var hmacReq = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/steadfast")
+        {
+            Content = new StringContent(signedPayload, Encoding.UTF8, "application/json")
+        };
+        hmacReq.Headers.Add("X-Signature", sigHex);
+        var hmacRes = await webhookClient.SendAsync(hmacReq);
+        await hmacRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+
+        // 3. Valid Bearer token: in_transit advances Processing -> InTransit and backfills tracking info
+        async Task<HttpResponseMessage> PostSignedAsync(object payload)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/steadfast")
+            {
+                Content = JsonContent.Create(payload)
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "steadfast-live-token-123");
+            return await webhookClient.SendAsync(req);
+        }
+
+        var transitRes = await PostSignedAsync(new
+        {
+            notification_type = "delivery_status",
+            consignment_id = 77889900,
+            invoice = $"JAS-{placed.OrderId}",
+            tracking_code = "SF998877",
+            status = "in_transit",
+            tracking_message = "Parcel departed sorting hub.",
+            updated_at = "2026-12-17 10:00:00"
+        });
+        await transitRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+        var transitBody = await transitRes.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await transitBody!.Matched.Should().BeTrue();
+        await transitBody.Applied.Should().BeTrue();
+        await transitBody.OrderStatus.Should().BeEqualTo("InTransit");
+
+        // 4. Delivered marks Delivered, deducts stock, completes COD payment
+        var deliveredPayload = new
+        {
+            notification_type = "delivery_status",
+            consignment_id = 77889900,
+            invoice = $"JAS-{placed.OrderId}",
+            status = "delivered",
+            cod_amount = placed.Total,
+            tracking_message = "Delivered to customer.",
+            updated_at = "2026-12-17 14:30:00"
+        };
+        var deliveredRes = await PostSignedAsync(deliveredPayload);
+        await deliveredRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+        var deliveredBody = await deliveredRes.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await deliveredBody!.OrderStatus.Should().BeEqualTo("Delivered");
+
+        // 5. Duplicate delivery webhook is idempotent (no double stock deduction or error)
+        var replayRes = await PostSignedAsync(deliveredPayload);
+        await replayRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
+        var replayBody = await replayRes.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await replayBody!.Duplicate.Should().BeTrue();
+        await replayBody.Applied.Should().BeFalse();
+
+        await using var verifyScope = CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var finalOrder = await verifyDb.Orders.AsNoTracking()
+            .Include(o => o.Payments)
+            .Include(o => o.TimelineEvents)
+            .SingleAsync(o => o.Id == placed.OrderId);
+        await finalOrder.Status.Should().BeEqualTo(OrderStatus.Delivered);
+        await finalOrder.CourierTrackingId.Should().BeEqualTo("SF998877");
+        await finalOrder.CourierTrackingUrl.Should().BeEqualTo("https://steadfast.com.bd/t/SF998877");
+        await finalOrder.Payments.Any(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Completed).Should().BeTrue();
+        await finalOrder.TimelineEvents.Count(e => e.Title == "Steadfast: Delivered").Should().BeEqualTo(1);
+
+        var finalStock = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductVariantId == variantId);
+        await finalStock.QuantityOnHand.Should().BeEqualTo(initialOnHand - 1);
+        await finalStock.QuantityReserved.Should().BeEqualTo(initialReserved);
     }
 }
