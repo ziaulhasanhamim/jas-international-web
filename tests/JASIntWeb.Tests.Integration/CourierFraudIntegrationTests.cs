@@ -400,7 +400,7 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         var hmacRes = await webhookClient.SendAsync(hmacReq);
         await hmacRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
 
-        // 3. Valid Bearer token: in_transit advances Processing -> InTransit and backfills tracking info
+        // 3. Valid Bearer token: Steadfast "pending" advances Processing -> InTransit and backfills tracking info
         async Task<HttpResponseMessage> PostSignedAsync(object payload)
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/steadfast")
@@ -417,8 +417,8 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
             consignment_id = 77889900,
             invoice = $"JAS-{placed.OrderId}",
             tracking_code = "SF998877",
-            status = "in_transit",
-            tracking_message = "Parcel departed sorting hub.",
+            status = "pending",
+            tracking_message = "Parcel picked up by Steadfast Rider.",
             updated_at = "2026-12-17 10:00:00"
         });
         await transitRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);

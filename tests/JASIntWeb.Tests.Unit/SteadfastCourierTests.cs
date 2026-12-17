@@ -121,6 +121,15 @@ public class SteadfastCourierTests
 
         var pendingApproval = SteadfastCourierService.MapWebhookStatus("delivered_approval_pending", "delivery_status");
         await pendingApproval.TargetStatus.Should().BeEqualTo(OrderStatus.InTransit);
+
+        var steadfastPending = SteadfastCourierService.MapWebhookStatus("pending", "delivery_status");
+        await steadfastPending.TargetStatus.Should().BeEqualTo(OrderStatus.InTransit);
+
+        var trackingUpdate = SteadfastCourierService.MapWebhookStatus("", "tracking_update");
+        await trackingUpdate.TargetStatus.Should().BeEqualTo(OrderStatus.InTransit);
+
+        var inReview = SteadfastCourierService.MapWebhookStatus("in_review", "delivery_status");
+        await inReview.TargetStatus.Should().BeEqualTo(OrderStatus.Processing);
     }
 
     [Test]

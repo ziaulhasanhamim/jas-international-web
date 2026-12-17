@@ -493,14 +493,16 @@ public sealed class SteadfastCourierService(
             "partial_delivered_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Partial Delivery (Approval Pending)", "amber"),
             "cancelled_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Cancellation (Approval Pending)", "amber"),
             "hold" => new(OrderStatus.InTransit, "Steadfast: Parcel On Hold", "amber"),
+            "pending" =>
+                new(OrderStatus.InTransit, "Steadfast: In Transit (Pending Delivery)", "blue"),
             "in_transit" or "out_for_delivery" or "picked_up" or "sorting" =>
                 new(OrderStatus.InTransit, $"Steadfast: {label}", "blue"),
-            "in_review" or "pending" =>
-                new(OrderStatus.Processing, $"Steadfast: {label}", "blue"),
+            "in_review" =>
+                new(OrderStatus.Processing, "Steadfast: In Review", "blue"),
             "unknown" or "unknown_approval_pending" =>
                 new(null, $"Steadfast: {label}", "slate"),
             "" when string.Equals(notificationType, "tracking_update", StringComparison.OrdinalIgnoreCase) =>
-                new(null, "Steadfast Tracking Update", "blue"),
+                new(OrderStatus.InTransit, "Steadfast: Tracking Update (In Transit)", "blue"),
             "" => new(null, "Steadfast Delivery Update", "blue"),
             _ => new(null, $"Steadfast: {label}", "blue")
         };
