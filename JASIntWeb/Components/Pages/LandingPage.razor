@@ -3,6 +3,7 @@
 @using JASIntWeb.Persistence
 @using JASIntWeb.Persistence.Entities
 @using JASIntWeb.Services
+@using JASIntWeb.Services.Meta
 @using JASIntWeb.Services.Seo
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<AppDbContext> DbFactory
@@ -223,7 +224,7 @@ else
 
                 var sku = (!string.IsNullOrWhiteSpace(defaultVariant?.SKU) ? defaultVariant.SKU : (defaultVariant != null ? $"V{defaultVariant.Id}" : $"P{product.Id}")).Trim().ToUpperInvariant();
                 viewContentEventId = $"vc_lp_{defaultVariant?.Id ?? product.Id}_{Guid.CreateVersion7():N}";
-                if (HttpContext != null && defaultVariant != null)
+                if (HttpContext != null && defaultVariant != null && HttpMethods.IsGet(HttpContext.Request.Method) && !MetaConversionsApiService.IsPrefetchRequest(HttpContext))
                 {
                     _ = MetaApi.EnqueueViewContentEventAsync(sku, product.Name, product.Category?.Name, effectivePrice, viewContentEventId, HttpContext);
                 }

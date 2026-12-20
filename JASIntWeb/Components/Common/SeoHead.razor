@@ -28,6 +28,16 @@
     <meta name="description" content="@cleanDesc" />
     <meta name="robots" content="@robotsDirective" />
     <link rel="canonical" href="@canonicalUrl" />
+    @if (AlternateLinks != null)
+    {
+        @foreach (var alt in AlternateLinks)
+        {
+            if (!string.IsNullOrWhiteSpace(alt.HrefLang) && !string.IsNullOrWhiteSpace(alt.Url))
+            {
+                <link rel="alternate" hreflang="@alt.HrefLang" href="@Seo.BuildAbsoluteUrl(alt.Url)" />
+            }
+        }
+    }
 
     <!-- Open Graph Metadata -->
     <meta property="og:site_name" content="@storeName" />
@@ -137,6 +147,7 @@
     [Parameter] public string? Robots { get; set; }
     [Parameter] public string? PrevUrl { get; set; }
     [Parameter] public string? NextUrl { get; set; }
+    [Parameter] public IReadOnlyList<(string HrefLang, string Url)>? AlternateLinks { get; set; }
     [Parameter] public IEnumerable<string>? JsonLd { get; set; }
 
     [Parameter] public decimal? ProductPrice { get; set; }

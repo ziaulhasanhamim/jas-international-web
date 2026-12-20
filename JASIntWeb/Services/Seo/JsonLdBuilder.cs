@@ -118,6 +118,13 @@ public static class JsonLdBuilder
                     ["dayOfWeek"] = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Saturday", "Sunday" },
                     ["opens"] = "10:00",
                     ["closes"] = "21:00"
+                },
+                new Dictionary<string, object>
+                {
+                    ["@type"] = "OpeningHoursSpecification",
+                    ["dayOfWeek"] = new[] { "Friday" },
+                    ["opens"] = "15:00",
+                    ["closes"] = "21:00"
                 }
             }
         };

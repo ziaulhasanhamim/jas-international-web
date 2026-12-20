@@ -543,20 +543,10 @@ function bindAdminDelegation() {
         const labelModeBtn = event.target.closest('[data-label-mode]');
         if (labelModeBtn) {
             const rawMode = labelModeBtn.getAttribute('data-label-mode');
-            const mode = rawMode === 'a4' ? 'a4' : (rawMode === 'long' ? 'long' : 'sticker');
-            const sheet = document.getElementById('parcel-label-sheet');
-            sheet?.setAttribute('data-label-active-mode', mode);
-            sheet?.classList.toggle('is-a4-cutout', mode === 'a4');
-            document.querySelectorAll('[data-label-mode]').forEach(btn => {
-                const active = btn.getAttribute('data-label-mode') === mode;
-                btn.classList.toggle('bg-white', active);
-                btn.classList.toggle('text-slate-900', active);
-                btn.classList.toggle('shadow-sm', active);
-                btn.classList.toggle('text-slate-600', !active);
-                btn.classList.toggle('hover:text-slate-900', !active);
-                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            });
-            setLabelPageRule(mode);
+            const mode = rawMode === 'a4'
+                ? 'a4'
+                : (rawMode === 'long' ? 'long' : (rawMode === 'thermal' ? 'thermal' : 'sticker'));
+            applyLabelMode(mode);
             const url = new URL(location.href);
             url.searchParams.set('mode', mode);
             history.replaceState(history.state, '', url.toString());
@@ -566,7 +556,9 @@ function bindAdminDelegation() {
         if (event.target.closest('[data-print-label]')) {
             const sheet = document.getElementById('parcel-label-sheet');
             const mode = sheet?.getAttribute('data-label-active-mode')
-                ?? (sheet?.classList.contains('is-a4-cutout') ? 'a4' : 'sticker');
+                ?? (sheet?.classList.contains('is-a4-cutout')
+                    ? 'a4'
+                    : (sheet?.classList.contains('is-thermal-80') ? 'thermal' : 'sticker'));
             document.body.classList.remove('print-mode-thermal');
             document.body.classList.add('print-mode-label');
             setLabelPageRule(mode);
@@ -656,6 +648,24 @@ function setInvoicePageRule(mode) {
         : '@page { size: A4 portrait; margin: 10mm; }';
 }
 
+function applyLabelMode(mode) {
+    const sheet = document.getElementById('parcel-label-sheet');
+    if (!sheet) return;
+    sheet.setAttribute('data-label-active-mode', mode);
+    sheet.classList.toggle('is-a4-cutout', mode === 'a4');
+    sheet.classList.toggle('is-thermal-80', mode === 'thermal');
+    document.querySelectorAll('[data-label-mode]').forEach(btn => {
+        const active = btn.getAttribute('data-label-mode') === mode;
+        btn.classList.toggle('bg-white', active);
+        btn.classList.toggle('text-slate-900', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('text-slate-600', !active);
+        btn.classList.toggle('hover:text-slate-900', !active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    setLabelPageRule(mode);
+}
+
 function setLabelPageRule(mode) {
     let styleEl = document.getElementById('pos-print-page-style');
     if (!styleEl) {
@@ -664,10 +674,12 @@ function setLabelPageRule(mode) {
         document.head.appendChild(styleEl);
     }
     styleEl.textContent = mode === 'a4'
-        ? '@page { size: A4 portrait; margin: 10mm; }'
+        ? '@page { size: A4 portrait; margin: 8mm; }'
         : (mode === 'long'
-            ? '@page { size: 100mm 150mm; margin: 2mm; }'
-            : '@page { size: 100mm 100mm; margin: 2mm; }');
+            ? '@page { size: 100mm 150mm; margin: 3mm; }'
+            : (mode === 'thermal'
+                ? '@page { size: 80mm 120mm; margin: 2mm; }'
+                : '@page { size: 100mm 100mm; margin: 3mm; }'));
 }
 
 function syncInvoiceViewMode() {
@@ -676,8 +688,10 @@ function syncInvoiceViewMode() {
         document.body.classList.remove('print-mode-thermal');
         document.body.classList.add('print-mode-label');
         const mode = labelSheet.getAttribute('data-label-active-mode')
-            ?? (labelSheet.classList.contains('is-a4-cutout') ? 'a4' : 'sticker');
-        setLabelPageRule(mode);
+            ?? (labelSheet.classList.contains('is-a4-cutout')
+                ? 'a4'
+                : (labelSheet.classList.contains('is-thermal-80') ? 'thermal' : 'sticker'));
+        applyLabelMode(mode);
         return;
     }
 

@@ -217,18 +217,63 @@ a.guide-product-btn:hover {
     margin: 0 auto;
 }
 
-/* Courier Parcel Sticker Label (100x100mm / A4 cut-out) */
+/* Courier Parcel Sticker Label (4x4" 100x100mm / 4x6" 100x150mm / 80x120mm / A4 top-left) */
 .parcel-label-sheet {
     width: 100%;
-    max-width: 105mm;
+    max-width: 100mm;
     box-sizing: border-box;
     margin: 0 auto;
     background: #ffffff;
     border-radius: 4px;
+    overflow: hidden;
 }
 
 .parcel-label-sheet.is-a4-cutout {
     border-style: dashed;
+}
+
+.parcel-label-sheet.is-thermal-80 {
+    max-width: 80mm;
+}
+
+.parcel-label-sheet .parcel-label-meta,
+.parcel-label-sheet .parcel-label-details {
+    min-width: 0;
+}
+
+.parcel-label-sheet .parcel-label-details > div {
+    display: grid;
+    grid-template-columns: 54px 1fr;
+    column-gap: 6px;
+    align-items: baseline;
+}
+
+.parcel-label-sheet .parcel-label-details > div > *:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.parcel-label-sheet.is-thermal-80 .parcel-label-header {
+    padding: 6px 8px;
+}
+
+.parcel-label-sheet.is-thermal-80 .parcel-label-logo {
+    width: 28px;
+    height: 28px;
+}
+
+.parcel-label-sheet.is-thermal-80 .parcel-label-meta-split {
+    grid-template-columns: 60px 1fr;
+}
+
+.parcel-label-sheet.is-thermal-80 .parcel-qr-wrap {
+    width: 48px;
+    height: 48px;
+}
+
+.parcel-label-sheet.is-thermal-80 .parcel-label-details > div {
+    grid-template-columns: 50px 1fr;
+    column-gap: 6px;
 }
 
 .parcel-barcode-wrap svg {
@@ -313,23 +358,102 @@ a.guide-product-btn:hover {
 
     body.print-mode-label #parcel-label-sheet {
         display: block !important;
-        width: 96mm !important;
-        max-width: 96mm !important;
-        margin: 0 auto !important;
+        width: 100% !important;
+        max-width: 94mm !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
         box-shadow: none !important;
         border: 1px solid #000000 !important;
         border-radius: 0 !important;
+        overflow: hidden !important;
         break-inside: avoid;
         page-break-inside: avoid;
     }
 
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 {
+        width: 100% !important;
+        max-width: 76mm !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet.is-a4-cutout {
+        width: 100% !important;
+        max-width: 96mm !important;
+    }
+
+    /* Compact vertical rhythm on 100x100mm (4x4") and 80x120mm so everything fits on 1 page without overflow */
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-header,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-header {
+        padding: 4px 8px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-logo,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-logo {
+        width: 26px !important;
+        height: 26px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-barcode-section,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-barcode-section {
+        padding: 4px 8px 3px !important;
+    }
+
     body.print-mode-label .parcel-barcode-wrap svg {
-        height: 30px !important;
+        height: 28px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-barcode-wrap svg,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-barcode-wrap svg {
+        height: 22px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-consignment,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-consignment {
+        font-size: 12px !important;
+        margin-top: 2px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-qr-cell,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-qr-cell {
+        padding: 4px !important;
     }
 
     body.print-mode-label .parcel-qr-wrap {
-        width: 56px !important;
-        height: 56px !important;
+        width: 52px !important;
+        height: 52px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-qr-wrap,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-qr-wrap {
+        width: 42px !important;
+        height: 42px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-meta,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-meta {
+        padding: 3px 8px !important;
+        font-size: 9.5px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-details,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-details {
+        padding: 4px 8px !important;
+        font-size: 9px !important;
+        line-height: 1.25 !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-details strong,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-details strong {
+        font-size: 9.5px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-footer,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-footer {
+        padding: 3px 8px 5px !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] .parcel-label-cod-box,
+    body.print-mode-label #parcel-label-sheet.is-thermal-80 .parcel-label-cod-box {
+        padding: 3px 8px !important;
     }
 
     .invoice-table tr,

@@ -78,12 +78,18 @@ public sealed class SeoService(IConfiguration configuration) : ISeoService
             path = string.Empty;
         }
 
-        // Whitelist only legitimate pagination: keep ?page=X if X > 1
+        // Whitelist only legitimate pagination (?page=X if X > 1) and Bangla guide variants (?lang=bn on /guides/...)
         var allowedQuery = string.Empty;
         if (!string.IsNullOrEmpty(queryString))
         {
             var parsed = QueryHelpers.ParseQuery(queryString);
-            if (parsed.TryGetValue("page", out var pageValues) &&
+            if (path.StartsWith("/guides/", StringComparison.OrdinalIgnoreCase) &&
+                parsed.TryGetValue("lang", out var langValues) &&
+                string.Equals(langValues.FirstOrDefault(), "bn", StringComparison.OrdinalIgnoreCase))
+            {
+                allowedQuery = "?lang=bn";
+            }
+            else if (parsed.TryGetValue("page", out var pageValues) &&
                 int.TryParse(pageValues.FirstOrDefault(), out var pageNum) &&
                 pageNum > 1)
             {

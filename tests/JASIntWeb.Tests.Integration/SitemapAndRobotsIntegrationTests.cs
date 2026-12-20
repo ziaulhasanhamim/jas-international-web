@@ -294,4 +294,22 @@ public class SitemapAndRobotsIntegrationTests : JasIntegrationTestBase
         var combinedHtml = await combinedResp.Content.ReadAsStringAsync();
         await combinedHtml.Should().Contain("name=\"robots\" content=\"noindex,follow\"");
     }
+
+    [Test]
+    public async Task PagesSitemap_IncludesOffers_AndUtilityPagesAreNoindex_AndProductJsonLdHasShipping()
+    {
+        var client = Factory.CreateClient();
+
+        var pagesSitemap = await client.GetStringAsync("/sitemap-pages.xml");
+        await pagesSitemap.Should().Contain("https://www.jasinternational.com.bd/offers");
+
+        var productHtml = await client.GetStringAsync("/product/oraimo-boompop2-ohp-610-head-phone");
+        await productHtml.Should().Contain("\"shippingDetails\"");
+
+        foreach (var path in new[] { "/cart", "/wishlist", "/track-order" })
+        {
+            var html = await client.GetStringAsync(path);
+            await html.Should().Contain("noindex,nofollow");
+        }
+    }
 }

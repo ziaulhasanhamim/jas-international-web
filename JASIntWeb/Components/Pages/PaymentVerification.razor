@@ -8,6 +8,7 @@
 @inject NavigationManager Nav
 
 <PageTitle>@(order is null ? "Payment Verification" : $"Payment Verification · Order #{order.Id}") · JAS International</PageTitle>
+<HeadContent><meta name="robots" content="noindex,nofollow" /></HeadContent>
 
 <div class="shop-container payment-journey py-6 sm:py-12 max-w-2xl mx-auto">
     @if (isLoading)

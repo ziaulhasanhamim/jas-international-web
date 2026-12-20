@@ -382,6 +382,10 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         var a4LabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=a4");
         await a4LabelHtml.Should().Contain("is-a4-cutout");
         await a4LabelHtml.Should().Contain("size: A4 portrait");
+
+        var thermalLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=thermal");
+        await thermalLabelHtml.Should().Contain("is-thermal-80");
+        await thermalLabelHtml.Should().Contain("size: 80mm 120mm");
     }
 
     [Test]

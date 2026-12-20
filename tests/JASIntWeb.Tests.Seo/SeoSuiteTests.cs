@@ -117,6 +117,16 @@ public class SeoSuiteTests
         await canonical.Should().BeEqualTo("https://www.jasinternational.com.bd/product/apple-20w-charger");
     }
 
+    [Test]
+    public async Task CanonicalUrl_PreservesBanglaLanguageOnlyOnGuidePages()
+    {
+        var seo = CreateSeoService();
+        await seo.BuildCanonicalUrl("/guides/best-earbuds-bd?lang=bn")
+            .Should().BeEqualTo("https://www.jasinternational.com.bd/guides/best-earbuds-bd?lang=bn");
+        await seo.BuildCanonicalUrl("/product/apple-20w-charger?lang=bn")
+            .Should().BeEqualTo("https://www.jasinternational.com.bd/product/apple-20w-charger");
+    }
+
     #endregion
 
     #region 2. Search Title & Meta Description Construction
@@ -376,6 +386,11 @@ public class SeoSuiteTests
         await address.GetProperty("@type").GetString().Should().BeEqualTo("PostalAddress");
         await address.GetProperty("addressLocality").GetString().Should().BeEqualTo("Khulna");
         await address.GetProperty("addressCountry").GetString().Should().BeEqualTo("BD");
+
+        var hours = root.GetProperty("openingHoursSpecification");
+        await hours.GetArrayLength().Should().BeEqualTo(2);
+        await hours[1].GetProperty("dayOfWeek")[0].GetString().Should().BeEqualTo("Friday");
+        await hours[1].GetProperty("opens").GetString().Should().BeEqualTo("15:00");
     }
 
     [Test]

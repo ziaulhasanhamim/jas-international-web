@@ -4,6 +4,7 @@
 @inject ILogger<CheckoutPage> Logger
 
 <PageTitle>Secure Checkout · JAS International</PageTitle>
+<HeadContent><meta name="robots" content="noindex,nofollow" /></HeadContent>
 
 <form id="checkout-place-order" method="post" data-enhance data-scroll-top @formname="place-order" @onsubmit="PlaceOrderAsync"
       data-submit-indication="true" data-checkout-rejected="@(error is not null ? "true" : null)">

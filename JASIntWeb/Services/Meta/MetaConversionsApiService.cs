@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -112,13 +114,26 @@ public sealed partial class MetaConversionsApiService(
         return (fbp, fbc, MetaClickId.Extract(fbc));
     }
 
-    [GeneratedRegex(@"(HeadlessChrome|curl/|python-requests|Go-http-client|AdsBot-Google|Discordbot|Slackbot|Wget/|PostmanRuntime)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"(HeadlessChrome|curl/|python-requests|Go-http-client|AdsBot-Google|Discordbot|Slackbot|Wget/|PostmanRuntime|Playwright|Puppeteer|Bytespider|PetalBot|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|YandexBot|Applebot|WhatsApp/|TelegramBot)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex ExtraBotRegex();
 
     public static bool IsBotUserAgent(string? userAgent)
     {
         if (string.IsNullOrWhiteSpace(userAgent)) return false;
         return UserAgentParser.IsBot(userAgent) || ExtraBotRegex().IsMatch(userAgent);
+    }
+
+    public static bool IsPrefetchRequest(HttpContext? context)
+    {
+        if (context is null) return false;
+        return ContainsPrefetchToken(context.Request.Headers["Sec-Purpose"])
+            || ContainsPrefetchToken(context.Request.Headers["Purpose"])
+            || ContainsPrefetchToken(context.Request.Headers["X-Purpose"]);
+
+        static bool ContainsPrefetchToken(string? header) =>
+            !string.IsNullOrWhiteSpace(header)
+            && (header.Contains("prefetch", StringComparison.OrdinalIgnoreCase)
+                || header.Contains("preview", StringComparison.OrdinalIgnoreCase));
     }
 
     public static MetaUserData ExtractUserDataInternal(HttpContext? httpContext, CheckoutRequest? request = null) =>
@@ -253,9 +268,17 @@ public sealed partial class MetaConversionsApiService(
             return false;
         }
 
+        if (httpContext != null && (HttpMethods.IsHead(httpContext.Request.Method) || HttpMethods.IsOptions(httpContext.Request.Method) || IsPrefetchRequest(httpContext)))
+        {
+            userData = default!;
+            authUserId = null;
+            eventSourceUrl = fallbackUrl;
+            return false;
+        }
+
         // Snapshot HttpContext synchronously before any await so Kestrel request recycling cannot drop IP/cookies
         userData = ExtractUserData(httpContext);
-        if (IsBotUserAgent(userData.ClientUserAgent))
+        if ((httpContext != null && string.IsNullOrWhiteSpace(userData.ClientUserAgent)) || IsBotUserAgent(userData.ClientUserAgent))
         {
             authUserId = null;
             eventSourceUrl = fallbackUrl;
@@ -793,8 +816,8 @@ public sealed partial class MetaConversionsApiService(
         if (!string.IsNullOrWhiteSpace(user.Country))
             dict["country"] = new[] { HashSha256(user.Country.Trim().ToLowerInvariant()) };
 
-        if (!string.IsNullOrWhiteSpace(user.ClientIpAddress))
-            dict["client_ip_address"] = user.ClientIpAddress.Trim();
+        if (TryNormalizePublicIp(user.ClientIpAddress, out var validIp))
+            dict["client_ip_address"] = validIp;
 
         if (!string.IsNullOrWhiteSpace(user.ClientUserAgent))
             dict["client_user_agent"] = user.ClientUserAgent.Trim();
@@ -896,9 +919,105 @@ public sealed partial class MetaConversionsApiService(
 
     public static string? ResolveClientIp(HttpContext context)
     {
-        var ip = context.Connection.RemoteIpAddress;
-        if (ip is null) return null;
-        return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
+        // Only trust forwarding headers when the socket peer is an internal proxy/loopback address;
+        // direct public peers must keep their actual socket IP so callers cannot spoof X-Forwarded-For.
+        var remoteIp = context.Connection.RemoteIpAddress;
+        if (remoteIp is not null)
+        {
+            if (TryNormalizePublicIp(remoteIp, out var directPublicIp))
+            {
+                return directPublicIp;
+            }
+        }
+
+        if (TryNormalizePublicIp(context.Request.Headers["CF-Connecting-IP"].FirstOrDefault(), out var cfIp))
+            return cfIp;
+
+        if (TryNormalizePublicIp(context.Request.Headers["True-Client-IP"].FirstOrDefault(), out var trueClientIp))
+            return trueClientIp;
+
+        var xff = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(xff))
+        {
+            foreach (var part in xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (TryNormalizePublicIp(part, out var forwardedIp))
+                {
+                    return forwardedIp;
+                }
+            }
+        }
+
+        if (TryNormalizePublicIp(context.Request.Headers["X-Real-IP"].FirstOrDefault(), out var realIp))
+            return realIp;
+
+        return null;
+    }
+
+    private static bool TryNormalizePublicIp(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        var candidate = raw.Trim();
+        if (candidate.StartsWith('['))
+        {
+            var closeIdx = candidate.IndexOf(']');
+            if (closeIdx > 1) candidate = candidate[1..closeIdx];
+        }
+        else if (candidate.Contains('.') && candidate.Count(c => c == ':') == 1)
+        {
+            candidate = candidate[..candidate.IndexOf(':')];
+        }
+
+        return IPAddress.TryParse(candidate, out var ip) && TryNormalizePublicIp(ip, out normalized);
+    }
+
+    private static bool TryNormalizePublicIp(IPAddress ip, out string normalized)
+    {
+        normalized = string.Empty;
+        var resolved = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+        if (IsNonRoutableOrPrivateIp(resolved))
+        {
+            return false;
+        }
+
+        normalized = resolved.ToString();
+        return true;
+    }
+
+    private static bool IsNonRoutableOrPrivateIp(IPAddress ip)
+    {
+        if (IPAddress.IsLoopback(ip)
+            || ip.Equals(IPAddress.Any)
+            || ip.Equals(IPAddress.IPv6Any)
+            || ip.Equals(IPAddress.None)
+            || ip.Equals(IPAddress.IPv6None)
+            || ip.Equals(IPAddress.IPv6Loopback))
+        {
+            return true;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            Span<byte> bytes = stackalloc byte[4];
+            if (!ip.TryWriteBytes(bytes, out _)) return true;
+
+            return bytes[0] == 0
+                || bytes[0] == 10
+                || bytes[0] == 127
+                || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
+                || (bytes[0] == 169 && bytes[1] == 254)
+                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168);
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal || ip.IsIPv6Multicast;
+        }
+
+        return false;
     }
 
     [GeneratedRegex(@"\D")]

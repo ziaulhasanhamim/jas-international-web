@@ -7,15 +7,19 @@
 
 @if (normalizedMode == "a4")
 {
-    <style id="pos-print-page-style">@@page { size: A4 portrait; margin: 10mm; }</style>
+    <style id="pos-print-page-style">@@page { size: A4 portrait; margin: 8mm; }</style>
 }
 else if (normalizedMode == "long")
 {
-    <style id="pos-print-page-style">@@page { size: 100mm 150mm; margin: 2mm; }</style>
+    <style id="pos-print-page-style">@@page { size: 100mm 150mm; margin: 3mm; }</style>
+}
+else if (normalizedMode == "thermal")
+{
+    <style id="pos-print-page-style">@@page { size: 80mm 120mm; margin: 2mm; }</style>
 }
 else
 {
-    <style id="pos-print-page-style">@@page { size: 100mm 100mm; margin: 2mm; }</style>
+    <style id="pos-print-page-style">@@page { size: 100mm 100mm; margin: 3mm; }</style>
 }
 
 <!-- Toolbar (hidden when printing) -->
@@ -29,16 +33,21 @@ else
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             @if (order is not null)
             {
-                <div class="grid grid-cols-3 sm:inline-flex w-full sm:w-auto rounded-xl bg-slate-100 p-1 text-xs font-semibold text-slate-600" role="group" aria-label="Label print size">
+                <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl bg-slate-100 p-1 text-xs font-semibold text-slate-600" role="group" aria-label="Label print size">
                     <button type="button"
                             data-label-mode="sticker"
                             class="rounded-lg px-2 sm:px-3 py-1.5 text-center transition-colors cursor-pointer @(normalizedMode == "sticker" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")">
-                        100×100mm
+                        100×100mm (4×4")
                     </button>
                     <button type="button"
                             data-label-mode="long"
                             class="rounded-lg px-2 sm:px-3 py-1.5 text-center transition-colors cursor-pointer @(normalizedMode == "long" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")">
-                        100×150mm Long
+                        100×150mm (4×6")
+                    </button>
+                    <button type="button"
+                            data-label-mode="thermal"
+                            class="rounded-lg px-2 sm:px-3 py-1.5 text-center transition-colors cursor-pointer @(normalizedMode == "thermal" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")">
+                        80×120mm
                     </button>
                     <button type="button"
                             data-label-mode="a4"
@@ -127,11 +136,11 @@ else
         </label>
     </div>
 
-    <article id="parcel-label-sheet" data-label-active-mode="@normalizedMode" class="parcel-label-sheet border border-slate-300 bg-white text-slate-950 shadow-sm @(normalizedMode == "a4" ? "is-a4-cutout" : "")">
+    <article id="parcel-label-sheet" data-label-active-mode="@normalizedMode" class="parcel-label-sheet border border-slate-300 bg-white text-slate-950 shadow-sm @(normalizedMode == "a4" ? "is-a4-cutout" : "") @(normalizedMode == "thermal" ? "is-thermal-80" : "")">
         <!-- 1. Merchant Header -->
         <div class="parcel-label-header flex items-center justify-between gap-2.5 px-3 py-2 print:px-2.5 print:py-1.5 border-b-2 border-black">
             <div class="flex items-center gap-2 shrink-0">
-                <img src="@cfg.StoreLogoUrl" alt="@cfg.StoreName logo" class="size-9 sm:size-10 print:size-8 rounded-full border border-slate-200 bg-white object-contain p-0.5" width="40" height="40" />
+                <img src="@cfg.StoreLogoUrl" alt="@cfg.StoreName logo" class="parcel-label-logo size-9 sm:size-10 print:size-8 rounded-full border border-slate-200 bg-white object-contain p-0.5" width="40" height="40" />
             </div>
             <div class="text-right min-w-0 leading-tight">
                 <strong class="block text-sm print:text-xs font-extrabold text-slate-950 truncate">@cfg.StoreName</strong>
@@ -147,84 +156,84 @@ else
         </div>
 
         <!-- 2. Consignment ID Barcode Focus -->
-        <section class="px-3 pt-2 pb-1.5 print:px-2.5 print:pt-1.5 print:pb-1 border-b border-slate-300 text-center bg-white">
+        <section class="parcel-label-barcode-section px-3 pt-2 pb-1.5 print:px-2.5 print:pt-1.5 print:pb-1 border-b border-slate-300 text-center bg-white">
             @if (hasConsignmentId)
             {
-                <span class="block text-[9px] print:text-[8px] font-bold uppercase tracking-[0.18em] text-slate-500 mb-0.5">Consignment ID</span>
+                <span class="parcel-label-barcode-eyebrow block text-[9px] print:text-[8px] font-bold uppercase tracking-[0.18em] text-slate-500 mb-0.5">Consignment ID</span>
             }
             <div class="mx-auto max-w-[82mm] parcel-barcode-wrap">
                 @((MarkupString)barcodeSvg)
             </div>
-            <div class="mt-1 font-mono text-base sm:text-lg print:text-sm font-black tracking-[0.2em] text-slate-950 leading-none select-all">
+            <div class="parcel-label-consignment mt-1 font-mono text-base sm:text-lg print:text-sm font-black tracking-[0.2em] text-slate-950 leading-none select-all">
                 @primaryBarcodeValue
             </div>
         </section>
 
         <!-- 3. QR + Core Meta Split -->
-        <section class="grid grid-cols-[80px_1fr] sm:grid-cols-[88px_1fr] print:grid-cols-[72px_1fr] border-b border-slate-300">
-            <div class="border-r border-slate-300 p-2 print:p-1.5 flex items-center justify-center bg-white">
+        <section class="parcel-label-meta-split grid grid-cols-[80px_1fr] sm:grid-cols-[88px_1fr] print:grid-cols-[72px_1fr] border-b border-slate-300">
+            <div class="parcel-label-qr-cell border-r border-slate-300 p-2 print:p-1.5 flex items-center justify-center bg-white">
                 <div class="size-[64px] sm:size-[72px] parcel-qr-wrap">
                     @((MarkupString)qrSvg)
                 </div>
             </div>
-            <div class="px-3 py-1.5 print:px-2.5 print:py-1 flex flex-col justify-center space-y-0.5 text-xs print:text-[10.5px]">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500">INVOICE</span>
-                    <span class="font-bold text-slate-950 font-mono">JAS-@order.Id</span>
+            <div class="parcel-label-meta px-3 py-1.5 print:px-2.5 print:py-1 flex flex-col justify-center space-y-0.5 text-xs print:text-[10.5px]">
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                    <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500 shrink-0">INVOICE</span>
+                    <span class="font-bold text-slate-950 font-mono truncate">JAS-@order.Id</span>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(bill.CourierTrackingId)
                     && !string.Equals(bill.CourierTrackingId.Trim(), primaryBarcodeValue, StringComparison.OrdinalIgnoreCase))
                 {
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500">TRACKING</span>
+                    <div class="flex items-center justify-between gap-2 min-w-0">
+                        <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500 shrink-0">TRACKING</span>
                         <span class="font-bold text-slate-900 font-mono text-[10.5px] truncate">@bill.CourierTrackingId</span>
                     </div>
                 }
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500">DELIVERY</span>
-                    <span class="font-bold text-slate-950" data-label-target="delivery">Home</span>
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                    <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500 shrink-0">DELIVERY</span>
+                    <span class="font-bold text-slate-950 truncate" data-label-target="delivery">Home</span>
                 </div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500">WEIGHT</span>
-                    <span class="font-bold text-slate-950 font-mono" data-label-target="weight">N/G</span>
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                    <span class="text-[10px] print:text-[9px] font-bold uppercase tracking-wider text-slate-500 shrink-0">WEIGHT</span>
+                    <span class="font-bold text-slate-950 font-mono truncate" data-label-target="weight">N/G</span>
                 </div>
             </div>
         </section>
 
         <!-- 4. Recipient & Item Details -->
-        <section class="px-3 py-2 print:px-2.5 print:py-1.5 text-[11px] print:text-[10px] leading-snug print:leading-tight space-y-0.5 bg-slate-50/50">
+        <section class="parcel-label-details px-3 py-2 print:px-2.5 print:py-1.5 text-[11px] print:text-[10px] leading-snug print:leading-tight space-y-0.5 bg-slate-50/50">
             <div class="grid grid-cols-[54px_1fr] gap-x-2 items-baseline">
                 <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">NAME</span>
-                <strong class="font-extrabold text-slate-950 text-xs print:text-[11px] break-words">@bill.CustomerName</strong>
+                <strong class="font-extrabold text-slate-950 text-xs print:text-[11px] break-words min-w-0">@bill.CustomerName</strong>
             </div>
             <div class="grid grid-cols-[54px_1fr] gap-x-2 items-baseline">
                 <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">PHONE</span>
-                <strong class="font-extrabold text-slate-950 font-mono text-xs print:text-[11px]">@bill.CustomerPhone</strong>
+                <strong class="font-extrabold text-slate-950 font-mono text-xs print:text-[11px] min-w-0">@bill.CustomerPhone</strong>
             </div>
             <div class="grid grid-cols-[54px_1fr] gap-x-2 items-baseline">
                 <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">ADDRESS</span>
-                <span class="font-semibold text-slate-900 break-words line-clamp-2">@recipientAddress</span>
+                <span class="font-semibold text-slate-900 break-words line-clamp-2 min-w-0">@recipientAddress</span>
             </div>
             @if (!string.IsNullOrWhiteSpace(areaLabel))
             {
                 <div class="grid grid-cols-[54px_1fr] gap-x-2 items-baseline">
                     <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">AREA</span>
-                    <span class="font-bold text-slate-900 break-words">@areaLabel</span>
+                    <span class="font-bold text-slate-900 break-words min-w-0">@areaLabel</span>
                 </div>
             }
             <div class="grid grid-cols-[54px_1fr] gap-x-2 items-baseline">
                 <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">ITEM</span>
-                <span class="font-bold text-slate-950 line-clamp-2 break-words">@itemSummary</span>
+                <span class="font-bold text-slate-950 line-clamp-2 break-words min-w-0">@itemSummary</span>
             </div>
             <div class="grid grid-cols-[54px_1fr] gap-x-2 items-baseline">
                 <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">NOTE</span>
-                <span class="italic text-slate-700 truncate break-words">@parcelNote</span>
+                <span class="italic text-slate-700 truncate break-words min-w-0">@parcelNote</span>
             </div>
         </section>
 
         <!-- 5. Bottom COD Box -->
         <div class="parcel-label-footer p-2 pt-1 print:p-1.5 print:pt-1 bg-white">
-            <div class="border-2 border-black px-3 py-1.5 print:px-2.5 print:py-1 flex items-center justify-between gap-2">
+            <div class="parcel-label-cod-box border-2 border-black px-3 py-1.5 print:px-2.5 print:py-1 flex items-center justify-between gap-2">
                 @if (bill.IsCancelled)
                 {
                     <span class="text-xs print:text-[11px] font-extrabold uppercase tracking-wider text-rose-700">ORDER CANCELLED</span>
@@ -265,6 +274,7 @@ else
         {
             "a4" => "a4",
             "long" or "100x150" or "4x6" => "long",
+            "thermal" or "80mm" or "80x120" => "thermal",
             _ => "sticker"
         };
 

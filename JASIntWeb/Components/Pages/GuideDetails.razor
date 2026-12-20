@@ -35,6 +35,14 @@ else
 
     var canonical = isBangla ? $"/guides/{guide.Slug}?lang=bn" : $"/guides/{guide.Slug}";
     var guideUrl = Seo.BuildAbsoluteUrl(canonical);
+    var alternateLinks = hasBangla
+        ? new (string HrefLang, string Url)[]
+        {
+            ("en", $"/guides/{guide.Slug}"),
+            ("bn", $"/guides/{guide.Slug}?lang=bn"),
+            ("x-default", $"/guides/{guide.Slug}")
+        }
+        : null;
 
     var crumbs = isBangla
         ? new (string Name, string Url)[]
@@ -71,6 +79,7 @@ else
              OgType="article"
              OgLocale="@(isBangla ? "bn_BD" : "en_US")"
              OgLocaleAlternate="@(hasBangla ? (isBangla ? "en_US" : "bn_BD") : null)"
+             AlternateLinks="alternateLinks"
              JsonLd="jsonLdList" />
 
     <article class="shop-container py-10 max-w-3xl mx-auto">

@@ -71,10 +71,19 @@ public sealed class SitemapService(AppDbContext db, ISeoService seo)
         var catalogLastMod = (await db.Products.AsNoTracking().MaxAsync(p => (DateTimeOffset?)(p.UpdatedAt ?? p.CreatedAt)) ?? new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero)).ToString("yyyy-MM-dd");
         var guideLastMod = (await db.Guides.AsNoTracking().MaxAsync(g => (DateTimeOffset?)(g.UpdatedAt ?? g.PublishedAt)) ?? new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero)).ToString("yyyy-MM-dd");
 
+        var now = DateTimeOffset.UtcNow;
+        var activeCampaigns = await db.Campaigns.AsNoTracking()
+            .Where(c => c.IsActive && (!c.EndDate.HasValue || c.EndDate.Value >= now))
+            .OrderBy(c => c.SortOrder)
+            .ThenByDescending(c => c.Id)
+            .Select(c => new { c.Slug, LastMod = c.UpdatedAt ?? c.CreatedAt })
+            .ToListAsync();
+
         var staticPages = new (string Path, string ChangeFreq, string Priority, string LastMod)[]
         {
             ("/", "daily", "1.0", catalogLastMod),
             ("/products", "daily", "0.9", catalogLastMod),
+            ("/offers", "daily", "0.85", catalogLastMod),
             ("/guides", "daily", "0.8", guideLastMod),
             ("/showroom", "weekly", "0.8", "2026-11-10"),
             ("/about", "monthly", "0.7", "2026-11-10"),
@@ -94,6 +103,16 @@ public sealed class SitemapService(AppDbContext db, ISeoService seo)
                 new XElement(S + "changefreq", freq),
                 new XElement(S + "priority", priority),
                 new XElement(S + "lastmod", lastMod)
+            ));
+        }
+
+        foreach (var c in activeCampaigns)
+        {
+            root.Add(new XElement(S + "url",
+                new XElement(S + "loc", seo.BuildAbsoluteUrl($"/campaigns/{c.Slug}")),
+                new XElement(S + "changefreq", "daily"),
+                new XElement(S + "priority", "0.85"),
+                new XElement(S + "lastmod", c.LastMod.ToString("yyyy-MM-dd"))
             ));
         }
 

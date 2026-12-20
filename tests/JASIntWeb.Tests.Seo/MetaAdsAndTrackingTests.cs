@@ -272,6 +272,71 @@ public class MetaAdsAndTrackingTests
         await formatted["client_user_agent"]!.ToString().Should().BeEqualTo("Mozilla/5.0 (Macintosh; Intel Mac OS X)");
         await formatted["fbp"]!.ToString().Should().BeEqualTo("fb.1.1600000000.123456789");
         await formatted["fbc"]!.ToString().Should().BeEqualTo("fb.1.1600000000000.IwAR123456");
+
+        var privateIpFormatted = MetaConversionsApiService.FormatUserDataInternal(new MetaUserData { ClientIpAddress = "10.0.0.42" });
+        await privateIpFormatted.ContainsKey("client_ip_address").Should().BeFalse();
+    }
+
+    [Test]
+    public async Task ResolveClientIp_BehindInternalProxy_ExtractsPublicCloudflareOrForwardedIp()
+    {
+        var cfContext = new DefaultHttpContext();
+        cfContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("10.244.1.15");
+        cfContext.Request.Headers["CF-Connecting-IP"] = "103.190.132.75";
+        cfContext.Request.Headers["X-Forwarded-For"] = "198.51.100.10";
+        await MetaConversionsApiService.ResolveClientIp(cfContext).Should().BeEqualTo("103.190.132.75");
+
+        var xffContext = new DefaultHttpContext();
+        xffContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("100.64.0.8");
+        xffContext.Request.Headers["X-Forwarded-For"] = "192.168.1.5, 103.230.104.1, 172.16.0.2";
+        await MetaConversionsApiService.ResolveClientIp(xffContext).Should().BeEqualTo("103.230.104.1");
+
+        var privateOnlyContext = new DefaultHttpContext();
+        privateOnlyContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("127.0.0.1");
+        await MetaConversionsApiService.ResolveClientIp(privateOnlyContext).Should().BeNull();
+    }
+
+    [Test]
+    [Arguments("WhatsApp/2.23.20.0 A", true)]
+    [Arguments("TelegramBot (like TwitterBot)", true)]
+    [Arguments("Mozilla/5.0 (compatible; Playwright/1.50)", true)]
+    public async Task IsBotUserAgent_CatchesLinkPreviewersAndAutomation(string userAgent, bool expectedBot)
+    {
+        await MetaConversionsApiService.IsBotUserAgent(userAgent).Should().BeEqualTo(expectedBot);
+    }
+
+    [Test]
+    public async Task EnqueueViewContent_SkipsPrefetchHeadAndMissingUserAgent()
+    {
+        var queue = new MetaCapiQueue();
+        var svc = new MetaConversionsApiService(
+            new EmptyHttpClientFactory(),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            null!,
+            queue,
+            NullLogger<MetaConversionsApiService>.Instance);
+
+        var prefetchCtx = new DefaultHttpContext();
+        prefetchCtx.Request.Method = "GET";
+        prefetchCtx.Request.Headers.UserAgent = "Mozilla/5.0 Chrome/130.0.0.0";
+        prefetchCtx.Request.Headers["Sec-Purpose"] = "prefetch";
+        await (await svc.EnqueueViewContentEventAsync("SKU-1", "Test", "Audio", 1000m, "vc_1", prefetchCtx)).Should().BeFalse();
+
+        var noUaCtx = new DefaultHttpContext();
+        noUaCtx.Request.Method = "GET";
+        await (await svc.EnqueueViewContentEventAsync("SKU-1", "Test", "Audio", 1000m, "vc_2", noUaCtx)).Should().BeFalse();
+
+        var headCtx = new DefaultHttpContext();
+        headCtx.Request.Method = "HEAD";
+        headCtx.Request.Headers.UserAgent = "Mozilla/5.0 Chrome/130.0.0.0";
+        await (await svc.EnqueueViewContentEventAsync("SKU-1", "Test", "Audio", 1000m, "vc_3", headCtx)).Should().BeFalse();
+
+        await queue.PendingCount.Should().BeEqualTo(0);
+    }
+
+    private sealed class EmptyHttpClientFactory : System.Net.Http.IHttpClientFactory
+    {
+        public System.Net.Http.HttpClient CreateClient(string name) => new();
     }
 
     [Test]
