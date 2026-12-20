@@ -216,6 +216,22 @@ Configure the S3 endpoint, bucket, public base URL and server-only AWS credentia
 
 Configure district and optional thana rules at `/admin/settings/delivery`. A thana rule takes priority over a district rule; unmatched addresses use the default delivery fee. Fees of zero mean free delivery. When no location rules exist, the hub settings apply, including the city/thana-only switch. Duplicate scopes, unknown checkout locations and invalid fees are rejected. The same policy calculates checkout and saved order fees. Free-delivery thresholds and eligible coupons still apply. Settings changes refresh cached public summaries and catalog shipping prices; existing orders retain their saved charges.
 
+## Steadfast fulfillment
+
+Use `https://www.jasinternational.com.bd/api/webhooks/steadfast` as the production callback URL. Configure the same bearer token in Steadfast and **Admin → Settings → Courier & Fraud APIs**. The app matches a parcel by consignment ID, tracking code, then invoice. It ignores conflicting parcel details and account notifications.
+
+| Steadfast update | Website behavior |
+| --- | --- |
+| In review | Preparing (`Processing`) |
+| Pending, Unassigned, Pending / Unassigned, picked up, sorting, in transit, out for delivery | Dispatched (`InTransit`) |
+| Tracking update without a status | Dispatched unless the message is an exact In Review label |
+| Hold, partial delivery, delivery or cancellation awaiting approval | Dispatched with a timeline entry for review. Stock stays reserved. |
+| Delivered | Deduct stock and record the remaining order balance as COD collected. |
+| Cancelled or returned | Cancel the order and release reserved stock. Review any advance for a refund. |
+| Unknown status, cancel request or return request | Record the event without changing fulfillment. |
+
+A payment awaiting verification or an unmet advance blocks dispatch and delivery. Resolve the hold and replay the update or change the status manually. Missed events are not polled. A webhook response with `applied: true` can mean just a timeline entry. Check `orderStatus`, the message and the admin timeline. Duplicate callbacks do not repeat stock or payment changes. Delivered and cancelled orders cannot be reopened by a webhook.
+
 ### Visitor journeys and customer order tools
 
 Admin order details include the public GUID receipt link (anyone with it can see receipt/delivery information), delivery-contact corrections before dispatch, and editable customer email templates. Address corrections clone the address for that order, preserve its saved prices, and add a timeline entry. Emails use the saved customer address, require review/send, and are logged only after provider acceptance; no inbox delivery guarantee is implied.

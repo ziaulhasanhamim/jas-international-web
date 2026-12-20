@@ -369,10 +369,11 @@ public sealed class SteadfastCourierService(
             var consignmentId = ReadStringOrNumber(source, "consignment_id") ?? ReadStringOrNumber(root, "consignment_id");
             var invoice = ReadStringOrNumber(source, "invoice") ?? ReadStringOrNumber(root, "invoice");
             var trackingCode = ReadStringOrNumber(source, "tracking_code") ?? ReadStringOrNumber(root, "tracking_code");
-            var rawStatus = ReadString(source, "status")
-                ?? ReadString(source, "delivery_status")
-                ?? ReadString(root, "status")
-                ?? ReadString(root, "delivery_status");
+            // A generic status can describe the API response rather than the parcel.
+            var rawStatus = ReadString(source, "delivery_status")
+                ?? ReadString(root, "delivery_status")
+                ?? ReadString(source, "status")
+                ?? ReadString(root, "status");
             var trackingMessage = ReadString(root, "tracking_message")
                 ?? ReadString(source, "tracking_message")
                 ?? ReadString(root, "message");
@@ -407,7 +408,7 @@ public sealed class SteadfastCourierService(
             consignmentId: Clean(form, "consignment_id"),
             invoice: Clean(form, "invoice"),
             trackingCode: Clean(form, "tracking_code"),
-            rawStatus: Clean(form, "status") ?? Clean(form, "delivery_status"),
+            rawStatus: Clean(form, "delivery_status") ?? Clean(form, "status"),
             trackingMessage: Clean(form, "tracking_message") ?? Clean(form, "message"),
             codAmount: ParseDec(Clean(form, "cod_amount")),
             deliveryCharge: ParseDec(Clean(form, "delivery_charge")),
@@ -432,8 +433,7 @@ public sealed class SteadfastCourierService(
         notification = null;
         error = "";
 
-        var isAccountLevelEvent = notificationType?.Trim().ToLowerInvariant() is
-            "payment_request" or "return_list_accepted" or "pickup_request" or "user_update";
+        var isAccountLevelEvent = IsAccountLevelEvent(notificationType);
 
         if (!isAccountLevelEvent
             && string.IsNullOrWhiteSpace(consignmentId)
@@ -445,6 +445,13 @@ public sealed class SteadfastCourierService(
         }
 
         var normalizedStatus = NormalizeStatusToken(rawStatus);
+        if (normalizedStatus.Length == 0 && !string.IsNullOrWhiteSpace(trackingMessage))
+        {
+            // Only accept an exact stage label. Free text may describe a past or requested change.
+            var stage = NormalizeStatusToken(trackingMessage);
+            if (stage == "in_review" || IsPendingDispatch(stage))
+                normalizedStatus = stage;
+        }
         if (!isAccountLevelEvent && string.IsNullOrWhiteSpace(normalizedStatus) && string.IsNullOrWhiteSpace(trackingMessage))
         {
             var hasParcelChange = notificationType?.Trim().ToLowerInvariant() is
@@ -470,17 +477,26 @@ public sealed class SteadfastCourierService(
         return true;
     }
 
+    internal static bool IsAccountLevelEvent(string? notificationType) =>
+        notificationType?.Trim().ToLowerInvariant() is
+            "payment_request" or "return_list_accepted" or "pickup_request" or "user_update";
+
+    private static bool IsPendingDispatch(string token) =>
+        token is "pending" or "unassigned" or "un_assigned" or "pending_unassigned" or "pending_un_assigned";
+
     public static string NormalizeStatusToken(string? rawStatus)
     {
         if (string.IsNullOrWhiteSpace(rawStatus)) return "";
-        return rawStatus.Trim()
-            .ToLowerInvariant()
-            .Replace('-', '_')
-            .Replace(' ', '_');
+        return string.Join('_', rawStatus.ToLowerInvariant().Split(
+            [' ', '-', '_', '/', '(', ')'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
     public static SteadfastWebhookStatusMapping MapWebhookStatus(string? normalizedStatus, string? notificationType)
     {
+        // A pending cancellation or return request is not a parcel dispatch.
+        if (notificationType?.Trim().ToLowerInvariant() is "cancel_request" or "return_request" || IsAccountLevelEvent(notificationType))
+            return new(null, $"Steadfast: {FormatStatusLabel(NormalizeStatusToken(notificationType))}", "amber");
+
         var token = NormalizeStatusToken(normalizedStatus);
         var label = FormatStatusLabel(token);
         return token switch
@@ -493,8 +509,8 @@ public sealed class SteadfastCourierService(
             "partial_delivered_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Partial Delivery (Approval Pending)", "amber"),
             "cancelled_approval_pending" => new(OrderStatus.InTransit, "Steadfast: Cancellation (Approval Pending)", "amber"),
             "hold" => new(OrderStatus.InTransit, "Steadfast: Parcel On Hold", "amber"),
-            "pending" =>
-                new(OrderStatus.InTransit, "Steadfast: In Transit (Pending Delivery)", "blue"),
+            _ when IsPendingDispatch(token) =>
+                new(OrderStatus.InTransit, "Steadfast: Dispatched (Pending Delivery)", "blue"),
             "in_transit" or "out_for_delivery" or "picked_up" or "sorting" =>
                 new(OrderStatus.InTransit, $"Steadfast: {label}", "blue"),
             "in_review" =>

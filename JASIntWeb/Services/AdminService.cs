@@ -723,6 +723,9 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
     {
         ArgumentNullException.ThrowIfNull(notification);
 
+        if (SteadfastCourierService.IsAccountLevelEvent(notification.NotificationType))
+            return new(false, false, false, null, null, notification.ConsignmentId, "Account notification ignored.");
+
         var invoiceOrderId = SteadfastCourierService.ParseOrderIdFromInvoice(notification.Invoice);
         var orderId = await ResolveSteadfastOrderIdAsync(notification, invoiceOrderId, ct);
         if (orderId is not { } resolvedOrderId)
@@ -754,6 +757,21 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         }
 
         await db.Entry(order).ReloadAsync(ct);
+        // An old parcel can still reference the invoice after the order was rebooked.
+        var differentInvoice = invoiceOrderId.HasValue && invoiceOrderId != order.Id
+            && notification.Invoice!.StartsWith("JAS-", StringComparison.OrdinalIgnoreCase);
+        if (differentInvoice || (!string.IsNullOrWhiteSpace(order.CourierName) && !IsSteadfastCourier(order.CourierName))
+            || Conflicts(order.ConsignmentId, notification.ConsignmentId)
+            || Conflicts(order.CourierTrackingId, notification.TrackingCode))
+        {
+            return new(false, false, false, null, null, notification.ConsignmentId,
+                "Courier, invoice or parcel identifiers conflict with the linked order.");
+        }
+
+        static bool Conflicts(string? saved, string? incoming) =>
+            !string.IsNullOrWhiteSpace(saved) && !string.IsNullOrWhiteSpace(incoming)
+            && !string.Equals(saved.Trim(), incoming.Trim(), StringComparison.OrdinalIgnoreCase);
+
         foreach (var payment in order.Payments) await db.Entry(payment).ReloadAsync(ct);
 
         var metadataUpdated = BackfillSteadfastOrderFields(order, notification);
@@ -761,18 +779,18 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
         var baseDescription = BuildSteadfastWebhookDescription(notification);
 
         var previousStatus = order.Status;
-        var paymentBlocked = mapping.TargetStatus is OrderStatus.InTransit or OrderStatus.Delivered
-            && OrderPaymentState.RequiresPaymentBeforeDispatch(order);
-        var canTransition = mapping.TargetStatus is { } targetStatus
-            && !paymentBlocked
+        var eligible = mapping.TargetStatus is { } targetStatus
             && CanSteadfastWebhookTransition(order.Status, targetStatus);
+        var paymentBlocked = eligible && (mapping.TargetStatus is OrderStatus.InTransit or OrderStatus.Delivered)
+            && OrderPaymentState.RequiresPaymentBeforeDispatch(order);
+        var canTransition = eligible && !paymentBlocked;
 
         var timelineTitle = paymentBlocked
             ? $"{mapping.TimelineTitle} (Payment Hold)"
             : mapping.TimelineTitle;
         var timelineBadge = paymentBlocked ? "amber" : mapping.BadgeColor;
         var timelineDescription = paymentBlocked
-            ? $"{baseDescription} · Automatic status transition skipped because bKash payment verification is still pending."
+            ? $"{baseDescription} · Automatic update paused. Verify the submitted payment or record the required advance, then retry the update."
             : baseDescription;
 
         var isDuplicateEvent = order.TimelineEvents.Any(e =>
@@ -833,7 +851,10 @@ public sealed partial class AdminService(AppDbContext db, UserManager<User> user
             OrderId: order.Id,
             Status: order.Status.ToString(),
             ConsignmentId: order.ConsignmentId,
-            Message: $"Steadfast webhook recorded for Order #{order.Id} ({order.Status}).");
+            Message: statusChanged ? $"Fulfillment changed from {previousStatus} to {order.Status}."
+                : paymentBlocked ? "Payment hold prevented the fulfillment change."
+                : mapping.TargetStatus is null ? "Timeline only. No fulfillment status mapped."
+                : "Timeline only. Order is already at or beyond this status.");
     }
 
     private async Task<int?> ResolveSteadfastOrderIdAsync(

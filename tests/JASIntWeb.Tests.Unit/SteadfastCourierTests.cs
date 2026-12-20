@@ -133,6 +133,61 @@ public class SteadfastCourierTests
     }
 
     [Test]
+    [Arguments("Unassigned")]
+    [Arguments("pending / unassigned")]
+    [Arguments("PENDING_UNASSIGNED")]
+    [Arguments("Pending (Un-assigned)")]
+    [Arguments("pending-unassigned")]
+    public async Task PendingParcelLabels_MapToDispatch(string status)
+    {
+        var mapping = SteadfastCourierService.MapWebhookStatus(status, "delivery_status");
+        await mapping.TargetStatus.Should().BeEqualTo(OrderStatus.InTransit);
+    }
+
+    [Test]
+    public async Task DeliveryStatus_TakesPriorityOverEnvelopeAndMessage()
+    {
+        var ok = SteadfastCourierService.TryParseWebhookJson("""
+            {"status":"success","consignment":{"invoice":"JAS-42","delivery_status":"Pending / Unassigned"}}
+            """, out var parcel, out _);
+        await ok.Should().BeTrue();
+        await parcel!.NormalizedStatus.Should().BeEqualTo("pending_unassigned");
+
+        var form = new Microsoft.AspNetCore.Http.FormCollection(new()
+        {
+            ["invoice"] = "JAS-42",
+            ["status"] = "200",
+            ["delivery_status"] = "in_review",
+            ["tracking_message"] = "Pending / Unassigned"
+        });
+        await SteadfastCourierService.TryParseWebhookForm(form, out var review, out _).Should().BeTrue();
+        await review!.NormalizedStatus.Should().BeEqualTo("in_review");
+    }
+
+    [Test]
+    public async Task ConsignmentMessage_OnlyRecognizesExactDispatchStages()
+    {
+        foreach (var message in new[] { "Pending / Unassigned", "Delivery approval pending", "Delivered" })
+        {
+            var json = $$"""{"notification_type":"consignment_update","invoice":"JAS-42","tracking_message":"{{message}}"}""";
+            await SteadfastCourierService.TryParseWebhookJson(json, out var update, out _).Should().BeTrue();
+            var status = SteadfastCourierService.MapWebhookStatus(update!.NormalizedStatus, update.NotificationType).TargetStatus;
+            await status.Should().BeEqualTo(message == "Pending / Unassigned" ? OrderStatus.InTransit : (OrderStatus?)null);
+        }
+    }
+
+    [Test]
+    [Arguments("cancel_request")]
+    [Arguments("return_request")]
+    [Arguments("payment_request")]
+    [Arguments("pickup_request")]
+    public async Task PendingRequests_DoNotDispatchParcels(string type)
+    {
+        var mapping = SteadfastCourierService.MapWebhookStatus("pending", type);
+        await mapping.TargetStatus.HasValue.Should().BeFalse();
+    }
+
+    [Test]
     public async Task PaymentInputValidation_AcceptsFormattedBangladeshPhonesAndNormalizesToLocal()
     {
         await PaymentInputValidation.IsBangladeshMobileNumber("+880 1712-345678").Should().BeTrue();

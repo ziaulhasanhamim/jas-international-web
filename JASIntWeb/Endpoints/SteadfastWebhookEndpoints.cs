@@ -96,13 +96,12 @@ public static class SteadfastWebhookEndpoints
 
         var logger = logs.CreateLogger(nameof(SteadfastWebhookEndpoints));
         var result = await admin.ApplySteadfastWebhookAsync(notification!, ct);
+        var eventType = notification!.NotificationType ?? "delivery_status";
         if (!result.Matched)
         {
-            logger.LogWarning(
-                "Steadfast webhook unmatched (consignment_id={ConsignmentId}, invoice={Invoice}, status={Status}).",
-                notification!.ConsignmentId,
-                notification.Invoice,
-                notification.NormalizedStatus);
+            logger.Log(SteadfastCourierService.IsAccountLevelEvent(eventType) ? LogLevel.Information : LogLevel.Warning,
+                "Steadfast webhook ignored: type={Type}, courierStatus={CourierStatus}, consignment_id={ConsignmentId}, invoice={Invoice}. {Reason}",
+                eventType, notification.NormalizedStatus, notification.ConsignmentId, notification.Invoice, result.Message);
 
             return TypedResults.Ok(new SteadfastWebhookResponse(
                 Status: "ignored",
@@ -116,11 +115,8 @@ public static class SteadfastWebhookEndpoints
         }
 
         logger.LogInformation(
-            "Steadfast webhook processed for Order #{OrderId}: status={Status}, applied={Applied}, duplicate={Duplicate}.",
-            result.OrderId,
-            result.Status,
-            result.Applied,
-            result.Duplicate);
+            "Steadfast webhook processed for Order #{OrderId}: type={Type}, courierStatus={CourierStatus}, orderStatus={Status}, duplicate={Duplicate}. {Outcome}",
+            result.OrderId, eventType, notification.NormalizedStatus, result.Status, result.Duplicate, result.Message);
 
         return TypedResults.Ok(new SteadfastWebhookResponse(
             Status: "success",

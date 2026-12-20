@@ -326,14 +326,9 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         }
     }
 
-    [Test]
-    public async Task SteadfastWebhookEndpoint_AuthenticatesUpdatesStatusInventoryAndIsReplaySafe()
+    private static async Task<(Order Order, int VariantId, int OnHand, int Reserved)> CreateWebhookOrderAsync(
+        AppDbContext db, ShoppingService shop)
     {
-        await using var setupScope = CreateScope();
-        var shop = setupScope.ServiceProvider.GetRequiredService<ShoppingService>();
-        var adminService = setupScope.ServiceProvider.GetRequiredService<AdminService>();
-        var db = setupScope.ServiceProvider.GetRequiredService<AppDbContext>();
-
         var variantId = await db.ProductVariants.AsNoTracking()
             .Where(v => v.IsDefault && !v.IsDeleted)
             .OrderBy(v => v.Id)
@@ -360,8 +355,21 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         var orderEntity = await db.Orders.SingleAsync(o => o.Id == placed.OrderId);
         orderEntity.ConsignmentId = "77889900";
         orderEntity.CourierName = "Steadfast Courier";
-        orderEntity.Status = OrderStatus.Processing;
         await db.SaveChangesAsync();
+        return (orderEntity, variantId, initialOnHand, initialReserved);
+    }
+
+    [Test]
+    [Arguments("pending")]
+    [Arguments("Pending / Unassigned")]
+    [Arguments("unassigned")]
+    public async Task SteadfastWebhookEndpoint_AuthenticatesUpdatesStatusInventoryAndIsReplaySafe(string dispatchStatus)
+    {
+        await using var setupScope = CreateScope();
+        var adminService = setupScope.ServiceProvider.GetRequiredService<AdminService>();
+        var db = setupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var (order, variantId, initialOnHand, initialReserved) =
+            await CreateWebhookOrderAsync(db, setupScope.ServiceProvider.GetRequiredService<ShoppingService>());
 
         using var webhookClient = AnonymousClient;
 
@@ -400,7 +408,7 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         var hmacRes = await webhookClient.SendAsync(hmacReq);
         await hmacRes.StatusCode.Should().BeEqualTo(HttpStatusCode.OK);
 
-        // 3. Valid Bearer token: Steadfast "pending" advances Processing -> InTransit and backfills tracking info
+        // 3. The courier moves the parcel from review to pending dispatch.
         async Task<HttpResponseMessage> PostSignedAsync(object payload)
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/steadfast")
@@ -411,13 +419,25 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
             return await webhookClient.SendAsync(req);
         }
 
+        var review = new { notification_type = "delivery_status", consignment_id = 77889900, status = "in_review" };
+        var reviewRes = await PostSignedAsync(review);
+        var reviewBody = await reviewRes.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await reviewBody!.OrderStatus.Should().BeEqualTo("Processing");
+
+        var conflict = await PostSignedAsync(new
+        {
+            notification_type = "delivery_status", consignment_id = 77889900, invoice = $"JAS-{order.Id + 1}", status = "delivered"
+        });
+        var conflictBody = await conflict.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await conflictBody!.Matched.Should().BeFalse();
+
         var transitRes = await PostSignedAsync(new
         {
             notification_type = "delivery_status",
             consignment_id = 77889900,
-            invoice = $"JAS-{placed.OrderId}",
+            invoice = $"JAS-{order.Id}",
             tracking_code = "SF998877",
-            status = "pending",
+            status = dispatchStatus,
             tracking_message = "Parcel picked up by Steadfast Rider.",
             updated_at = "2026-12-17 10:00:00"
         });
@@ -426,15 +446,30 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         await transitBody!.Matched.Should().BeTrue();
         await transitBody.Applied.Should().BeTrue();
         await transitBody.OrderStatus.Should().BeEqualTo("InTransit");
+        using var admin = AdminClient;
+        var adminPage = await admin.GetStringAsync($"/admin/orders/{order.Id}");
+        await adminPage.Should().Contain("Dispatched / In Transit");
+        var trackingPage = await webhookClient.GetStringAsync($"/track-order?id={order.Id}&phone=01712345678");
+        await trackingPage.Should().Contain("Dispatched / In Transit");
+
+        var lateReview = await PostSignedAsync(review);
+        var lateBody = await lateReview.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await lateBody!.OrderStatus.Should().BeEqualTo("InTransit");
+        var approval = await PostSignedAsync(new { consignment_id = 77889900, status = "delivered_approval_pending" });
+        var approvalBody = await approval.Content.ReadFromJsonAsync<SteadfastWebhookResponse>();
+        await approvalBody!.OrderStatus.Should().BeEqualTo("InTransit");
+        var reserved = await db.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductVariantId == variantId);
+        await reserved.QuantityOnHand.Should().BeEqualTo(initialOnHand);
+        await reserved.QuantityReserved.Should().BeEqualTo(initialReserved + 1);
 
         // 4. Delivered marks Delivered, deducts stock, completes COD payment
         var deliveredPayload = new
         {
             notification_type = "delivery_status",
             consignment_id = 77889900,
-            invoice = $"JAS-{placed.OrderId}",
+            invoice = $"JAS-{order.Id}",
             status = "delivered",
-            cod_amount = placed.Total,
+            cod_amount = order.Total,
             tracking_message = "Delivered to customer.",
             updated_at = "2026-12-17 14:30:00"
         };
@@ -455,15 +490,64 @@ public class CourierFraudIntegrationTests : JasIntegrationTestBase
         var finalOrder = await verifyDb.Orders.AsNoTracking()
             .Include(o => o.Payments)
             .Include(o => o.TimelineEvents)
-            .SingleAsync(o => o.Id == placed.OrderId);
+            .SingleAsync(o => o.Id == order.Id);
         await finalOrder.Status.Should().BeEqualTo(OrderStatus.Delivered);
         await finalOrder.CourierTrackingId.Should().BeEqualTo("SF998877");
         await finalOrder.CourierTrackingUrl.Should().BeEqualTo("https://steadfast.com.bd/t/SF998877");
-        await finalOrder.Payments.Any(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Completed).Should().BeTrue();
+        await OrderPaymentState.RecordedCodCollection(finalOrder).Should().BeEqualTo(order.Total);
+        await finalOrder.DeliveredAt.HasValue.Should().BeTrue();
         await finalOrder.TimelineEvents.Count(e => e.Title == "Steadfast: Delivered").Should().BeEqualTo(1);
 
         var finalStock = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductVariantId == variantId);
         await finalStock.QuantityOnHand.Should().BeEqualTo(initialOnHand - 1);
         await finalStock.QuantityReserved.Should().BeEqualTo(initialReserved);
+    }
+
+    [Test]
+    public async Task SteadfastWebhook_HoldsDispatchUntilAdvanceThenReleasesStockOnceOnReturn()
+    {
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var admin = scope.ServiceProvider.GetRequiredService<AdminService>();
+        var (order, variantId, onHand, reserved) =
+            await CreateWebhookOrderAsync(db, scope.ServiceProvider.GetRequiredService<ShoppingService>());
+        order.Status = OrderStatus.Processing;
+        order.RequiredAdvanceAmount = 100m;
+        await db.SaveChangesAsync();
+        await admin.SaveCourierFraudSettingsAsync(new() { SteadfastWebhookToken = "test-token" });
+        using var client = AnonymousClient;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "test-token");
+
+        async Task<SteadfastWebhookResponse> Send(string status, int cid = 77889900)
+        {
+            using var response = await client.PostAsJsonAsync("/api/webhooks/steadfast",
+                new { notification_type = "delivery_status", consignment_id = cid, invoice = $"JAS-{order.Id}", status });
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<SteadfastWebhookResponse>())!;
+        }
+
+        await (await Send("cancelled", 123)).Matched.Should().BeFalse();
+        await (await Send("unknown")).OrderStatus.Should().BeEqualTo("Processing");
+        var held = await Send("pending/unassigned");
+        await held.OrderStatus.Should().BeEqualTo("Processing");
+        await held.Message.Should().Contain("Payment hold");
+        await (await Send("delivered")).OrderStatus.Should().BeEqualTo("Processing");
+
+        await admin.RecordAdvancePaymentAsync(order.Id, PaymentMethod.BankTransfer, 100m, "verified");
+        await (await Send("pending/unassigned")).OrderStatus.Should().BeEqualTo("InTransit");
+        await (await Send("hold")).OrderStatus.Should().BeEqualTo("InTransit");
+        await (await Send("cancelled_approval_pending")).OrderStatus.Should().BeEqualTo("InTransit");
+        await (await Send("partial_delivered")).OrderStatus.Should().BeEqualTo("InTransit");
+        await (await Send("returned")).OrderStatus.Should().BeEqualTo("Cancelled");
+        await (await Send("returned")).Duplicate.Should().BeTrue();
+        await (await Send("delivered")).OrderStatus.Should().BeEqualTo("Cancelled");
+
+        var stock = await db.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductVariantId == variantId);
+        await stock.QuantityOnHand.Should().BeEqualTo(onHand);
+        await stock.QuantityReserved.Should().BeEqualTo(reserved);
+        var cancelled = await db.Orders.AsNoTracking().Include(o => o.Payments).SingleAsync(o => o.Id == order.Id);
+        await cancelled.CodAmountToCollect.Should().BeEqualTo(0m);
+        await OrderPaymentState.RecordedCodCollection(cancelled).Should().BeEqualTo(0m);
+        await OrderPaymentState.TotalAdvancePaid(cancelled).Should().BeEqualTo(100m);
     }
 }
