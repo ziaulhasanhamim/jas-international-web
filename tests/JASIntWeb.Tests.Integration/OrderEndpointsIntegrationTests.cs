@@ -374,18 +374,28 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await labelHtml.Should().Contain("WLUJXQWU");
         await labelHtml.Should().Contain($"JAS-{order.OrderId}");
         await labelHtml.Should().Contain("CASH ON DELIVERY");
-        await labelHtml.Should().Contain("size: auto; margin: 4mm;");
+        await labelHtml.Should().Contain("size: auto; margin: 0;");
+        await labelHtml.Should().Contain("data-label-active-mode=\"sticker\"");
+        await labelHtml.Should().Contain("data-label-mode=\"2x3\"");
+
+        var compactLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=2x3");
+        await compactLabelHtml.Should().Contain("data-label-active-mode=\"2x3\"");
+        await compactLabelHtml.Should().Contain("size: auto; margin: 0;");
+        await compactLabelHtml.Should().Contain("id=\"parcel-label-warning\"");
+        await compactLabelHtml.Should().Contain("barcode-code128");
+        await compactLabelHtml.Should().Contain("barcode-qr");
+        await compactLabelHtml.Should().Contain("CASH ON DELIVERY");
 
         var longLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=long");
         await longLabelHtml.Should().Contain("data-label-active-mode=\"long\"");
-        await longLabelHtml.Should().Contain("size: auto; margin: 4mm;");
+        await longLabelHtml.Should().Contain("size: auto; margin: 0;");
 
         var a4LabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=a4");
-        await a4LabelHtml.Should().Contain("is-a4-cutout");
+        await a4LabelHtml.Should().Contain("data-label-active-mode=\"a4\"");
         await a4LabelHtml.Should().Contain("size: A4 portrait");
 
         var thermalLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=thermal");
-        await thermalLabelHtml.Should().Contain("is-thermal-80");
+        await thermalLabelHtml.Should().Contain("size: auto; margin: 0;");
         await thermalLabelHtml.Should().Contain("data-label-active-mode=\"thermal\"");
     }
 
