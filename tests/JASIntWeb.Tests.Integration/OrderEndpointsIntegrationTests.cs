@@ -374,10 +374,11 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
         await labelHtml.Should().Contain("WLUJXQWU");
         await labelHtml.Should().Contain($"JAS-{order.OrderId}");
         await labelHtml.Should().Contain("CASH ON DELIVERY");
-        await labelHtml.Should().Contain("size: 100mm 100mm");
+        await labelHtml.Should().Contain("size: auto; margin: 4mm;");
 
         var longLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=long");
-        await longLabelHtml.Should().Contain("size: 100mm 150mm");
+        await longLabelHtml.Should().Contain("data-label-active-mode=\"long\"");
+        await longLabelHtml.Should().Contain("size: auto; margin: 4mm;");
 
         var a4LabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=a4");
         await a4LabelHtml.Should().Contain("is-a4-cutout");
@@ -385,7 +386,7 @@ public class OrderEndpointsIntegrationTests : JasIntegrationTestBase
 
         var thermalLabelHtml = await admin.GetStringAsync($"/admin/orders/{order.OrderId}/label?mode=thermal");
         await thermalLabelHtml.Should().Contain("is-thermal-80");
-        await thermalLabelHtml.Should().Contain("size: 80mm 120mm");
+        await thermalLabelHtml.Should().Contain("data-label-active-mode=\"thermal\"");
     }
 
     [Test]

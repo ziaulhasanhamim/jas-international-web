@@ -9,17 +9,9 @@
 {
     <style id="pos-print-page-style">@@page { size: A4 portrait; margin: 8mm; }</style>
 }
-else if (normalizedMode == "long")
-{
-    <style id="pos-print-page-style">@@page { size: 100mm 150mm; margin: 3mm; }</style>
-}
-else if (normalizedMode == "thermal")
-{
-    <style id="pos-print-page-style">@@page { size: 80mm 120mm; margin: 2mm; }</style>
-}
 else
 {
-    <style id="pos-print-page-style">@@page { size: 100mm 100mm; margin: 3mm; }</style>
+    <style id="pos-print-page-style">@@page { size: auto; margin: 4mm; }</style>
 }
 
 <!-- Toolbar (hidden when printing) -->

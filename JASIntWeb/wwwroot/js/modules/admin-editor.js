@@ -675,11 +675,7 @@ function setLabelPageRule(mode) {
     }
     styleEl.textContent = mode === 'a4'
         ? '@page { size: A4 portrait; margin: 8mm; }'
-        : (mode === 'long'
-            ? '@page { size: 100mm 150mm; margin: 3mm; }'
-            : (mode === 'thermal'
-                ? '@page { size: 80mm 120mm; margin: 2mm; }'
-                : '@page { size: 100mm 100mm; margin: 3mm; }'));
+        : '@page { size: auto; margin: 4mm; }';
 }
 
 function syncInvoiceViewMode() {

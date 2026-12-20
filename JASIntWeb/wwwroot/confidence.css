@@ -358,8 +358,8 @@ a.guide-product-btn:hover {
 
     body.print-mode-label #parcel-label-sheet {
         display: block !important;
-        width: 100% !important;
-        max-width: 94mm !important;
+        width: 100mm !important;
+        max-width: 100% !important;
         margin: 0 !important;
         box-sizing: border-box !important;
         box-shadow: none !important;
@@ -370,14 +370,23 @@ a.guide-product-btn:hover {
         page-break-inside: avoid;
     }
 
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="sticker"] {
+        max-height: 100mm !important;
+    }
+
+    body.print-mode-label #parcel-label-sheet[data-label-active-mode="long"] {
+        max-height: 150mm !important;
+    }
+
     body.print-mode-label #parcel-label-sheet.is-thermal-80 {
-        width: 100% !important;
-        max-width: 76mm !important;
+        width: 80mm !important;
+        max-width: 100% !important;
+        max-height: 120mm !important;
     }
 
     body.print-mode-label #parcel-label-sheet.is-a4-cutout {
-        width: 100% !important;
-        max-width: 96mm !important;
+        width: 100mm !important;
+        max-width: 100% !important;
     }
 
     /* Compact vertical rhythm on 100x100mm (4x4") and 80x120mm so everything fits on 1 page without overflow */
