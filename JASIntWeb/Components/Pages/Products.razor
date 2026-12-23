@@ -21,33 +21,37 @@
 
     string seoTitle;
     string seoDesc;
-    string canonicalPath;
+    string baseCanonicalPath;
     string robots = (isSearch || hasFilterParams) ? "noindex,follow" : "index,follow";
 
     if (isSearch)
     {
         seoTitle = $"“{Query}” Search Results | JAS International";
         seoDesc = $"Search results for “{Query}” at JAS International. Authentic tech gadgets, smartwatches, and accessories in Bangladesh.";
-        canonicalPath = "/products";
+        baseCanonicalPath = "/products";
     }
     else if (isTag)
     {
         seoTitle = $"{activeTagName ?? "Tagged"} Products & Deals | JAS International";
         seoDesc = $"Explore authentic gadgets and deals tagged with {activeTagName ?? "special offers"} at JAS International with warranty in Bangladesh.";
-        canonicalPath = "/products";
+        baseCanonicalPath = "/products";
     }
     else if (isCategory)
     {
         seoTitle = string.IsNullOrWhiteSpace(activeCategory?.MetaTitle) ? Seo.BuildCategoryTitle(activeCategoryName ?? "Category") : activeCategory.MetaTitle;
         seoDesc = string.IsNullOrWhiteSpace(activeCategory?.MetaDescription) ? AdminSeoText.CategoryDescription(activeCategoryName ?? "gadgets") : activeCategory.MetaDescription;
-        canonicalPath = $"/category/{activeCategory?.Slug ?? CategorySlug!.ToLowerInvariant()}";
+        baseCanonicalPath = $"/category/{activeCategory?.Slug ?? CategorySlug!.ToLowerInvariant()}";
     }
     else
     {
         seoTitle = "All Gadgets, Smartwatches & Accessories Price in Bangladesh | JAS International";
         seoDesc = "Explore premium tech gadgets, wireless earbuds, smartwatches, fast chargers, and accessories at JAS International with official warranty in Bangladesh.";
-        canonicalPath = "/products";
+        baseCanonicalPath = "/products";
     }
+
+    var canonicalPath = (!isSearch && !isTag && !hasFilterParams && Page > 1)
+        ? $"{baseCanonicalPath}?page={Page}"
+        : baseCanonicalPath;
 
     var crumbs = new List<(string Name, string Url)>
     {
@@ -60,7 +64,7 @@
     }
     else if (isCategory && !string.IsNullOrWhiteSpace(activeCategoryName))
     {
-        crumbs.Add((activeCategoryName, $"{Seo.PublicBaseUrl}{canonicalPath}"));
+        crumbs.Add((activeCategoryName, $"{Seo.PublicBaseUrl}{baseCanonicalPath}"));
     }
 
     var collectionItems = products.Select(p => (
@@ -80,8 +84,8 @@
          OgImage="@(!isSearch ? activeCategory?.OgImageUrl : null)"
          CanonicalPath="@canonicalPath"
          Robots="@robots"
-         PrevUrl="@(Page > 1 ? (Page == 2 ? canonicalPath : $"{canonicalPath}?page={Page - 1}") : null)"
-         NextUrl="@((Page * 18 < total) ? $"{canonicalPath}?page={Page + 1}" : null)"
+         PrevUrl="@(Page > 1 ? (Page == 2 ? baseCanonicalPath : $"{baseCanonicalPath}?page={Page - 1}") : null)"
+         NextUrl="@((Page * 18 < total) ? $"{baseCanonicalPath}?page={Page + 1}" : null)"
          JsonLd="jsonLdList" />
 
 @if (isSearch)
@@ -403,7 +407,7 @@ else if (isCategory)
                     <div>
                         @if (Page > 1)
                         {
-                            <a href="@Nav.GetUriWithQueryParameter("page", Page - 1)" class="btn-secondary text-xs">
+                            <a href="@(Page == 2 ? Nav.GetUriWithQueryParameter("page", (int?)null) : Nav.GetUriWithQueryParameter("page", Page - 1))" class="btn-secondary text-xs">
                                 ← Previous Page
                             </a>
                         }

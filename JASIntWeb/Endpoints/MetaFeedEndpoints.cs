@@ -84,7 +84,7 @@ public static class MetaFeedEndpoints
             .Include(v => v.Product).ThenInclude(p => p!.Brand)
             .Include(v => v.Product).ThenInclude(p => p!.Category)
             .Include(v => v.Product).ThenInclude(p => p!.ProductImages)
-            .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition)
+            .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition).ThenInclude(pad => pad!.AttributeDefinition)
             .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted
                 && v.Product.Category != null && !v.Product.Category.IsDeleted
                 && (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted))
@@ -151,14 +151,21 @@ public static class MetaFeedEndpoints
                 new XElement(G + "custom_label_4", label4)
             );
 
-            if (!string.IsNullOrWhiteSpace(v.Barcode))
+            var validGtin = ProductIdentifierHelper.NormalizeValidGtin(v.Barcode);
+            if (!string.IsNullOrWhiteSpace(validGtin))
             {
-                item.Add(new XElement(G + "gtin", v.Barcode.Trim()));
+                item.Add(new XElement(G + "gtin", validGtin));
                 item.Add(new XElement(G + "identifier_exists", "true"));
             }
-            else
+            else if (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(brandName, validGtin))
             {
                 item.Add(new XElement(G + "identifier_exists", "false"));
+            }
+
+            var variantColor = ResolveVariantColor(v);
+            if (!string.IsNullOrWhiteSpace(variantColor))
+            {
+                item.Add(new XElement(G + "color", variantColor));
             }
 
             if (offers.TryGetValue(v.Id, out var offer) && offer.EffectivePrice < v.SellingPrice)
@@ -217,7 +224,7 @@ public static class MetaFeedEndpoints
             .Include(v => v.Product).ThenInclude(p => p!.Brand)
             .Include(v => v.Product).ThenInclude(p => p!.Category)
             .Include(v => v.Product).ThenInclude(p => p!.ProductImages)
-            .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition)
+            .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition).ThenInclude(pad => pad!.AttributeDefinition)
             .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted
                 && v.Product.Category != null && !v.Product.Category.IsDeleted
                 && (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted))
@@ -267,8 +274,11 @@ public static class MetaFeedEndpoints
             var price = $"{effectiveCsvPrice:0.00} BDT";
             var itemGroupId = $"P{prod.Id}";
             var googleCat = ResolveGoogleProductCategory(prod.Category?.Slug);
-            var gtin = !string.IsNullOrWhiteSpace(v.Barcode) ? v.Barcode.Trim() : "";
-            var identifierExists = !string.IsNullOrWhiteSpace(v.Barcode) ? "true" : "false";
+            var validCsvGtin = ProductIdentifierHelper.NormalizeValidGtin(v.Barcode);
+            var gtin = validCsvGtin ?? "";
+            var identifierExists = !string.IsNullOrWhiteSpace(validCsvGtin)
+                ? "true"
+                : (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(brandName, validCsvGtin) ? "false" : "");
 
             var (label0, label1, label2, label3, label4) = ComputeCustomLabels(v, prod, availableStock);
 
@@ -297,7 +307,7 @@ public static class MetaFeedEndpoints
             .Include(v => v.Product).ThenInclude(p => p!.Brand)
             .Include(v => v.Product).ThenInclude(p => p!.Category)
             .Include(v => v.Product).ThenInclude(p => p!.ProductImages)
-            .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition)
+            .Include(v => v.Options).ThenInclude(o => o.ProductAttributeOption).ThenInclude(pao => pao!.ProductAttributeDefinition).ThenInclude(pad => pad!.AttributeDefinition)
             .Where(v => v.IsActive && !v.IsDeleted && v.Product != null && !v.Product.IsDeleted
                 && v.Product.Category != null && !v.Product.Category.IsDeleted
                 && (v.Product.Category.ParentCategoryId == null || !v.Product.Category.ParentCategory!.IsDeleted))
@@ -366,18 +376,29 @@ public static class MetaFeedEndpoints
                 new XElement(G + "shipping",
                     new XElement(G + "country", "BD"),
                     new XElement(G + "service", "Standard Delivery"),
-                    new XElement(G + "price", $"{deliveryRates.OutsideFee:0.00} BDT")
+                    new XElement(G + "price", $"{deliveryRates.OutsideFee:0.00} BDT"),
+                    new XElement(G + "min_handling_time", 0),
+                    new XElement(G + "max_handling_time", 1),
+                    new XElement(G + "min_transit_time", 2),
+                    new XElement(G + "max_transit_time", 4)
                 )
             );
 
-            if (!string.IsNullOrWhiteSpace(v.Barcode))
+            var validGtin = ProductIdentifierHelper.NormalizeValidGtin(v.Barcode);
+            if (!string.IsNullOrWhiteSpace(validGtin))
             {
-                item.Add(new XElement(G + "gtin", v.Barcode.Trim()));
+                item.Add(new XElement(G + "gtin", validGtin));
                 item.Add(new XElement(G + "identifier_exists", "true"));
             }
-            else
+            else if (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(brandName, validGtin))
             {
                 item.Add(new XElement(G + "identifier_exists", "false"));
+            }
+
+            var variantColor = ResolveVariantColor(v);
+            if (!string.IsNullOrWhiteSpace(variantColor))
+            {
+                item.Add(new XElement(G + "color", variantColor));
             }
 
             if (offers.TryGetValue(v.Id, out var offer) && offer.EffectivePrice < v.SellingPrice)
@@ -494,6 +515,15 @@ public static class MetaFeedEndpoints
             => "Electronics > Electronics Accessories",
         _ => "Electronics"
     };
+
+    private static string? ResolveVariantColor(Persistence.Entities.ProductVariant v) =>
+        v.Options
+            .Where(o => o.ProductAttributeOption != null
+                && !string.IsNullOrWhiteSpace(o.ProductAttributeOption.Value)
+                && (o.ProductAttributeOption.ProductAttributeDefinition?.AttributeDefinition?.Code?.Equals("color", StringComparison.OrdinalIgnoreCase) == true
+                    || o.ProductAttributeOption.ProductAttributeDefinition?.AttributeDefinition?.Name?.Equals("color", StringComparison.OrdinalIgnoreCase) == true))
+            .Select(o => o.ProductAttributeOption!.Value.Trim())
+            .FirstOrDefault();
 
     public static string BuildVariantTitle(Persistence.Entities.ProductVariant v, Persistence.Entities.Product prod)
     {

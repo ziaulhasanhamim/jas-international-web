@@ -45,6 +45,7 @@ public sealed record ProductDetailsDto(int Id, string Name, string Slug, string 
     public decimal Rating { get; init; } = 0m;
     public int ReviewCount { get; init; } = 0;
     public List<TagDto> Tags { get; init; } = [];
+    public string? WarrantyInfo { get; init; }
 }
 
 public sealed record BrandLinkDto(int Id, string Name, string Slug, string? LogoUrl = null, bool IsFeatured = false, int SortOrder = 0);
@@ -54,7 +55,16 @@ public sealed record ProductAttributeDto(string Code, string Name, List<Attribut
 public sealed record AttributeOptionDto(int Id, string Code, string Value, int SortOrder, string? SwatchHex = null);
 
 public sealed record ProductVariantDto(int Id, string Sku, decimal Price, int Stock, bool IsDefault,
-    Dictionary<string, string> Options, decimal? OriginalPrice = null, ActiveCampaignDiscountDto? CampaignOffer = null, string? ImageUrl = null);
+    Dictionary<string, string> Options, decimal? OriginalPrice = null, ActiveCampaignDiscountDto? CampaignOffer = null, string? ImageUrl = null, string? Barcode = null);
+
+public sealed record GuideLinkDto(int Id, string Title, string Slug, string Summary, string? FeaturedImageUrl, DateTimeOffset PublishedAt);
+
+public sealed record ProductInternalLinksDto(
+    List<ProductSummaryDto> SameBrandProducts,
+    List<ProductSummaryDto> BudgetAlternatives,
+    List<GuideLinkDto> RelevantGuides,
+    decimal? BudgetMin,
+    decimal? BudgetMax);
 
 public sealed record CategoryLinkDto(int Id, string Name, string Slug, int? ParentId)
 {

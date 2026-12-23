@@ -89,10 +89,10 @@
             <p class="mt-1 text-2xs text-slate-400">Meta requires high-res image URLs</p>
         </div>
 
-        <div class="rounded-2xl border @(missingBarcodesCount == 0 ? "border-slate-200/80 bg-white" : "border-slate-200/80 bg-white") p-5 shadow-2xs">
-            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Missing GTIN / Barcode</p>
-            <p class="mt-2 text-2xl font-bold text-slate-900">@missingBarcodesCount</p>
-            <p class="mt-1 text-2xs text-slate-400">Optional for custom accessories</p>
+        <div class="rounded-2xl border @(missingBarcodesCount == 0 ? "border-slate-200/80 bg-white" : "border-amber-200 bg-amber-50/40") p-5 shadow-2xs">
+            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Missing Global GTIN</p>
+            <p class="mt-2 text-2xl font-bold @(missingBarcodesCount == 0 ? "text-slate-900" : "text-amber-700")">@missingBarcodesCount</p>
+            <p class="mt-1 text-2xs text-slate-500">@validGtinCount valid GS1 · @internalBarcodeCount internal</p>
         </div>
     </div>
 
@@ -128,6 +128,8 @@
     private int inStockCount;
     private int missingImagesCount;
     private int missingBarcodesCount;
+    private int validGtinCount;
+    private int internalBarcodeCount;
     private string? feedToken;
     private string? feedError;
 
@@ -155,7 +157,9 @@
         inStockCount = variants.Count(v => inventory.TryGetValue(v.Id, out var qty) && qty > 0);
 
         missingImagesCount = prods.Count(p => string.IsNullOrWhiteSpace(p.MainImageUrl) || p.MainImageUrl.Contains("placehold.co"));
-        missingBarcodesCount = variants.Count(v => string.IsNullOrWhiteSpace(v.Barcode));
+        validGtinCount = variants.Count(v => ProductIdentifierHelper.NormalizeValidGtin(v.Barcode) is not null);
+        internalBarcodeCount = variants.Count(v => !string.IsNullOrWhiteSpace(v.Barcode) && ProductIdentifierHelper.NormalizeValidGtin(v.Barcode) is null);
+        missingBarcodesCount = variants.Count - validGtinCount;
     }
 
     private string GetFeedUrl(string relativePath)

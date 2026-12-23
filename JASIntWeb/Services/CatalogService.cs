@@ -198,6 +198,7 @@ public sealed class CatalogService(
                         x.MetaTitle,
                         x.MetaDescription,
                         x.OgImageUrl,
+                        x.WarrantyInfo,
                         Rating = db.ProductReviews.Where(r => r.ProductId == x.Id && r.IsApproved).Average(r => (decimal?)r.Rating) ?? 0m,
                         ReviewCount = db.ProductReviews.Count(r => r.ProductId == x.Id && r.IsApproved),
                         BrandName = x.Brand != null ? x.Brand.Name : null,
@@ -219,6 +220,7 @@ public sealed class CatalogService(
                     {
                         v.Id,
                         v.SKU,
+                        v.Barcode,
                         v.SellingPrice,
                         v.CompareAtPrice,
                         v.ImageUrl,
@@ -264,14 +266,15 @@ public sealed class CatalogService(
                 return new ProductDetailsDto(p.Id, p.Name, p.Slug, p.Category.Name, p.Category.Slug, p.Description, p.Details, p.MainImageUrl,
                     [.. p.Images.Prepend(p.MainImageUrl).Concat(variantImages).Distinct()], bindings,
                     [.. variants.Select(v => new ProductVariantDto(v.Id, v.SKU, v.SellingPrice, v.Stock, v.IsDefault,
-                            v.Options.ToDictionary(o => o.DefinitionCode, o => o.Code), v.CompareAtPrice, ImageUrl: v.ImageUrl))], breadcrumbs, p.BrandName, p.BrandSlug)
+                            v.Options.ToDictionary(o => o.DefinitionCode, o => o.Code), v.CompareAtPrice, ImageUrl: v.ImageUrl, Barcode: v.Barcode))], breadcrumbs, p.BrandName, p.BrandSlug)
                 {
                     MetaTitle = p.MetaTitle,
                     MetaDescription = p.MetaDescription,
                     OgImageUrl = p.OgImageUrl,
                     Rating = p.Rating,
                     ReviewCount = p.ReviewCount,
-                    Tags = tags
+                    Tags = tags,
+                    WarrantyInfo = p.WarrantyInfo
                 };
             },
             options: ProductOptions,
@@ -386,6 +389,146 @@ public sealed class CatalogService(
         return campaignPricing is null
             ? cards
             : await campaignPricing.ApplyCampaignPricingAsync(cards, cancellationToken);
+    }
+
+    public async Task<ProductInternalLinksDto> GetProductInternalLinksAsync(
+        ProductDetailsDto product,
+        decimal referencePrice,
+        IReadOnlyCollection<int> excludeProductIds,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var excluded = new HashSet<int>(excludeProductIds) { product.Id };
+
+        List<ProductSummaryDto> sameBrand = [];
+        if (!string.IsNullOrWhiteSpace(product.BrandSlug))
+        {
+            var brandQuery = VisibleProducts(db)
+                .Where(p => !excluded.Contains(p.Id) && p.Brand != null && p.Brand.Slug == product.BrandSlug)
+                .OrderByDescending(p => p.IsFeatured)
+                .ThenByDescending(p => p.CreatedAt)
+                .ThenBy(p => p.Id)
+                .Take(4);
+
+            sameBrand = await ProjectSummaryCardsAsync(db, brandQuery, "Storefront same-brand links", cancellationToken);
+            foreach (var item in sameBrand) excluded.Add(item.Id);
+        }
+
+        List<ProductSummaryDto> budgetAlternatives = [];
+        decimal? budgetMin = null;
+        decimal? budgetMax = null;
+        if (referencePrice > 0)
+        {
+            budgetMin = Math.Max(0m, Math.Floor((referencePrice * 0.65m) / 50m) * 50m);
+            budgetMax = Math.Ceiling((referencePrice * 1.35m) / 50m) * 50m;
+            var minPrice = budgetMin.Value;
+            var maxPrice = budgetMax.Value;
+
+            var candidates = await (
+                from p in VisibleProducts(db).Where(p => !excluded.Contains(p.Id))
+                let variantId = p.ProductVariants.Where(v => v.IsActive && !v.IsDeleted)
+                    .OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id)
+                    .Select(v => v.Id).First()
+                join v in db.ProductVariants on variantId equals v.Id
+                where v.SellingPrice >= minPrice && v.SellingPrice <= maxPrice
+                orderby Math.Abs(v.SellingPrice - referencePrice), p.CreatedAt descending, p.Id
+                select new ProductSummaryDto(p.Id, p.Name, p.Slug,
+                    v.SellingPrice, p.Category!.Name, p.MainImageUrl, v.Id, 0,
+                    p.Brand != null ? p.Brand.Name : null,
+                    p.Brand != null ? p.Brand.Slug : null,
+                    v.CompareAtPrice, 0m, 0, false, false, false))
+                .Take(4)
+                .TagWith("Storefront budget alternative links")
+                .ToListAsync(cancellationToken);
+
+            budgetAlternatives = campaignPricing is null
+                ? candidates
+                : await campaignPricing.ApplyCampaignPricingAsync(candidates, cancellationToken);
+        }
+
+        var publishedGuides = await db.Guides.AsNoTracking()
+            .Where(g => g.IsPublished && !g.IsDeleted)
+            .OrderByDescending(g => g.PublishedAt)
+            .Select(g => new GuideLinkDto(g.Id, g.Title, g.Slug, g.Summary, g.FeaturedImageUrl, g.PublishedAt))
+            .Take(24)
+            .ToListAsync(cancellationToken);
+
+        var tokens = BuildMatchTokens(product.BrandName, product.Category, product.Name);
+        var relevantGuides = publishedGuides
+            .Select(g => new
+            {
+                Guide = g,
+                Score = ScoreGuideMatch(g, tokens)
+            })
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => x.Guide.PublishedAt)
+            .Take(3)
+            .Select(x => x.Guide)
+            .ToList();
+
+        return new ProductInternalLinksDto(sameBrand, budgetAlternatives, relevantGuides, budgetMin, budgetMax);
+    }
+
+    private async Task<List<ProductSummaryDto>> ProjectSummaryCardsAsync(
+        AppDbContext db,
+        IQueryable<Product> query,
+        string tag,
+        CancellationToken cancellationToken)
+    {
+        var cards = await (
+            from product in query
+            let variantId = product.ProductVariants.Where(v => v.IsActive && !v.IsDeleted)
+                .OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id)
+                .Select(v => v.Id).First()
+            join variant in db.ProductVariants on variantId equals variant.Id
+            select new ProductSummaryDto(product.Id, product.Name, product.Slug,
+                variant.SellingPrice, product.Category!.Name, product.MainImageUrl, variant.Id, 0,
+                product.Brand != null ? product.Brand.Name : null,
+                product.Brand != null ? product.Brand.Slug : null,
+                variant.CompareAtPrice, 0m, 0, false, false, false))
+            .TagWith(tag)
+            .ToListAsync(cancellationToken);
+
+        return campaignPricing is null
+            ? cards
+            : await campaignPricing.ApplyCampaignPricingAsync(cards, cancellationToken);
+    }
+
+    private static readonly HashSet<string> GuideStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "for", "with", "pro", "plus", "mini", "max", "new", "gen", "edition", "black", "white", "blue"
+    };
+
+    private static HashSet<string> BuildMatchTokens(params string?[] inputs)
+    {
+        var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var input in inputs)
+        {
+            if (string.IsNullOrWhiteSpace(input)) continue;
+            foreach (var part in input.Split([' ', '-', '/', '(', ')', '&', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (part.Length >= 3 && !GuideStopWords.Contains(part))
+                {
+                    tokens.Add(part);
+                }
+            }
+        }
+        return tokens;
+    }
+
+    private static int ScoreGuideMatch(GuideLinkDto guide, HashSet<string> tokens)
+    {
+        if (tokens.Count == 0) return 0;
+        var haystack = $"{guide.Title} {guide.Slug} {guide.Summary}";
+        var score = 0;
+        foreach (var token in tokens)
+        {
+            if (haystack.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                score++;
+            }
+        }
+        return score;
     }
 
     // Homepage sections don't need COUNT queries. Prices and stock remain live, never cached.

@@ -174,8 +174,19 @@ public static class JsonLdBuilder
         decimal? shippingOutside = 130m,
         decimal? ratingValue = null,
         int? reviewCount = null,
-        IEnumerable<(string Author, int Rating, string Comment, DateTimeOffset Date)>? reviews = null)
+        IEnumerable<(string Author, int Rating, string Comment, DateTimeOffset Date)>? reviews = null,
+        string? color = null,
+        DateTimeOffset? priceValidUntil = null,
+        DateTimeOffset? validFrom = null)
     {
+        static Dictionary<string, object> BuildHandlingTime() => new()
+        {
+            ["@type"] = "QuantitativeValue",
+            ["minValue"] = 0,
+            ["maxValue"] = 1,
+            ["unitCode"] = "d"
+        };
+
         var shippingDetails = new[]
         {
             new Dictionary<string, object>
@@ -196,6 +207,7 @@ public static class JsonLdBuilder
                 ["deliveryTime"] = new Dictionary<string, object>
                 {
                     ["@type"] = "ShippingDeliveryTime",
+                    ["handlingTime"] = BuildHandlingTime(),
                     ["transitTime"] = new Dictionary<string, object>
                     {
                         ["@type"] = "QuantitativeValue",
@@ -222,6 +234,7 @@ public static class JsonLdBuilder
                 ["deliveryTime"] = new Dictionary<string, object>
                 {
                     ["@type"] = "ShippingDeliveryTime",
+                    ["handlingTime"] = BuildHandlingTime(),
                     ["transitTime"] = new Dictionary<string, object>
                     {
                         ["@type"] = "QuantitativeValue",
@@ -264,6 +277,12 @@ public static class JsonLdBuilder
         if (shippingKhulna.HasValue && shippingOutside.HasValue)
             offer["shippingDetails"] = shippingDetails;
 
+        if (validFrom.HasValue)
+            offer["validFrom"] = BangladeshTime.ToBdt(validFrom.Value).ToString("yyyy-MM-dd");
+
+        if (priceValidUntil.HasValue)
+            offer["priceValidUntil"] = BangladeshTime.ToBdt(priceValidUntil.Value).ToString("yyyy-MM-dd");
+
         var model = new Dictionary<string, object?>
         {
             ["@context"] = "https://schema.org",
@@ -287,6 +306,7 @@ public static class JsonLdBuilder
 
         if (!string.IsNullOrWhiteSpace(gtin)) model["gtin"] = gtin;
         if (!string.IsNullOrWhiteSpace(mpn)) model["mpn"] = mpn;
+        if (!string.IsNullOrWhiteSpace(color)) model["color"] = color.Trim();
 
         // Add aggregateRating and reviews
         if (reviewCount is > 0 && ratingValue is > 0)

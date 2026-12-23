@@ -457,6 +457,117 @@ public class SeoSuiteTests
         await list[2].GetProperty("name").GetString().Should().BeEqualTo("iPhone 16 Pro");
     }
 
+    [Test]
+    public async Task JsonLd_Product_EmitsHandlingTimeColorAndPriceValidity()
+    {
+        var startsAt = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.FromHours(6));
+        var endsAt = new DateTimeOffset(2026, 12, 31, 23, 59, 0, TimeSpan.FromHours(6));
+
+        var jsonLd = JsonLdBuilder.BuildProduct(
+            name: "realme Buds Wireless 5 ANC Neckband",
+            description: "Active noise cancelling Bluetooth neckband.",
+            productUrl: "https://www.jasinternational.com.bd/product/realme-buds-wireless-5-anc",
+            imageUrls: ["https://www.jasinternational.com.bd/images/realme.webp"],
+            brandName: "realme",
+            sku: "JAS-REALME-W5",
+            gtin: "6941764422546",
+            mpn: null,
+            price: 2349m,
+            compareAtPrice: 2999m,
+            inStock: true,
+            shippingKhulna: 80m,
+            shippingOutside: 130m,
+            color: "Midnight Black",
+            priceValidUntil: endsAt,
+            validFrom: startsAt
+        );
+
+        using var doc = JsonDocument.Parse(jsonLd);
+        var root = doc.RootElement;
+        await root.GetProperty("color").GetString().Should().BeEqualTo("Midnight Black");
+
+        var offers = root.GetProperty("offers");
+        await offers.GetProperty("validFrom").GetString().Should().BeEqualTo("2026-12-10");
+        await offers.GetProperty("priceValidUntil").GetString().Should().BeEqualTo("2026-12-31");
+
+        var shipping = offers.GetProperty("shippingDetails");
+        await shipping.GetArrayLength().Should().BeEqualTo(2);
+        foreach (var entry in shipping.EnumerateArray())
+        {
+            var handling = entry.GetProperty("deliveryTime").GetProperty("handlingTime");
+            await handling.GetProperty("@type").GetString().Should().BeEqualTo("QuantitativeValue");
+            await handling.GetProperty("minValue").GetInt32().Should().BeEqualTo(0);
+            await handling.GetProperty("maxValue").GetInt32().Should().BeEqualTo(1);
+            await handling.GetProperty("unitCode").GetString().Should().BeEqualTo("d");
+        }
+    }
+
+    [Test]
+    public async Task ProductIdentifierHelper_RejectsInternalBarcodesAndPreservesBrandedSemantics()
+    {
+        // Valid global EAN-13 (4895180792144 has valid GS1 check digit)
+        await ProductIdentifierHelper.NormalizeValidGtin("4895180792144").Should().BeEqualTo("4895180792144");
+        await ProductIdentifierHelper.NormalizeValidGtin("4895-1807-92144").Should().BeEqualTo("4895180792144");
+
+        // Store-generated EAN-8 IDs (000xxxxx) and restricted prefixes must NOT be emitted as global GTINs
+        await ProductIdentifierHelper.NormalizeValidGtin("00017152").Should().BeNull();
+        await ProductIdentifierHelper.NormalizeValidGtin("00020343").Should().BeNull();
+        await ProductIdentifierHelper.NormalizeValidGtin("20012349").Should().BeNull();
+        await ProductIdentifierHelper.NormalizeValidGtin("4895180792145").Should().BeNull(); // bad check digit
+
+        // Branded products without GTIN must NOT falsely claim identifier_exists=false
+        await ProductIdentifierHelper.ShouldDeclareIdentifierMissing("realme", null).Should().BeFalse();
+        await ProductIdentifierHelper.ShouldDeclareIdentifierMissing("Anker", null).Should().BeFalse();
+
+        // Unbranded / store-brand items without GTIN/MPN legitimately declare identifier_exists=false
+        await ProductIdentifierHelper.ShouldDeclareIdentifierMissing("JAS International", null).Should().BeTrue();
+        await ProductIdentifierHelper.ShouldDeclareIdentifierMissing(null, null).Should().BeTrue();
+        await ProductIdentifierHelper.ShouldDeclareIdentifierMissing("JAS International", "4895180792144").Should().BeFalse();
+    }
+
+    [Test]
+    public async Task ProductFaqBuilder_And_JsonLdFaq_MatchVisibleData()
+    {
+        var attrs = new List<JASIntWeb.Client.Dtos.ProductAttributeDto>
+        {
+            new("color", "Color", [new(1, "black", "Black", 1), new(2, "white", "White", 2)])
+        };
+
+        var faqs = ProductFaqBuilder.Build(
+            productName: "realme Buds Wireless 5 ANC",
+            brandName: "realme",
+            price: 2349m,
+            originalPrice: 2999m,
+            inStock: true,
+            warrantyInfo: "1 Year Official Brand Warranty",
+            khulnaDeliveryFee: 80m,
+            outsideDeliveryFee: 130m,
+            showroomAddress: "Khulna Shopping Complex, 3rd Floor",
+            supportPhone: "01711-465078",
+            attributes: attrs);
+
+        await (faqs.Count >= 5).Should().BeTrue();
+        var json = JsonLdBuilder.BuildFaq(faqs);
+        using var doc = JsonDocument.Parse(json);
+        await doc.RootElement.GetProperty("@type").GetString().Should().BeEqualTo("FAQPage");
+        var entities = doc.RootElement.GetProperty("mainEntity");
+        await entities.GetArrayLength().Should().BeEqualTo(faqs.Count);
+        await json.Should().Contain("৳2,349");
+        await json.Should().Contain("1 Year Official Brand Warranty");
+        await json.Should().Contain("Black, White");
+    }
+
+    [Test]
+    public async Task CatalogPagination_SelfReferencesPageGreaterThanOne()
+    {
+        var seo = CreateSeoService();
+        await seo.BuildCanonicalUrl("/products?page=2").Should().BeEqualTo("https://www.jasinternational.com.bd/products?page=2");
+        await seo.BuildCanonicalUrl("/category/audio?page=3").Should().BeEqualTo("https://www.jasinternational.com.bd/category/audio?page=3");
+        await seo.BuildCanonicalUrl("/brand/realme?page=2").Should().BeEqualTo("https://www.jasinternational.com.bd/brand/realme?page=2");
+        await seo.BuildCanonicalUrl("/collections/deals?page=2").Should().BeEqualTo("https://www.jasinternational.com.bd/collections/deals?page=2");
+        await seo.BuildCanonicalUrl("/brand/realme?page=1").Should().BeEqualTo("https://www.jasinternational.com.bd/brand/realme");
+    }
+
     #endregion
 
     #region 4. Next-Gen Image Optimization (AVIF & WebP)
