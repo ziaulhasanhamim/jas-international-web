@@ -461,8 +461,12 @@ a.guide-product-btn:hover {
     }
 
     .parcel-label-sheet {
-        margin: 0 auto;
+        margin: 10mm auto 0;
         break-inside: avoid;
+    }
+
+    .parcel-label-sheet[data-label-active-mode="a4"] {
+        margin: 2mm auto 0;
     }
 
     /* Native browser print shortcuts bypass the toolbar button. */
