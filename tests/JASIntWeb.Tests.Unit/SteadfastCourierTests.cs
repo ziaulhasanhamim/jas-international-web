@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using JASIntWeb.Endpoints;
 using JASIntWeb.Helpers;
 using JASIntWeb.Persistence.Entities;
 using JASIntWeb.Services;
@@ -210,5 +213,43 @@ public class SteadfastCourierTests
 
         var v2 = QrCodeSvg.RenderSvg("https://steadfast.com.bd/t/SFR261217ST49258F1BD");
         await v2.Should().Contain("<path fill=\"#000000\"");
+    }
+
+    [Test]
+    public async Task SteadfastWebhookAuth_AcceptsValidBearerOrSupportedSignatureFormats()
+    {
+        const string secret = "test-webhook-secret-123";
+        var body = Encoding.UTF8.GetBytes("""{"notification_type":"delivery_status","consignment_id":123,"status":"delivered"}""");
+        var macBytes = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body);
+        var hexSig = Convert.ToHexStringLower(macBytes);
+        var base64Sig = Convert.ToBase64String(macBytes);
+
+        // Valid Bearer alone
+        var bearerOnly = SteadfastWebhookEndpoints.EvaluateAuth(secret, $"Bearer {secret}", null, body);
+        await bearerOnly.Authorized.Should().BeTrue();
+        await bearerOnly.BearerMatched.Should().BeTrue();
+
+        // Valid raw token (no Bearer prefix)
+        var rawToken = SteadfastWebhookEndpoints.EvaluateAuth(secret, secret, null, body);
+        await rawToken.Authorized.Should().BeTrue();
+
+        // Valid raw hex, sha256= prefixed hex, hmac-sha256= prefixed hex, and Base64 X-Signature alone
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, null, hexSig, body).Authorized.Should().BeTrue();
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, null, $"sha256={hexSig}", body).Authorized.Should().BeTrue();
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, null, $"hmac-sha256={hexSig.ToUpperInvariant()}", body).Authorized.Should().BeTrue();
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, null, base64Sig, body).Authorized.Should().BeTrue();
+
+        // Valid Bearer succeeds even if X-Signature does not match
+        var bearerWithBadSig = SteadfastWebhookEndpoints.EvaluateAuth(secret, $"Bearer {secret}", "deadbeef", body);
+        await bearerWithBadSig.Authorized.Should().BeTrue();
+        await bearerWithBadSig.BearerMatched.Should().BeTrue();
+        await bearerWithBadSig.SignatureMatched.Should().BeFalse();
+
+        // Reject missing or wrong credentials
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, null, null, body).Authorized.Should().BeFalse();
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, "Bearer wrong-token", null, body).Authorized.Should().BeFalse();
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, null, "deadbeef", body).Authorized.Should().BeFalse();
+        await SteadfastWebhookEndpoints.EvaluateAuth(secret, "Bearer wrong-token", "deadbeef", body).Authorized.Should().BeFalse();
+        await SteadfastWebhookEndpoints.ExtractBearerToken("Basic abcdef").Should().BeNull();
     }
 }
