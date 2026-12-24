@@ -58,8 +58,9 @@ public class ImageCompressionAndPictureTests
         using var output = new MagickImageCollection(result.WebpBytes);
         await result.AvifBytes.Should().BeNull();
         await output.Count.Should().BeEqualTo(2);
-        await output[0].AnimationDelay.Should().BeEqualTo(15u);
-        await output[1].AnimationDelay.Should().BeEqualTo(25u);
+        await output[0].AnimationTicksPerSecond.Should().BeEqualTo(1000);
+        await output[0].AnimationDelay.Should().BeEqualTo(150u);
+        await output[1].AnimationDelay.Should().BeEqualTo(250u);
         await output[0].AnimationIterations.Should().BeEqualTo(3u);
     }
 

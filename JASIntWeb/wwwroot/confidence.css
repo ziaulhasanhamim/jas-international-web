@@ -456,11 +456,12 @@ a.guide-product-btn:hover {
     }
 
     .parcel-label-preview {
+        width: 100%;
         overflow: visible;
     }
 
     .parcel-label-sheet {
-        margin: 0;
+        margin: 0 auto;
         break-inside: avoid;
     }
 
