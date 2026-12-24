@@ -446,6 +446,17 @@ public sealed class CatalogService(
                 : await campaignPricing.ApplyCampaignPricingAsync(candidates, cancellationToken);
         }
 
+        var relevantGuides = await GetRelevantGuidesAsync([product.BrandName, product.Category, product.Name], 3, cancellationToken);
+
+        return new ProductInternalLinksDto(sameBrand, budgetAlternatives, relevantGuides, budgetMin, budgetMax);
+    }
+
+    public async Task<List<GuideLinkDto>> GetRelevantGuidesAsync(
+        IEnumerable<string?> contextTerms,
+        int take = 3,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var publishedGuides = await db.Guides.AsNoTracking()
             .Where(g => g.IsPublished && !g.IsDeleted)
             .OrderByDescending(g => g.PublishedAt)
@@ -453,8 +464,8 @@ public sealed class CatalogService(
             .Take(24)
             .ToListAsync(cancellationToken);
 
-        var tokens = BuildMatchTokens(product.BrandName, product.Category, product.Name);
-        var relevantGuides = publishedGuides
+        var tokens = BuildMatchTokens(contextTerms.ToArray());
+        return publishedGuides
             .Select(g => new
             {
                 Guide = g,
@@ -462,11 +473,71 @@ public sealed class CatalogService(
             })
             .OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Guide.PublishedAt)
-            .Take(3)
+            .Take(Math.Clamp(take, 1, 12))
             .Select(x => x.Guide)
             .ToList();
+    }
 
-        return new ProductInternalLinksDto(sameBrand, budgetAlternatives, relevantGuides, budgetMin, budgetMax);
+    public async Task<List<ProductSummaryDto>> GetGuideRelatedProductsAsync(
+        string title,
+        string slug,
+        string summary,
+        int take = 4,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var cards = await (
+            from product in VisibleProducts(db)
+            let variantId = product.ProductVariants.Where(v => v.IsActive && !v.IsDeleted)
+                .OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id)
+                .Select(v => v.Id).First()
+            join variant in db.ProductVariants on variantId equals variant.Id
+            select new
+            {
+                Card = new ProductSummaryDto(product.Id, product.Name, product.Slug,
+                    variant.SellingPrice, product.Category!.Name, product.MainImageUrl, variant.Id, 0,
+                    product.Brand != null ? product.Brand.Name : null,
+                    product.Brand != null ? product.Brand.Slug : null,
+                    variant.CompareAtPrice, 0m, 0, false, product.IsFeatured, false),
+                product.CreatedAt
+            })
+            .TagWith("Storefront guide related products")
+            .ToListAsync(cancellationToken);
+
+        var tokens = BuildMatchTokens(title, slug, summary);
+        var ranked = cards
+            .Select(x => new
+            {
+                x.Card,
+                x.CreatedAt,
+                Score = ScoreProductMatch(x.Card, tokens)
+            })
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => x.Card.IsFeatured)
+            .ThenByDescending(x => x.CreatedAt)
+            .ThenBy(x => x.Card.Id)
+            .Take(Math.Clamp(take, 1, 12))
+            .Select(x => x.Card)
+            .ToList();
+
+        return campaignPricing is null
+            ? ranked
+            : await campaignPricing.ApplyCampaignPricingAsync(ranked, cancellationToken);
+    }
+
+    private static int ScoreProductMatch(ProductSummaryDto product, HashSet<string> tokens)
+    {
+        if (tokens.Count == 0) return 0;
+        var haystack = $"{product.Name} {product.Slug} {product.Category} {product.BrandName}";
+        var score = 0;
+        foreach (var token in tokens)
+        {
+            if (haystack.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                score++;
+            }
+        }
+        return score;
     }
 
     private async Task<List<ProductSummaryDto>> ProjectSummaryCardsAsync(

@@ -29,7 +29,7 @@ else
     var pageTitle = string.IsNullOrWhiteSpace(product.MetaTitle) ? Seo.BuildProductTitle(product.Name, product.BrandName) : product.MetaTitle;
     var pageDesc = Seo.SanitizeDescription(string.IsNullOrWhiteSpace(product.MetaDescription) ? AdminSeoText.ProductDescription(product.Name, product.Description) : product.MetaDescription);
     var canonical = $"/product/{product.Slug}";
-    var selectedSku = selected?.Sku ?? "N/A";
+    var selectedSku = selected is not null ? NormalizeSku(selected) : "N/A";
     var price = selected?.Price ?? 0m;
     var inStock = selected is { Stock: > 0 };
 
@@ -84,9 +84,56 @@ else
         attributes: product.Attributes
     );
 
-    if (selected is not null)
+    if (product.Variants.Count > 1)
     {
-        var selectedColor = ResolveSelectedColor(product, selected);
+        var baseAbsUrl = Seo.BuildAbsoluteUrl(canonical);
+        var variesBy = ResolveVariesBy(product);
+        var variantSchemas = product.Variants.Select(v =>
+        {
+            var variantImages = new List<string>();
+            if (!string.IsNullOrWhiteSpace(v.ImageUrl))
+                variantImages.Add(Seo.BuildAbsoluteUrl(v.ImageUrl));
+            variantImages.AddRange(productImages);
+
+            var vKhulna = OrderAdvancePolicy.DeliveryCharge(deliveryRates, deliveryRates.HubDistrict, deliveryRates.HubCity, v.Price);
+            var vOutside = OrderAdvancePolicy.DeliveryCharge(deliveryRates, null, null, v.Price);
+
+            return new JsonLdBuilder.ProductVariantSchema(
+                Name: BuildVariantDisplayName(product, v),
+                Sku: NormalizeSku(v),
+                Url: $"{baseAbsUrl}?variant={v.Id}",
+                ImageUrls: variantImages.Distinct(),
+                Gtin: ProductIdentifierHelper.NormalizeValidGtin(v.Barcode),
+                Mpn: null,
+                Price: v.Price,
+                InStock: v.Stock > 0,
+                ShippingKhulna: vKhulna,
+                ShippingOutside: vOutside,
+                Color: ResolveSelectedOption(product, v, "color", "colour"),
+                Size: ResolveSelectedOption(product, v, "size", "capacity", "storage", "wattage"),
+                Material: ResolveSelectedOption(product, v, "material"),
+                Pattern: ResolveSelectedOption(product, v, "pattern", "style", "edition"),
+                PriceValidUntil: v.CampaignOffer?.EndsAt,
+                ValidFrom: v.CampaignOffer?.StartsAt
+            );
+        }).ToList();
+
+        jsonLdList.Add(JsonLdBuilder.BuildProductGroup(
+            productGroupId: $"P{product.Id}",
+            name: product.Name,
+            description: pageDesc,
+            productUrl: baseAbsUrl,
+            imageUrls: productImages.Distinct(),
+            brandName: product.BrandName,
+            variesBy: variesBy,
+            variants: variantSchemas,
+            ratingValue: totalReviews > 0 ? avgRating : null,
+            reviewCount: totalReviews > 0 ? totalReviews : null,
+            reviews: reviewItems.Count > 0 ? reviewItems : null
+        ));
+    }
+    else if (selected is not null)
+    {
         jsonLdList.Add(JsonLdBuilder.BuildProduct(
             name: product.Name,
             description: pageDesc,
@@ -104,7 +151,7 @@ else
             ratingValue: totalReviews > 0 ? avgRating : null,
             reviewCount: totalReviews > 0 ? totalReviews : null,
             reviews: reviewItems.Count > 0 ? reviewItems : null,
-            color: selectedColor,
+            color: ResolveSelectedOption(product, selected, "color", "colour"),
             priceValidUntil: selected.CampaignOffer?.EndsAt,
             validFrom: selected.CampaignOffer?.StartsAt
         ));
@@ -127,7 +174,7 @@ else
              ProductCurrency="BDT"
              ProductAvailability="@(inStock ? "in stock" : "out of stock")"
              ProductBrand="@product.BrandName"
-             ProductRetailerItemId="@(selected?.Sku)"
+             ProductRetailerItemId="@(selected is not null ? selectedSku : null)"
              JsonLd="jsonLdList" />
 
     <HeadContent>
@@ -957,15 +1004,48 @@ else
             .ToListAsync(cancellationToken);
     }
 
-    private static string? ResolveSelectedColor(ProductDetailsDto prod, ProductVariantDto variant)
+    private static string NormalizeSku(ProductVariantDto variant) =>
+        (!string.IsNullOrWhiteSpace(variant.Sku) ? variant.Sku : $"V{variant.Id}").Trim().ToUpperInvariant();
+
+    private static string BuildVariantDisplayName(ProductDetailsDto prod, ProductVariantDto variant)
     {
-        var colorAttr = prod.Attributes.FirstOrDefault(a =>
-            a.Code.Equals("color", StringComparison.OrdinalIgnoreCase)
-            || a.Name.Equals("color", StringComparison.OrdinalIgnoreCase));
-        if (colorAttr is null || !variant.Options.TryGetValue(colorAttr.Code, out var optionCode))
+        var values = prod.Attributes
+            .Select(a => variant.Options.TryGetValue(a.Code, out var code)
+                ? a.Values.FirstOrDefault(v => v.Code.Equals(code, StringComparison.OrdinalIgnoreCase))?.Value?.Trim()
+                : null)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .ToList();
+        return values.Count > 0 ? $"{prod.Name} - {string.Join(" / ", values)}" : prod.Name;
+    }
+
+    private static List<string> ResolveVariesBy(ProductDetailsDto prod)
+    {
+        var result = new List<string>();
+        foreach (var attr in prod.Attributes)
+        {
+            if (MatchesAny(attr, "color", "colour"))
+                result.Add("https://schema.org/color");
+            else if (MatchesAny(attr, "size", "capacity", "storage", "wattage"))
+                result.Add("https://schema.org/size");
+            else if (MatchesAny(attr, "material"))
+                result.Add("https://schema.org/material");
+            else if (MatchesAny(attr, "pattern", "style", "edition"))
+                result.Add("https://schema.org/pattern");
+        }
+        return result.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static string? ResolveSelectedOption(ProductDetailsDto prod, ProductVariantDto variant, params string[] keys)
+    {
+        var attr = prod.Attributes.FirstOrDefault(a => MatchesAny(a, keys));
+        if (attr is null || !variant.Options.TryGetValue(attr.Code, out var optionCode))
         {
             return null;
         }
-        return colorAttr.Values.FirstOrDefault(v => v.Code.Equals(optionCode, StringComparison.OrdinalIgnoreCase))?.Value;
+        return attr.Values.FirstOrDefault(v => v.Code.Equals(optionCode, StringComparison.OrdinalIgnoreCase))?.Value;
     }
+
+    private static bool MatchesAny(ProductAttributeDto attr, params string[] keys) =>
+        keys.Any(k => attr.Code.Equals(k, StringComparison.OrdinalIgnoreCase)
+            || attr.Name.Equals(k, StringComparison.OrdinalIgnoreCase));
 }

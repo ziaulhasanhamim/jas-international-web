@@ -568,6 +568,139 @@ public class SeoSuiteTests
         await seo.BuildCanonicalUrl("/brand/realme?page=1").Should().BeEqualTo("https://www.jasinternational.com.bd/brand/realme");
     }
 
+    [Test]
+    public async Task JsonLd_ProductGroup_EmitsVariantsVariesByAndSharedReviews()
+    {
+        var startsAt = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.FromHours(6));
+        var endsAt = new DateTimeOffset(2026, 12, 31, 23, 59, 0, TimeSpan.FromHours(6));
+        var reviews = new[]
+        {
+            ("Tariqul Islam", 5, "Genuine ANC neckband with solid battery life.", startsAt)
+        };
+
+        var variants = new[]
+        {
+            new JsonLdBuilder.ProductVariantSchema(
+                Name: "realme Buds Wireless 5 ANC - Midnight Black",
+                Sku: "JAS-REALME-W5-BLK",
+                Url: "https://www.jasinternational.com.bd/product/realme-buds-wireless-5-anc?variant=10",
+                ImageUrls: ["https://www.jasinternational.com.bd/images/w5-black.webp"],
+                Gtin: "4895180792144",
+                Mpn: null,
+                Price: 2349m,
+                InStock: true,
+                ShippingKhulna: 80m,
+                ShippingOutside: 130m,
+                Color: "Midnight Black",
+                PriceValidUntil: endsAt,
+                ValidFrom: startsAt),
+            new JsonLdBuilder.ProductVariantSchema(
+                Name: "realme Buds Wireless 5 ANC - Dawn Silver",
+                Sku: "JAS-REALME-W5-SLV",
+                Url: "https://www.jasinternational.com.bd/product/realme-buds-wireless-5-anc?variant=11",
+                ImageUrls: ["https://www.jasinternational.com.bd/images/w5-silver.webp"],
+                Gtin: null,
+                Mpn: null,
+                Price: 2399m,
+                InStock: false,
+                ShippingKhulna: 80m,
+                ShippingOutside: 130m,
+                Color: "Dawn Silver")
+        };
+
+        var jsonLd = JsonLdBuilder.BuildProductGroup(
+            productGroupId: "P42",
+            name: "realme Buds Wireless 5 ANC Neckband",
+            description: "Active noise cancelling Bluetooth neckband.",
+            productUrl: "https://www.jasinternational.com.bd/product/realme-buds-wireless-5-anc",
+            imageUrls: ["https://www.jasinternational.com.bd/images/w5-black.webp"],
+            brandName: "realme",
+            variesBy: ["https://schema.org/color", "https://schema.org/color"],
+            variants: variants,
+            ratingValue: 4.8m,
+            reviewCount: 1,
+            reviews: reviews);
+
+        using var doc = JsonDocument.Parse(jsonLd);
+        var root = doc.RootElement;
+
+        await root.GetProperty("@context").GetString().Should().BeEqualTo("https://schema.org");
+        await root.GetProperty("@type").GetString().Should().BeEqualTo("ProductGroup");
+        await root.GetProperty("productGroupID").GetString().Should().BeEqualTo("P42");
+        await root.GetProperty("brand").GetProperty("name").GetString().Should().BeEqualTo("realme");
+
+        var variesBy = root.GetProperty("variesBy");
+        await variesBy.GetArrayLength().Should().BeEqualTo(1);
+        await variesBy[0].GetString().Should().BeEqualTo("https://schema.org/color");
+
+        var hasVariant = root.GetProperty("hasVariant");
+        await hasVariant.GetArrayLength().Should().BeEqualTo(2);
+
+        var first = hasVariant[0];
+        await first.GetProperty("@type").GetString().Should().BeEqualTo("Product");
+        await first.GetProperty("sku").GetString().Should().BeEqualTo("JAS-REALME-W5-BLK");
+        await first.GetProperty("gtin").GetString().Should().BeEqualTo("4895180792144");
+        await first.GetProperty("color").GetString().Should().BeEqualTo("Midnight Black");
+        await first.GetProperty("url").GetString().Should().BeEqualTo("https://www.jasinternational.com.bd/product/realme-buds-wireless-5-anc?variant=10");
+        await first.GetProperty("brand").GetProperty("name").GetString().Should().BeEqualTo("realme");
+        await first.GetProperty("offers").GetProperty("price").GetDecimal().Should().BeEqualTo(2349m);
+        await first.GetProperty("offers").GetProperty("availability").GetString().Should().BeEqualTo("https://schema.org/InStock");
+        await first.GetProperty("offers").GetProperty("validFrom").GetString().Should().BeEqualTo("2026-12-10");
+        await first.GetProperty("offers").GetProperty("priceValidUntil").GetString().Should().BeEqualTo("2026-12-31");
+        await first.GetProperty("offers").GetProperty("shippingDetails")[0].GetProperty("deliveryTime").GetProperty("handlingTime").GetProperty("maxValue").GetInt32().Should().BeEqualTo(1);
+
+        var second = hasVariant[1];
+        await second.GetProperty("sku").GetString().Should().BeEqualTo("JAS-REALME-W5-SLV");
+        await second.TryGetProperty("gtin", out _).Should().BeFalse();
+        await second.GetProperty("offers").GetProperty("availability").GetString().Should().BeEqualTo("https://schema.org/OutOfStock");
+
+        await root.GetProperty("aggregateRating").GetProperty("reviewCount").GetInt32().Should().BeEqualTo(1);
+        await root.GetProperty("review").GetArrayLength().Should().BeEqualTo(1);
+    }
+
+    [Test]
+    public async Task JsonLd_ProductGroup_WithoutReviews_OmitsRatingsAndReviews()
+    {
+        var variants = new[]
+        {
+            new JsonLdBuilder.ProductVariantSchema(
+                Name: "Item - Red",
+                Sku: "SKU-RED",
+                Url: "https://www.jasinternational.com.bd/product/item?variant=1",
+                ImageUrls: ["https://www.jasinternational.com.bd/images/red.webp"],
+                Gtin: null,
+                Mpn: null,
+                Price: 999m,
+                InStock: true),
+            new JsonLdBuilder.ProductVariantSchema(
+                Name: "Item - Blue",
+                Sku: "SKU-BLUE",
+                Url: "https://www.jasinternational.com.bd/product/item?variant=2",
+                ImageUrls: ["https://www.jasinternational.com.bd/images/blue.webp"],
+                Gtin: null,
+                Mpn: null,
+                Price: 999m,
+                InStock: true)
+        };
+
+        var jsonLd = JsonLdBuilder.BuildProductGroup(
+            productGroupId: "P99",
+            name: "Item",
+            description: "Simple multi-variant item.",
+            productUrl: "https://www.jasinternational.com.bd/product/item",
+            imageUrls: ["https://www.jasinternational.com.bd/images/red.webp"],
+            brandName: null,
+            variesBy: null,
+            variants: variants);
+
+        using var doc = JsonDocument.Parse(jsonLd);
+        var root = doc.RootElement;
+        await root.TryGetProperty("brand", out _).Should().BeFalse();
+        await root.TryGetProperty("variesBy", out _).Should().BeFalse();
+        await root.TryGetProperty("aggregateRating", out _).Should().BeFalse();
+        await root.TryGetProperty("review", out _).Should().BeFalse();
+    }
+
     #endregion
 
     #region 4. Next-Gen Image Optimization (AVIF & WebP)

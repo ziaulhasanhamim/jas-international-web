@@ -77,8 +77,8 @@ else
              Robots="@robots"
              OgImage="@ogImage"
              OgType="website"
-             PrevUrl="@(Page > 1 ? (Page == 2 ? baseCanonicalPath : $"{baseCanonicalPath}?page={Page - 1}") : null)"
-             NextUrl="@((Page * PageSize < pageData.TotalCount) ? $"{baseCanonicalPath}?page={Page + 1}" : null)"
+             PrevUrl="@(!HasActiveFilters && Page > 1 ? (Page == 2 ? baseCanonicalPath : $"{baseCanonicalPath}?page={Page - 1}") : null)"
+             NextUrl="@(!HasActiveFilters && (Page * PageSize < pageData.TotalCount) ? $"{baseCanonicalPath}?page={Page + 1}" : null)"
              JsonLd="jsonLd" />
 
     <div data-meta-event="ViewCategory" data-content-category="@pageData.Title" hidden></div>

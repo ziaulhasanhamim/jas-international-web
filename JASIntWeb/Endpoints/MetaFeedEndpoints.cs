@@ -106,7 +106,8 @@ public static class MetaFeedEndpoints
         foreach (var v in variants)
         {
             var prod = v.Product!;
-            var brandName = prod.Brand?.Name ?? "JAS International";
+            var realBrandName = prod.Brand?.Name;
+            var brandName = realBrandName ?? "JAS International";
             var availableStock = inventoryMap.TryGetValue(v.Id, out var qty) ? qty : 0;
             var inStock = availableStock > 0;
 
@@ -157,7 +158,7 @@ public static class MetaFeedEndpoints
                 item.Add(new XElement(G + "gtin", validGtin));
                 item.Add(new XElement(G + "identifier_exists", "true"));
             }
-            else if (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(brandName, validGtin))
+            else if (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(realBrandName, validGtin))
             {
                 item.Add(new XElement(G + "identifier_exists", "false"));
             }
@@ -243,7 +244,8 @@ public static class MetaFeedEndpoints
         foreach (var v in variants)
         {
             var prod = v.Product!;
-            var brandName = prod.Brand?.Name ?? "JAS International";
+            var realBrandName = prod.Brand?.Name;
+            var brandName = realBrandName ?? "JAS International";
             var availableStock = inventoryMap.TryGetValue(v.Id, out var qty) ? qty : 0;
             var inStock = availableStock > 0;
 
@@ -278,7 +280,7 @@ public static class MetaFeedEndpoints
             var gtin = validCsvGtin ?? "";
             var identifierExists = !string.IsNullOrWhiteSpace(validCsvGtin)
                 ? "true"
-                : (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(brandName, validCsvGtin) ? "false" : "");
+                : (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(realBrandName, validCsvGtin) ? "false" : "");
 
             var (label0, label1, label2, label3, label4) = ComputeCustomLabels(v, prod, availableStock);
 
@@ -329,96 +331,9 @@ public static class MetaFeedEndpoints
         foreach (var v in variants)
         {
             var prod = v.Product!;
-            var brandName = prod.Brand?.Name ?? "JAS International";
             var availableStock = inventoryMap.TryGetValue(v.Id, out var qty) ? qty : 0;
-            var inStock = availableStock > 0;
-
-            var prodImage = !string.IsNullOrWhiteSpace(v.ImageUrl)
-                            ? v.ImageUrl
-                            : (prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
-                                ?? prod.MainImageUrl
-                                ?? "/jas-logo.png");
-
-            if (!prodImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-                !prodImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            {
-                prodImage = baseUrl.TrimEnd('/') + (prodImage.StartsWith('/') ? prodImage : "/" + prodImage);
-            }
-
-            var productUrl = $"{baseUrl}product/{prod.Slug}?variant={v.Id}";
-            var id = (!string.IsNullOrWhiteSpace(v.SKU) ? v.SKU : $"V{v.Id}").Trim().ToUpperInvariant();
-            var title = BuildVariantTitle(v, prod);
-
-            var description = !string.IsNullOrWhiteSpace(prod.Description) ? prod.Description.Trim() : title;
-            description = Regex.Replace(description, "<.*?>", string.Empty);
-            if (description.Length > 4900) description = description[..4900];
-
-            var (label0, label1, label2, label3, label4) = ComputeCustomLabels(v, prod, availableStock);
-
-            var item = new XElement("item",
-                new XElement(G + "id", id),
-                new XElement(G + "item_group_id", $"P{prod.Id}"),
-                new XElement(G + "title", new XCData(title)),
-                new XElement(G + "description", new XCData(description)),
-                new XElement(G + "link", productUrl),
-                new XElement(G + "image_link", prodImage),
-                new XElement(G + "brand", brandName),
-                new XElement(G + "condition", "new"),
-                new XElement(G + "availability", inStock ? "in stock" : "out of stock"),
-                new XElement(G + "price", $"{v.SellingPrice:0.00} BDT"),
-                new XElement(G + "google_product_category", ResolveGoogleProductCategory(prod.Category?.Slug)),
-                new XElement(G + "custom_label_0", label0),
-                new XElement(G + "custom_label_1", label1),
-                new XElement(G + "custom_label_2", label2),
-                new XElement(G + "custom_label_3", label3),
-                new XElement(G + "custom_label_4", label4),
-                // Publish the nationwide fallback. Local exceptions are resolved at checkout.
-                new XElement(G + "shipping",
-                    new XElement(G + "country", "BD"),
-                    new XElement(G + "service", "Standard Delivery"),
-                    new XElement(G + "price", $"{deliveryRates.OutsideFee:0.00} BDT"),
-                    new XElement(G + "min_handling_time", 0),
-                    new XElement(G + "max_handling_time", 1),
-                    new XElement(G + "min_transit_time", 2),
-                    new XElement(G + "max_transit_time", 4)
-                )
-            );
-
-            var validGtin = ProductIdentifierHelper.NormalizeValidGtin(v.Barcode);
-            if (!string.IsNullOrWhiteSpace(validGtin))
-            {
-                item.Add(new XElement(G + "gtin", validGtin));
-                item.Add(new XElement(G + "identifier_exists", "true"));
-            }
-            else if (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(brandName, validGtin))
-            {
-                item.Add(new XElement(G + "identifier_exists", "false"));
-            }
-
-            var variantColor = ResolveVariantColor(v);
-            if (!string.IsNullOrWhiteSpace(variantColor))
-            {
-                item.Add(new XElement(G + "color", variantColor));
-            }
-
-            if (offers.TryGetValue(v.Id, out var offer) && offer.EffectivePrice < v.SellingPrice)
-            {
-                var regular = offer.RegularPrice > v.SellingPrice ? offer.RegularPrice : v.SellingPrice;
-                item.SetElementValue(G + "price", $"{regular:0.00} BDT");
-                item.Add(new XElement(G + "sale_price", $"{offer.EffectivePrice:0.00} BDT"));
-            }
-            else if (v.CompareAtPrice.HasValue && v.CompareAtPrice.Value > v.SellingPrice)
-            {
-                item.Add(new XElement(G + "sale_price", $"{v.SellingPrice:0.00} BDT"));
-                item.SetElementValue(G + "price", $"{v.CompareAtPrice.Value:0.00} BDT");
-            }
-
-            if (!string.IsNullOrWhiteSpace(prod.Category?.Name))
-            {
-                item.Add(new XElement(G + "product_type", prod.Category.Name));
-            }
-
-            channel.Add(item);
+            offers.TryGetValue(v.Id, out var offer);
+            channel.Add(BuildGoogleMerchantItem(v, prod, availableStock, baseUrl, deliveryRates, offer));
         }
 
         var doc = new XDocument(
@@ -516,12 +431,167 @@ public static class MetaFeedEndpoints
         _ => "Electronics"
     };
 
+    public static XElement BuildGoogleMerchantItem(
+        Persistence.Entities.ProductVariant v,
+        Persistence.Entities.Product prod,
+        int availableStock,
+        string baseUrl,
+        Persistence.Entities.DeliverySettings deliveryRates,
+        JASIntWeb.Client.Dtos.ActiveCampaignDiscountDto? offer = null)
+    {
+        var normalizedBaseUrl = baseUrl.TrimEnd('/') + "/";
+        var realBrandName = prod.Brand?.Name?.Trim();
+        var inStock = availableStock > 0;
+
+        static string ToAbsoluteUrl(string url, string baseUrlWithSlash) =>
+            url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? url
+                : baseUrlWithSlash.TrimEnd('/') + (url.StartsWith('/') ? url : "/" + url);
+
+        var primaryRawImage = !string.IsNullOrWhiteSpace(v.ImageUrl)
+            ? v.ImageUrl
+            : (prod.ProductImages?.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl
+                ?? prod.MainImageUrl
+                ?? "/jas-logo.png");
+        var prodImage = ToAbsoluteUrl(primaryRawImage, normalizedBaseUrl);
+
+        var additionalImages = new List<string>();
+        if (!string.IsNullOrWhiteSpace(prod.MainImageUrl))
+            additionalImages.Add(ToAbsoluteUrl(prod.MainImageUrl, normalizedBaseUrl));
+        if (prod.ProductImages is not null)
+        {
+            foreach (var img in prod.ProductImages.OrderBy(i => i.SortOrder))
+            {
+                if (!string.IsNullOrWhiteSpace(img.ImageUrl))
+                    additionalImages.Add(ToAbsoluteUrl(img.ImageUrl, normalizedBaseUrl));
+            }
+        }
+
+        var canonicalUrl = $"{normalizedBaseUrl}product/{prod.Slug}";
+        var productUrl = $"{canonicalUrl}?variant={v.Id}";
+        var id = (!string.IsNullOrWhiteSpace(v.SKU) ? v.SKU : $"V{v.Id}").Trim().ToUpperInvariant();
+        var title = BuildVariantTitle(v, prod);
+
+        var description = !string.IsNullOrWhiteSpace(prod.Description) ? prod.Description.Trim() : title;
+        description = Regex.Replace(description, "<.*?>", string.Empty);
+        if (description.Length > 4900) description = description[..4900];
+
+        var hasCampaignDiscount = offer is not null && offer.EffectivePrice < v.SellingPrice;
+        var hasCompareAtDiscount = !hasCampaignDiscount && v.CompareAtPrice.HasValue && v.CompareAtPrice.Value > v.SellingPrice;
+        var effectivePrice = hasCampaignDiscount ? offer!.EffectivePrice : v.SellingPrice;
+        var shippingPrice = OrderAdvancePolicy.DeliveryCharge(deliveryRates, null, null, effectivePrice);
+
+        var (label0, label1, label2, label3, label4) = ComputeCustomLabels(v, prod, availableStock);
+
+        var item = new XElement("item",
+            new XElement(G + "id", id),
+            new XElement(G + "item_group_id", $"P{prod.Id}"),
+            new XElement(G + "title", new XCData(title)),
+            new XElement(G + "description", new XCData(description)),
+            new XElement(G + "link", productUrl),
+            new XElement(G + "canonical_link", canonicalUrl),
+            new XElement(G + "image_link", prodImage),
+            new XElement(G + "condition", "new"),
+            new XElement(G + "availability", inStock ? "in stock" : "out of stock"),
+            new XElement(G + "price", $"{v.SellingPrice:0.00} BDT"),
+            new XElement(G + "google_product_category", ResolveGoogleProductCategory(prod.Category?.Slug)),
+            new XElement(G + "custom_label_0", label0),
+            new XElement(G + "custom_label_1", label1),
+            new XElement(G + "custom_label_2", label2),
+            new XElement(G + "custom_label_3", label3),
+            new XElement(G + "custom_label_4", label4),
+            // Align nationwide shipping with ProductDetails (including free-delivery threshold).
+            new XElement(G + "shipping",
+                new XElement(G + "country", "BD"),
+                new XElement(G + "service", "Standard Delivery"),
+                new XElement(G + "price", $"{shippingPrice:0.00} BDT"),
+                new XElement(G + "min_handling_time", 0),
+                new XElement(G + "max_handling_time", 1),
+                new XElement(G + "min_transit_time", 2),
+                new XElement(G + "max_transit_time", 4)
+            )
+        );
+
+        foreach (var extraImg in additionalImages
+            .Where(u => !string.Equals(u, prodImage, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(10))
+        {
+            item.Add(new XElement(G + "additional_image_link", extraImg));
+        }
+
+        if (!string.IsNullOrWhiteSpace(realBrandName))
+        {
+            item.Add(new XElement(G + "brand", realBrandName));
+        }
+
+        var validGtin = ProductIdentifierHelper.NormalizeValidGtin(v.Barcode);
+        if (!string.IsNullOrWhiteSpace(validGtin))
+        {
+            item.Add(new XElement(G + "gtin", validGtin));
+            item.Add(new XElement(G + "identifier_exists", "true"));
+        }
+        else if (ProductIdentifierHelper.ShouldDeclareIdentifierMissing(realBrandName, validGtin))
+        {
+            item.Add(new XElement(G + "identifier_exists", "false"));
+        }
+
+        var variantColor = ResolveVariantColor(v);
+        if (!string.IsNullOrWhiteSpace(variantColor))
+            item.Add(new XElement(G + "color", variantColor));
+
+        var variantSize = ResolveVariantOption(v, "size", "capacity", "storage", "wattage");
+        if (!string.IsNullOrWhiteSpace(variantSize))
+            item.Add(new XElement(G + "size", variantSize));
+
+        var variantMaterial = ResolveVariantOption(v, "material");
+        if (!string.IsNullOrWhiteSpace(variantMaterial))
+            item.Add(new XElement(G + "material", variantMaterial));
+
+        if (hasCampaignDiscount)
+        {
+            var regular = offer!.RegularPrice > v.SellingPrice ? offer.RegularPrice : v.SellingPrice;
+            item.SetElementValue(G + "price", $"{regular:0.00} BDT");
+            item.Add(new XElement(G + "sale_price", $"{offer.EffectivePrice:0.00} BDT"));
+            var effectiveDates = FormatSalePriceEffectiveDate(offer.StartsAt, offer.EndsAt);
+            if (!string.IsNullOrWhiteSpace(effectiveDates))
+                item.Add(new XElement(G + "sale_price_effective_date", effectiveDates));
+        }
+        else if (hasCompareAtDiscount)
+        {
+            item.Add(new XElement(G + "sale_price", $"{v.SellingPrice:0.00} BDT"));
+            item.SetElementValue(G + "price", $"{v.CompareAtPrice!.Value:0.00} BDT");
+        }
+
+        if (!string.IsNullOrWhiteSpace(prod.Category?.Name))
+        {
+            item.Add(new XElement(G + "product_type", prod.Category.Name));
+        }
+
+        return item;
+    }
+
+    public static string? FormatSalePriceEffectiveDate(DateTimeOffset? startsAt, DateTimeOffset? endsAt)
+    {
+        if (!startsAt.HasValue || !endsAt.HasValue || endsAt.Value <= startsAt.Value)
+            return null;
+
+        var startBdt = BangladeshTime.ToBdt(startsAt.Value);
+        var endBdt = BangladeshTime.ToBdt(endsAt.Value);
+        return $"{startBdt:yyyy-MM-ddTHH:mm}+0600/{endBdt:yyyy-MM-ddTHH:mm}+0600";
+    }
+
     private static string? ResolveVariantColor(Persistence.Entities.ProductVariant v) =>
+        ResolveVariantOption(v, "color", "colour");
+
+    private static string? ResolveVariantOption(Persistence.Entities.ProductVariant v, params string[] keys) =>
         v.Options
             .Where(o => o.ProductAttributeOption != null
                 && !string.IsNullOrWhiteSpace(o.ProductAttributeOption.Value)
-                && (o.ProductAttributeOption.ProductAttributeDefinition?.AttributeDefinition?.Code?.Equals("color", StringComparison.OrdinalIgnoreCase) == true
-                    || o.ProductAttributeOption.ProductAttributeDefinition?.AttributeDefinition?.Name?.Equals("color", StringComparison.OrdinalIgnoreCase) == true))
+                && keys.Any(k =>
+                    o.ProductAttributeOption.ProductAttributeDefinition?.AttributeDefinition?.Code?.Equals(k, StringComparison.OrdinalIgnoreCase) == true
+                    || o.ProductAttributeOption.ProductAttributeDefinition?.AttributeDefinition?.Name?.Equals(k, StringComparison.OrdinalIgnoreCase) == true))
             .Select(o => o.ProductAttributeOption!.Value.Trim())
             .FirstOrDefault();
 

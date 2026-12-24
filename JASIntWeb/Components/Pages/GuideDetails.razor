@@ -1,9 +1,11 @@
 @page "/guides/{Slug}"
 @using JASIntWeb.Persistence
 @using JASIntWeb.Persistence.Entities
+@using JASIntWeb.Services
 @using JASIntWeb.Services.Seo
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject CatalogService Catalog
 @inject ISeoService Seo
 
 @if (guide is null)
@@ -146,6 +148,44 @@ else
             @((MarkupString)displayContent)
         </div>
 
+        @if (relatedProducts.Count > 0)
+        {
+            <section class="mt-12 border-t border-slate-200 pt-8" aria-labelledby="guide-products-title">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                    <h2 id="guide-products-title" class="text-lg sm:text-xl font-bold text-slate-900">
+                        @(isBangla ? "সম্পর্কিত পণ্যসমূহ" : "Recommended Products")
+                    </h2>
+                    <a href="/products" class="text-xs font-semibold text-blue-600 hover:underline">
+                        @(isBangla ? "সব পণ্য দেখুন →" : "Browse all →")
+                    </a>
+                </div>
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+                    @foreach (var item in relatedProducts)
+                    {
+                        <a href="/product/@item.Slug"
+                           class="group flex flex-col rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs hover:border-blue-400 hover:shadow-md transition-all">
+                            <div class="aspect-square w-full rounded-xl bg-slate-50 p-2 flex items-center justify-center border border-slate-100/80 overflow-hidden mb-3">
+                                <PictureImage Src="@item.Image"
+                                              Alt="@item.Name"
+                                              Class="size-full object-contain group-hover:scale-105 transition-transform duration-200"
+                                              Width="200"
+                                              Height="200"
+                                              Loading="lazy" />
+                            </div>
+                            <h3 class="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 line-clamp-2 leading-snug">@item.Name</h3>
+                            <div class="mt-auto pt-2 flex items-baseline gap-2">
+                                <strong class="text-sm font-bold text-slate-900 tabular-nums">৳@item.Price.ToString("N0")</strong>
+                                @if (item.OriginalPrice.HasValue && item.OriginalPrice.Value > item.Price)
+                                {
+                                    <span class="text-[11px] text-slate-400 line-through tabular-nums">৳@item.OriginalPrice.Value.ToString("N0")</span>
+                                }
+                            </div>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+
         <!-- Call to Action Banner -->
         <div class="mt-12 rounded-3xl bg-gradient-to-r from-blue-900 to-indigo-950 text-white p-8 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6 shadow-md">
             <div>
@@ -156,8 +196,8 @@ else
                         : "Browse our verified catalog with official brand warranty and nationwide Cash on Delivery across Bangladesh.")
                 </p>
             </div>
-            <a href="/category/tws" class="btn-primary !bg-white !text-slate-950 hover:!bg-slate-100 !px-5 !py-2.5 text-xs font-bold shrink-0">
-                @(isBangla ? "ইয়ারবাড কালেকশন দেখুন →" : "Shop TWS Earbuds →")
+            <a href="/products" class="btn-primary !bg-white !text-slate-950 hover:!bg-slate-100 !px-5 !py-2.5 text-xs font-bold shrink-0">
+                @(isBangla ? "সব গ্যাজেট দেখুন →" : "Browse All Products →")
             </a>
         </div>
     </article>
@@ -169,6 +209,7 @@ else
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
     private Guide? guide;
+    private List<ProductSummaryDto> relatedProducts = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -177,9 +218,20 @@ else
         guide = await db.Guides.AsNoTracking()
             .FirstOrDefaultAsync(g => g.Slug == cleanSlug && g.IsPublished && !g.IsDeleted);
 
-        if (guide == null && HttpContext != null)
+        if (guide == null)
         {
-            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+            if (HttpContext != null)
+            {
+                HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+            }
+            return;
         }
+
+        relatedProducts = await Catalog.GetGuideRelatedProductsAsync(
+            guide.Title,
+            guide.Slug,
+            guide.Summary,
+            4,
+            HttpContext?.RequestAborted ?? CancellationToken.None);
     }
 }
